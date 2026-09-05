@@ -45,6 +45,14 @@ EXPECTED_PROJECTIONS = (
         "wuyong-task-wizard/scripts/install_archify_companion.py",
     ),
     (
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+    ),
+    (
         "scripts/run_install_scope_windows_selftest.py.source",
         "scripts/run_install_scope_windows_selftest.py",
     ),
@@ -81,6 +89,8 @@ def write_fixture(root: Path, *, synchronized: bool = False) -> None:
         "wuyong-task-wizard/scripts/internal_module_loader.py.source": "VALUE = 'loader-current'\n",
         "scripts/parallelism_activation_selftest.py.source": "VALUE = 'activation-current'\n",
         "wuyong-task-wizard/scripts/install_archify_companion.py.source": "VALUE = 'installer-current'\n",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source": "VALUE = 'archify-entrypoint-test-current'\n",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source": "VALUE = 'archify-runner-test-current'\n",
         "scripts/run_install_scope_windows_selftest.py.source": "VALUE = 'installer-regression-current'\n",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_runtime.py.source": "VALUE = 'verification-runtime-current'\n",
         "wuyong-task-wizard/internal-runtime/foundation/assets/runtime/verification_gate_core.py.source": "VALUE = 'verification-gate-core-current'\n",

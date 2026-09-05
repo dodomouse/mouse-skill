@@ -107,6 +107,15 @@ def main() -> int:
             [sys.executable, "-m", "unittest", "wuyong-workflow-runtime/selftests/test_foundation_assignment_protocol.py"],
         ),
     ]
+    if sys.platform == "win32":
+        optional_skips = ["bounded-recovery-posix-executable-path-contract"]
+    elif sys.platform in {"linux", "darwin"}:
+        optional_skips = [
+            "bounded-recovery-windows-executable-path-contract",
+            "host-runner-windows-fixed-taskkill-path-contract",
+        ]
+    else:
+        raise RuntimeError(f"unsupported Workflow Runtime selftest platform: {sys.platform}")
     print(
         json.dumps(
             {
@@ -114,9 +123,38 @@ def main() -> int:
                 "required_file_count": len(required),
                 "checks": commands,
                 "platform": sys.platform,
+                "coverage_complete": False,
+                "required_checks_complete": True,
+                "skipped_checks": optional_skips,
+                "diagnostic_warnings": [
+                    f"optional platform check not run on {sys.platform}: {item}"
+                    for item in optional_skips
+                ],
+                "coverage": {
+                    "complete": False,
+                    "required": {"complete": True, "skipped": []},
+                    "optional": {"complete": False, "skipped": optional_skips},
+                },
             },
             ensure_ascii=False,
             indent=2,
+            sort_keys=True,
+        )
+    )
+    print(
+        json.dumps(
+            {
+                "status": "PASS",
+                "coverage_complete": False,
+                "required_checks_complete": True,
+                "skipped_checks": optional_skips,
+                "coverage": {
+                    "complete": False,
+                    "required": {"complete": True, "skipped": []},
+                    "optional": {"complete": False, "skipped": optional_skips},
+                },
+            },
+            ensure_ascii=False,
             sort_keys=True,
         )
     )

@@ -105,6 +105,8 @@
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+      "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
       "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
     ],
     "required_files": [
@@ -122,6 +124,10 @@
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json"
     ]
   }

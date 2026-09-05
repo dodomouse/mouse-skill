@@ -94,10 +94,11 @@ flowchart TD
 | `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
 | `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Provider Hub、Project Intelligence、Session Store、Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非公开运行库；Provider Hub 只解析和调用固定 Provider，Project Intelligence 是可重建联合投影，均不拥有第二套任务生命周期 |
-| `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、安装辅助、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | 自动化实现与非路由兼容边界；governance candidate 不自动改写 instruction |
+| `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、统一 Provider/Skill 安装、内容寻址离线缓存、静态 legacy adapter、独立全局副作用探针、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | `provider_manager.py` 拥有唯一安装事务；`external_dependency_bootstrap.py` 只转发旧调用，`provider_cache.py` 只管理数据，不执行清单内容；`provider_side_effect_probe.py` 只在安装前后采集摘要并比较，不写 Provider 状态 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复 Provider 与 Skill 的旧组合，支持 check、dry-run、doctor 与离线缓存 |
+| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复 Provider 与 Skill 的旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 写入前路径预算 |
+| `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、四 Provider 端到端检查、交叉核对、幂等重装和安装前后独立副作用比较 | 远端执行入口；工作流存在不代表托管运行已发生或三平台已经通过 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
 | `3rd-project/` | 暂存旧 Archify 完整快照，供迁移期完整性复核与离线回退验证 | 兼容来源；新运行解析以 managed Provider runtime 为先，不维护第二个 active 副本 |
@@ -310,6 +311,8 @@ Business Map -> Business Knowledge（只读依赖）
 
 wuyong-skill-versions.md -> 8 个 public/installable Skill / VERSION -> provider_manager Skill transaction
 external-projects Provider Catalog + Lock + Compatibility Matrix -> provider_manager Provider transaction
+flat offline cache -> provider_cache content-addressed objects/manifest -> provider_manager transaction-private cache view
+external_dependency_bootstrap facade -> provider_manager -> static legacy adapter -> same Provider/Skill transaction
 3rd-project/archify + archify.upstream.json -> 迁移期离线/兼容校验来源（不计入 public Skill）
 internal-modules/registry.json -> lazy internal modules
 component capability -> generated registry projection

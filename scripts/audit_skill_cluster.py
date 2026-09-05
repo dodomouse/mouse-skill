@@ -13,7 +13,6 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EXPECTED_PUBLIC_SKILLS = 8
 EXPECTED_INTERNAL_MODULES = 8
 EXPECTED_PUBLIC_ENTRY = "wuyong-task-wizard"
 EXPECTED_WIZARD_MAX_LINES = 300
@@ -103,8 +102,44 @@ def load_public_registry(problems: list[dict[str, str]]) -> dict[str, Any]:
     return registry
 
 
+def canonical_public_skill_manifests(
+    problems: list[dict[str, str]],
+) -> set[str]:
+    """Discover public Skills from their root-level canonical manifests."""
+
+    names: set[str] = set()
+    for skill_root in sorted(ROOT.glob("wuyong-*")):
+        if not skill_root.is_dir() or not (skill_root / "SKILL.md").is_file():
+            continue
+        relative = skill_root.name
+        version_path = skill_root / "VERSION"
+        capability_path = skill_root / "skill.capability.json"
+        if not version_path.is_file() or not capability_path.is_file():
+            add_problem(
+                problems,
+                relative,
+                "public Skill manifest requires SKILL.md, VERSION and skill.capability.json",
+            )
+            continue
+        capability = load_json(capability_path, problems)
+        invocation = capability.get("invocation")
+        if not isinstance(invocation, dict):
+            add_problem(problems, f"{relative}/skill.capability.json", "invocation must be an object")
+            continue
+        if invocation.get("user_entry") is not True or invocation.get("internal_only") is not False:
+            add_problem(
+                problems,
+                f"{relative}/skill.capability.json",
+                "root public Skill must be a user entry and must not be internal-only",
+            )
+            continue
+        names.add(relative)
+    return names
+
+
 def audit_public_skills(
     registry: dict[str, Any],
+    expected_names: set[str],
     problems: list[dict[str, str]],
     warnings: list[dict[str, str]],
 ) -> int:
@@ -113,11 +148,12 @@ def audit_public_skills(
         add_problem(problems, "wuyong-skill-versions.md", "skills must be a list")
         return 0
     declared_count = registry.get("installable_skill_count")
-    if declared_count != EXPECTED_PUBLIC_SKILLS:
+    expected_count = len(expected_names)
+    if declared_count != expected_count:
         add_problem(
             problems,
             "wuyong-skill-versions.md",
-            f"installable_skill_count must be {EXPECTED_PUBLIC_SKILLS}, got {declared_count!r}",
+            f"installable_skill_count must match {expected_count} canonical manifests, got {declared_count!r}",
         )
     if registry.get("discoverable_skill_count") != declared_count:
         add_problem(
@@ -125,11 +161,11 @@ def audit_public_skills(
             "wuyong-skill-versions.md",
             "legacy discoverable_skill_count compatibility alias must equal installable_skill_count",
         )
-    if len(rows) != EXPECTED_PUBLIC_SKILLS:
+    if len(rows) != expected_count:
         add_problem(
             problems,
             "wuyong-skill-versions.md",
-            f"public registry must contain {EXPECTED_PUBLIC_SKILLS} skills, got {len(rows)}",
+            f"public registry must match {expected_count} canonical manifests, got {len(rows)} rows",
         )
     if registry.get("public_entry") != EXPECTED_PUBLIC_ENTRY:
         add_problem(problems, "wuyong-skill-versions.md", "public_entry must be wuyong-task-wizard")
@@ -183,10 +219,15 @@ def audit_public_skills(
             "wuyong-skill-versions.md",
             f"public skill path drift: missing={missing}, unregistered={extra}",
         )
+    if seen_names != expected_names:
+        add_problem(
+            problems,
+            "wuyong-skill-versions.md",
+            "public registry names do not match canonical manifests: "
+            f"missing={sorted(expected_names - seen_names)}, extra={sorted(seen_names - expected_names)}",
+        )
     if "wuyong-optimize-test" in registered_paths or (ROOT / "wuyong-optimize-test" / "SKILL.md").exists():
         add_problem(problems, "wuyong-optimize-test", "Test Evidence must be internal, not a discoverable skill")
-    if len(seen_names) == EXPECTED_PUBLIC_SKILLS and not warnings:
-        pass
     return len(rows)
 
 
@@ -551,7 +592,10 @@ def build_audit(args: argparse.Namespace) -> dict[str, Any]:
     problems: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
     public_registry = load_public_registry(problems)
-    checked_public = audit_public_skills(public_registry, problems, warnings)
+    public_manifests = canonical_public_skill_manifests(problems)
+    checked_public = audit_public_skills(
+        public_registry, public_manifests, problems, warnings
+    )
     checked_modules = audit_internal_modules(problems, warnings)
     audit_wizard_contract(problems)
     audit_runtime_tools(problems)

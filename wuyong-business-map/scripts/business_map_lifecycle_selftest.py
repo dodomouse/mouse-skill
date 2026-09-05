@@ -19,6 +19,24 @@ from business_map import business_knowledge_candidate, main as business_map_main
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent.parent
+PROVIDER_BRANDS = {"graphify", "code-review-graph", "codegraph", "archify"}
+
+
+def canonical_public_skill_names() -> set[str]:
+    names: set[str] = set()
+    for skill_root in sorted(REPO_ROOT.glob("wuyong-*")):
+        if not skill_root.is_dir() or not (skill_root / "SKILL.md").is_file():
+            continue
+        version_path = skill_root / "VERSION"
+        capability_path = skill_root / "skill.capability.json"
+        assert version_path.is_file() and capability_path.is_file()
+        capability = json.loads(capability_path.read_text(encoding="utf-8"))
+        invocation = capability.get("invocation")
+        assert isinstance(invocation, dict)
+        assert invocation.get("user_entry") is True
+        assert invocation.get("internal_only") is False
+        names.add(skill_root.name)
+    return names
 
 
 def write(path: Path, text: str) -> None:
@@ -387,9 +405,21 @@ def main() -> int:
         versions_text = (REPO_ROOT / "wuyong-skill-versions.md").read_text(encoding="utf-8")
         public_registry = json.loads(re.search(r"```json\n(.*?)\n```", versions_text, re.S).group(1))
         internal_registry = json.loads((REPO_ROOT / "wuyong-task-wizard/internal-modules/registry.json").read_text(encoding="utf-8"))
-        assert len(public_registry["skills"]) == 7 and len(internal_registry["modules"]) == 8
-        assert not any("knowledge" in str(item.get("module_id", "")) for item in internal_registry["modules"])
-        cases.append("public-skill-and-internal-module-counts-match")
+        public_rows = public_registry["skills"]
+        public_names = [str(item.get("name") or "") for item in public_rows]
+        canonical_names = canonical_public_skill_names()
+        assert len(public_names) == len(set(public_names))
+        assert set(public_names) == canonical_names
+        assert public_registry["installable_skill_count"] == len(canonical_names)
+        assert public_registry["public_entry"] == "wuyong-task-wizard"
+        assert "wuyong-code-review" in canonical_names
+        assert not PROVIDER_BRANDS & canonical_names
+        internal_rows = internal_registry["modules"]
+        internal_names = [str(item.get("module_id") or "") for item in internal_rows]
+        assert len(internal_names) == len(set(internal_names))
+        assert internal_registry["internal_module_count"] == len(internal_names)
+        assert not any("knowledge" in name for name in internal_names)
+        cases.append("public-skill-manifests-and-registry-projections-match")
 
     print(json.dumps({"status": "passed", "cases": cases}, ensure_ascii=False, sort_keys=True))
     return 0

@@ -928,14 +928,14 @@
     },
     {
       "acceptance": [
-        "The pinned Archify working-tree snapshot is checked against its manifest before repository or installed-companion resolution succeeds.",
-        "The companion installer creates only a verified hidden runtime under the effective skills root and never registers the upstream SKILL.md as a public skill.",
-        "Explicit Archify locations remain authoritative; bundled resolution rejects incomplete candidates, links, path escapes, extra or missing files and identity drift.",
-        "The bundled runner is the default drawing and delivery entry, uses the verified resolver and invokes the public Archify CLI directly; the retired local facade remains absent while DiagramSpec validation and patching stay available.",
-        "Windows installer scope and Python fallback behavior are covered dynamically, while the resolver suite checks Windows, Linux and macOS installer wiring."
+        "The managed Provider runtime is the default Archify source; the historical installed .wuyong-third-party/archify location remains readable only after its snapshot identity is verified.",
+        "The companion installer is a write-free compatibility facade that verifies the complete four-Provider atomic installation and never starts a second copy or link transaction.",
+        "A repository snapshot or global PATH entry cannot replace an absent, incomplete, damaged or mismatched managed Archify runtime.",
+        "Explicit development locations require a repository-reviewed identity receipt and cannot override an existing managed candidate.",
+        "The managed runner invokes only the identity-bound public Archify CLI, strips inherited location and Node injection variables, and preserves its bounded public command surface."
       ],
       "case_id": "wizard-archify-companion-runtime-20260821",
-      "command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py && python3 scripts/run_install_scope_windows_selftest.py",
+      "command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py && python3 scripts/run_install_scope_windows_selftest.py",
       "last_result": "pass",
       "source_change": [
         "install.ps1",
@@ -947,6 +947,12 @@
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+        "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json",
         "wuyong-task-wizard/scripts/install_archify_companion.py.source",
         "wuyong-task-wizard/scripts/install_archify_companion.py",
@@ -991,16 +997,20 @@
         {
           "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py",
           "test_files": [
-            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py"
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py"
           ],
-          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py"
+          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py",
           "test_files": [
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
             "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py"
           ],
-          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py"
+          "verification_command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py && python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py"
         },
         {
           "source_file": "wuyong-task-wizard/scripts/install_archify_companion.py",
@@ -1081,7 +1091,10 @@
         "scripts/sync_skill_capabilities_source_adapter.py.source",
         "scripts/run_routing_consistency_selftest.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.ps1",
         "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
         "scripts/run_install_scope_windows_selftest.py.source",
@@ -1090,7 +1103,7 @@
         "scripts/run_wizard_routing_runtime_sync_selftest.py.source"
       ],
       "type": "cross-layer-contract",
-      "updated_at": "2026-08-21"
+      "updated_at": "2026-09-05"
     }
   ],
   "project": "aiskill",

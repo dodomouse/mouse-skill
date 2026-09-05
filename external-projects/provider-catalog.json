@@ -32,7 +32,9 @@
       "capabilities": [
         "code-graph-extraction",
         "document-extraction",
-        "pdf-extraction",
+        "markdown-document-extraction",
+        "pdf-document-extraction",
+        "source-anchored-document-candidates",
         "office-extraction",
         "community-candidates",
         "path-query",
@@ -40,6 +42,27 @@
         "bounded-query",
         "code-business-link-candidates"
       ],
+      "capability_contract": {
+        "required_offline": [
+          "code-graph-extraction",
+          "document-extraction",
+          "markdown-document-extraction",
+          "pdf-document-extraction",
+          "source-anchored-document-candidates"
+        ],
+        "optional_separately_authorized": [
+          {
+            "id": "model-assisted-semantic-enrichment",
+            "invocation": "document-extraction",
+            "network_policy": "separately-authorized"
+          },
+          {
+            "id": "office-extraction",
+            "invocation": "document-extraction",
+            "network_policy": "offline"
+          }
+        ]
+      },
       "required_profiles": [
         "code-intelligence"
       ],
@@ -54,7 +77,7 @@
       "default_network_policy": "offline",
       "default_background_policy": "forbidden",
       "state_path_policy": "provider-run-artifact-root; workspace output only when the request explicitly allows it",
-      "telemetry_policy": "no telemetry or network egress permitted by the adapter",
+      "telemetry_policy": "no telemetry or network egress permitted by the adapter; model-assisted semantic enrichment is optional and disabled offline",
       "update_check_policy": "manual check-upstream is separate from candidate preparation and activation",
       "adapter_id": "graphify"
     },

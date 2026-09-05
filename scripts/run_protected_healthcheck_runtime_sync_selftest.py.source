@@ -9,14 +9,17 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from types import ModuleType
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SYNC_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source"
+PROVIDER_SYNC_SOURCE = ROOT / "scripts" / "sync_provider_runtime_sources.py.source"
 OUTER_SOURCE = ROOT / "scripts" / "run_all_checks_protected.py.source"
 INNER_SOURCE = ROOT / "scripts" / "run_all_checks_effective_protected.py.source"
 EXPECTED_PROJECTIONS = (
@@ -57,6 +60,32 @@ EXPECTED_PROJECTIONS = (
         "scripts/audit_skill_cluster.py.source",
         "scripts/audit_skill_cluster.py",
     ),
+    (
+        "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py.source",
+        "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py",
+    ),
+)
+
+
+def remove_owned_runtime_fixture(module: ModuleType, *paths: Path) -> None:
+    state_root = module._runtime_state_root().resolve()
+    for path in paths:
+        if not os.path.lexists(path):
+            continue
+        if path.parent.resolve() != state_root or not path.name.startswith(
+            "wuyong-healthcheck-sync-"
+        ):
+            raise AssertionError(f"refusing to remove an unexpected fixture path: {path}")
+        if module._is_link_or_reparse(path) or not path.is_dir():
+            raise AssertionError(f"refusing to remove an indirect fixture path: {path}")
+        shutil.rmtree(path)
+
+
+EXPECTED_PROVIDER_PROJECTIONS = (
+    ("scripts/provider_legacy_adapters.py.source", "scripts/provider_legacy_adapters.py"),
+    ("scripts/provider_cache.py.source", "scripts/provider_cache.py"),
+    ("external-projects/validate_registry.py.source", "external-projects/validate_registry.py"),
+    ("test/test_external_dependency_bootstrap.py.source", "test/test_external_dependency_bootstrap.py"),
 )
 
 
@@ -103,8 +132,37 @@ def snapshots(root: Path) -> dict[str, bytes]:
     }
 
 
+def provider_fixture(root: Path) -> dict[str, frozenset[str]]:
+    manifest: dict[str, frozenset[str]] = {}
+    for index, (source_relative, target_relative) in enumerate(
+        EXPECTED_PROVIDER_PROJECTIONS
+    ):
+        source = root / source_relative
+        target = root / target_relative
+        source.parent.mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source_text = f"VALUE = 'provider-source-{index}'\n"
+        target_text = f"VALUE = 'provider-target-{index}'\n"
+        source.write_text(source_text, encoding="utf-8", newline="")
+        target.write_text(target_text, encoding="utf-8", newline="")
+        manifest[target_relative] = frozenset(
+            {hashlib.sha256(target_text.encode("utf-8")).hexdigest()}
+        )
+    return manifest
+
+
+def provider_snapshots(root: Path) -> dict[str, bytes]:
+    return {
+        target: (root / target).read_bytes()
+        for _, target in EXPECTED_PROVIDER_PROJECTIONS
+    }
+
+
 def run_selftest() -> dict[str, object]:
     module = load_module(SYNC_SOURCE, "protected_healthcheck_runtime_sync_selftest")
+    provider_module = load_module(
+        PROVIDER_SYNC_SOURCE, "provider_runtime_source_sync_selftest"
+    )
     problems: list[str] = []
     cases = 0
     if module.PROJECTIONS != EXPECTED_PROJECTIONS:
@@ -114,6 +172,46 @@ def run_selftest() -> dict[str, object]:
     }:
         problems.append("previous-digest manifest target set drifted")
     cases += 1
+
+    if provider_module.PROJECTIONS != EXPECTED_PROVIDER_PROJECTIONS:
+        problems.append("fixed Provider projection set drifted")
+    if set(provider_module.EXPECTED_PREVIOUS_SHA256) != {
+        target for _, target in EXPECTED_PROVIDER_PROJECTIONS
+    }:
+        problems.append("Provider previous-digest manifest target set drifted")
+    cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="provider-sync-delegation-") as directory:
+        root = Path(directory).resolve()
+        provider_module.EXPECTED_PREVIOUS_SHA256 = provider_fixture(root)
+        before = provider_snapshots(root)
+        checked = provider_module.synchronize(root, write=False)
+        if checked["status"] != "FAIL" or provider_snapshots(root) != before:
+            problems.append("Provider read-only sync did not report drift without writing")
+        written = provider_module.synchronize(root, write=True)
+        if written["status"] != "PASS" or len(written["changed_targets"]) != len(
+            EXPECTED_PROVIDER_PROJECTIONS
+        ):
+            problems.append("Provider sync did not delegate to the transactional writer")
+        for source_relative, target_relative in EXPECTED_PROVIDER_PROJECTIONS:
+            if (root / source_relative).read_bytes() != (root / target_relative).read_bytes():
+                problems.append(f"Provider sync left a drifted target: {target_relative}")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="provider-sync-unknown-") as directory:
+        root = Path(directory).resolve()
+        provider_fixture(root)
+        provider_module.EXPECTED_PREVIOUS_SHA256 = {
+            target: frozenset({"0" * 64})
+            for _, target in EXPECTED_PROVIDER_PROJECTIONS
+        }
+        before = provider_snapshots(root)
+        rejected = provider_module.synchronize(root, write=True)
+        if rejected["status"] != "FAIL" or rejected["changed_targets"]:
+            problems.append("Provider sync accepted an unknown previous target digest")
+        if provider_snapshots(root) != before:
+            problems.append("Provider sync changed an unknown target")
+        cases += 1
 
     with tempfile.TemporaryDirectory(prefix="healthcheck-sync-check-") as directory:
         root = Path(directory).resolve()
@@ -151,6 +249,158 @@ def run_selftest() -> dict[str, object]:
             problems.append("idempotent write changed target mtimes")
         cases += 1
 
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-target-race-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("target-race fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        row = rows[0]
+        entry = payload["entries"][0]
+        stage = module._stage_transaction_projection(transaction, entry, row)
+        target = root / row["target_relative"]
+        original_target = row["target_bytes"]
+        unknown_bytes = b"VALUE = 'unknown-raced-target'\n"
+        if os.name == "nt":
+            replacement = target.with_name(target.name + ".unknown")
+            replacement.write_bytes(unknown_bytes)
+            original_write = module._write_descriptor_exact
+            attempted = False
+            replacement_error: list[BaseException] = []
+
+            def replace_target() -> None:
+                try:
+                    os.replace(replacement, target)
+                except BaseException as exc:  # expected sharing rejection
+                    replacement_error.append(exc)
+
+            def write_while_replacement_waits(descriptor: int, data: bytes) -> None:
+                nonlocal attempted
+                if not attempted:
+                    attempted = True
+                    worker = threading.Thread(target=replace_target)
+                    worker.start()
+                    worker.join(timeout=5)
+                    if worker.is_alive():
+                        raise RuntimeError("same-name replacement probe did not terminate")
+                original_write(descriptor, data)
+
+            module._write_descriptor_exact = write_while_replacement_waits
+            try:
+                method = module._replace_staged(stage, target, row, entry)
+            finally:
+                module._write_descriptor_exact = original_write
+            if (
+                method != "windows-opened-object-rewrite"
+                or not attempted
+                or not replacement_error
+                or target.read_bytes() != row["source_bytes"]
+                or replacement.read_bytes() != unknown_bytes
+            ):
+                problems.append(
+                    "Windows opened-object publication did not reject a same-name replacement"
+                )
+            restored = module._restore_active_transaction(root, rows, transaction, payload)
+            if restored.get("status") != "PASS" or target.read_bytes() != original_target:
+                problems.append("Windows target-race fixture did not restore reviewed bytes")
+            replacement.unlink()
+        else:
+            reviewed = target.with_name(target.name + ".reviewed")
+            unknown = target.with_name(target.name + ".unknown")
+            unknown.write_bytes(unknown_bytes)
+            original_exchange = module._posix_exchange_paths
+            injected = False
+
+            def exchange_after_target_swap(
+                parent_descriptor: int,
+                left: str,
+                right: str,
+            ) -> None:
+                nonlocal injected
+                if not injected:
+                    injected = True
+                    os.rename(target, reviewed)
+                    os.rename(unknown, target)
+                original_exchange(parent_descriptor, left, right)
+
+            module._posix_exchange_paths = exchange_after_target_swap
+            try:
+                try:
+                    module._replace_staged(stage, target, row, entry)
+                except ValueError as exc:
+                    rejected = "identity changed" in str(exc)
+                else:
+                    rejected = False
+            finally:
+                module._posix_exchange_paths = original_exchange
+            if (
+                not injected
+                or not rejected
+                or target.read_bytes() != unknown_bytes
+                or reviewed.read_bytes() != original_target
+            ):
+                problems.append(
+                    "POSIX atomic exchange did not preserve a same-name replacement"
+                )
+            reviewed.unlink()
+            target.write_bytes(original_target)
+            cleanup = module._cleanup_transaction(transaction, payload)
+            if cleanup or transaction.exists():
+                problems.append("POSIX target-race fixture cleanup failed")
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-partial-write-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        before = snapshots(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("partial-write fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        row = rows[0]
+        entry = payload["entries"][0]
+        stage = module._stage_transaction_projection(transaction, entry, row)
+        target = root / row["target_relative"]
+        original_write = module._write_descriptor_exact
+        failed = False
+
+        def fail_one_descriptor_write(descriptor: int, data: bytes) -> None:
+            nonlocal failed
+            if not failed:
+                failed = True
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                os.write(descriptor, data[: max(1, len(data) // 2)])
+                os.ftruncate(descriptor, max(1, len(data) // 2))
+                os.fsync(descriptor)
+                raise OSError("synthetic partial descriptor write")
+            original_write(descriptor, data)
+
+        module._write_descriptor_exact = fail_one_descriptor_write
+        try:
+            try:
+                module._replace_staged(stage, target, row, entry)
+            except OSError as exc:
+                rejected = "synthetic partial descriptor write" in str(exc)
+            else:
+                rejected = False
+        finally:
+            module._write_descriptor_exact = original_write
+        cleanup = module._cleanup_transaction(transaction, payload)
+        candidate = target.parent / entry["candidate"]
+        if (
+            not failed
+            or not rejected
+            or snapshots(root) != before
+            or candidate.exists()
+            or cleanup
+            or transaction.exists()
+        ):
+            problems.append(
+                "partial opened-object/candidate write was not restored without debris"
+            )
+        cases += 1
+
     with tempfile.TemporaryDirectory(prefix="healthcheck-sync-unknown-") as directory:
         root = Path(directory).resolve()
         fixture(root)
@@ -172,9 +422,14 @@ def run_selftest() -> dict[str, object]:
         original_replace = module._replace_staged
         corrupted = False
 
-        def corrupt_once(temporary: Path, target: Path) -> str:
+        def corrupt_once(
+            temporary: Path,
+            target: Path,
+            row: dict[str, object],
+            entry: dict[str, object],
+        ) -> str:
             nonlocal corrupted
-            method = original_replace(temporary, target)
+            method = original_replace(temporary, target, row, entry)
             if not corrupted:
                 corrupted = True
                 target.write_text("VALUE = 'silent-corruption'\n", encoding="utf-8", newline="")
@@ -546,6 +801,7 @@ def run_selftest() -> dict[str, object]:
         original_targets = snapshots(root)
         first_target = root / EXPECTED_PROJECTIONS[0][1]
         first_target.write_text("VALUE = 'crash-partial'\n", encoding="utf-8", newline="")
+        rows[0]["published"] = True
         try:
             module.assert_runtime_ready(root)
         except RuntimeError:
@@ -568,10 +824,8 @@ def run_selftest() -> dict[str, object]:
         )
         if trusted_rollback["status"] != "PASS":
             problems.append("live in-memory rollback fixture did not restore targets")
-        if set(trusted_rollback["restored_targets"]) != {
-            target for _, target in EXPECTED_PROJECTIONS
-        }:
-            problems.append("live in-memory rollback did not report every restored target")
+        if trusted_rollback["restored_targets"] != [EXPECTED_PROJECTIONS[0][1]]:
+            problems.append("live in-memory rollback did not report the touched target")
         if snapshots(root) != original_targets or transaction.exists():
             problems.append("live in-memory rollback did not restore the original target set")
         cases += 1
@@ -585,8 +839,8 @@ def run_selftest() -> dict[str, object]:
         transaction, payload = module._prepare_transaction(root, rows)
         payload["state"] = "preparing"
         module._write_journal(transaction, payload)
-        (transaction / "backup-0.py").write_bytes(b"this is not valid Python\n")
-        (transaction / f"backup-{len(EXPECTED_PROJECTIONS) - 1}.py").unlink()
+        (transaction / "backup-0.blob").write_bytes(b"this is not valid Python\n")
+        (transaction / f"backup-{len(EXPECTED_PROJECTIONS) - 1}.blob").unlink()
         before = snapshots(root)
         rejected = module.synchronize(root, write=True)
         if rejected["status"] != "FAIL" or not any(
@@ -598,13 +852,14 @@ def run_selftest() -> dict[str, object]:
         if not transaction.exists():
             problems.append("untrusted incomplete transaction evidence was discarded")
         cleanup_problems = module._cleanup_transaction(transaction, payload)
-        if cleanup_problems:
+        if not cleanup_problems or not transaction.exists():
             problems.append(
-                "untrusted incomplete transaction cleanup failed: "
+                "untrusted incomplete transaction was not preserved by exact cleanup: "
                 + "; ".join(cleanup_problems)
             )
-        if snapshots(root) != before or transaction.exists():
+        if snapshots(root) != before:
             problems.append("untrusted transaction fixture cleanup changed protected targets")
+        remove_owned_runtime_fixture(module, transaction)
         cases += 1
 
     with (
@@ -688,11 +943,12 @@ def run_selftest() -> dict[str, object]:
         if snapshots(root) != before or not transaction.exists():
             problems.append("truncated journal rejection changed targets or discarded evidence")
         cleanup_problems = module._cleanup_transaction(transaction, payload)
-        if cleanup_problems or transaction.exists():
+        if not cleanup_problems or not transaction.exists():
             problems.append(
-                "truncated journal fixture cleanup failed"
+                "truncated journal fixture was not preserved by exact cleanup"
                 + (": " + "; ".join(cleanup_problems) if cleanup_problems else "")
             )
+        remove_owned_runtime_fixture(module, transaction)
         cases += 1
 
     with tempfile.TemporaryDirectory(prefix="healthcheck-sync-legacy-state-") as directory:
@@ -735,7 +991,7 @@ def run_selftest() -> dict[str, object]:
         original_logical_source = module._logical_source
 
         def fail_backup_validation(path: Path, module_name: str) -> tuple[bytes, str]:
-            if path.name == "backup-0.py":
+            if path.name == "backup-0.blob":
                 raise SyntaxError("synthetic backup validation failure")
             return original_logical_source(path, module_name)
 
@@ -773,8 +1029,8 @@ def run_selftest() -> dict[str, object]:
             "root=Path(sys.argv[1]).resolve()\n"
             "mod.EXPECTED_PREVIOUS_SHA256={target:frozenset({hashlib.sha256((root/target).read_bytes()).hexdigest()}) for _source,target in mod.PROJECTIONS}\n"
             "original=mod._replace_staged\n"
-            "def exit_after_first_replace(temporary,target):\n"
-            " original(temporary,target)\n"
+            "def exit_after_first_replace(temporary,target,row,entry):\n"
+            " original(temporary,target,row,entry)\n"
             " os._exit(91)\n"
             "mod._replace_staged=exit_after_first_replace\n"
             "mod.synchronize(root,write=True)\n"
@@ -814,9 +1070,10 @@ def run_selftest() -> dict[str, object]:
         if not transaction.exists():
             problems.append("hard-exit recovery evidence was discarded automatically")
         cleanup_problems = module._cleanup_transaction(transaction, journal)
-        if cleanup_problems:
+        if not cleanup_problems or not transaction.exists():
             problems.append(
-                "hard-exit fixture cleanup failed: " + "; ".join(cleanup_problems)
+                "hard-exit fixture was not preserved without live cleanup identity: "
+                + "; ".join(cleanup_problems)
             )
         expected_files = {
             relative
@@ -833,6 +1090,74 @@ def run_selftest() -> dict[str, object]:
                 "hard-exit recovery left unexpected repository files: "
                 f"{sorted(observed_files - expected_files)}"
             )
+        remove_owned_runtime_fixture(module, transaction)
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-cleanup-root-swap-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("cleanup root-swap fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        owned = transaction.with_name(transaction.name + ".owned")
+        unknown = transaction.with_name(transaction.name + ".unknown")
+        unknown.mkdir()
+        (unknown / "journal.json").write_text("unknown", encoding="utf-8")
+        original_claim = module._claim_transaction_root_no_replace
+
+        def swap_before_claim(source: Path, claimed: Path, expected_identity: tuple[int, int, int]) -> None:
+            os.rename(source, owned)
+            os.rename(unknown, source)
+            original_claim(source, claimed, expected_identity)
+
+        module._claim_transaction_root_no_replace = swap_before_claim
+        try:
+            cleanup_problems = module._cleanup_transaction(transaction, payload)
+        finally:
+            module._claim_transaction_root_no_replace = original_claim
+        if not cleanup_problems:
+            problems.append("cleanup root-swap fixture did not fail closed")
+        if not owned.is_dir() or not (transaction / "journal.json").is_file():
+            problems.append("cleanup root-swap fixture removed an owned or unknown directory")
+        if (transaction / "journal.json").read_text(encoding="utf-8") != "unknown":
+            problems.append("cleanup root-swap fixture changed unknown content")
+        remove_owned_runtime_fixture(module, transaction, owned)
+        cases += 1
+
+    with tempfile.TemporaryDirectory(prefix="healthcheck-sync-cleanup-child-swap-") as directory:
+        root = Path(directory).resolve()
+        module.EXPECTED_PREVIOUS_SHA256 = fixture(root)
+        rows, row_problems = module._projection_rows(root, EXPECTED_PROJECTIONS)
+        if row_problems:
+            problems.append("cleanup child-swap fixture could not inspect every projection")
+        transaction, payload = module._prepare_transaction(root, rows)
+        original_delete = module._delete_transaction_file_exact
+        replaced = False
+
+        def swap_child_before_delete(path: Path, expected: dict[str, object]) -> bool:
+            nonlocal replaced
+            if not replaced and path.name == "journal.json":
+                replaced = True
+                path.with_name(path.name + ".owned").write_bytes(path.read_bytes())
+                replacement = path.with_name(path.name + ".replacement")
+                replacement.write_text("unknown replacement", encoding="utf-8")
+                os.replace(replacement, path)
+            return original_delete(path, expected)
+
+        module._delete_transaction_file_exact = swap_child_before_delete
+        try:
+            cleanup_problems = module._cleanup_transaction(transaction, payload)
+        finally:
+            module._delete_transaction_file_exact = original_delete
+        tombstones = list(transaction.parent.glob(transaction.name + ".complete-*"))
+        if not cleanup_problems or len(tombstones) != 1:
+            problems.append("cleanup child-swap fixture did not retain one claimed transaction")
+        elif (tombstones[0] / "journal.json").read_text(encoding="utf-8") != "unknown replacement":
+            problems.append("cleanup child-swap fixture removed unknown replacement content")
+        if not tombstones or not (tombstones[0] / "journal.json.owned").is_file():
+            problems.append("cleanup child-swap fixture removed the reviewed original file")
+        remove_owned_runtime_fixture(module, *tombstones)
         cases += 1
 
     abbreviated = subprocess.run(

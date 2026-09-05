@@ -100,7 +100,7 @@ Provider Hub 依据受管运行清单选择每项能力的主要 Provider，必�
 
 | Provider | 主要职责 | 不拥有的职责 |
 | --- | --- | --- |
-| Graphify | 从代码、文档、PDF 和 Office 文件提取候选节点、关系、术语关联和图聚类结果 | 不替代 Code Map，不直接写 Business Map，不把推断关系或图聚类结果当成已确认事实 |
+| Graphify | 必需离线路径确定性提取代码、Markdown、PDF 候选及来源位置；Office 依赖随环境安装，Office 处理需另行授权并经 `document-extraction` 调用；模型语义增强仅在另有后端和授权时可用 | 不替代 Code Map，不直接写 Business Map，不把推断关系或图聚类结果当成已确认事实；模型语义增强不是标准安装成功条件 |
 | CodeGraph | 精确查询符号、源位置、调用者、被调用者和影响链，为定向缺陷分析及代码业务关联补充实现位置 | 不决定业务规则，不接管 Code Map，不自动配置 Agent、共享 daemon（常驻后台进程）或全局命令 |
 | code-review-graph | 作为差异审查的主要结构影响工具，生成受影响流程、最小审查上下文和测试缺口候选 | 不把风险分数或测试缺口直接升级为最终审查发现，不拥有验证结论 |
 | Archify | 接收可信投影，校验和交付 `architecture`、`workflow`、`sequence`、`dataflow`、`lifecycle` 及 Before / Delta / After 架构差异图 | 不推断缺陷、变更安全性或真实影响，不接管 Diagram Designer 或 Wizard |
@@ -155,6 +155,10 @@ Map 继续决定代码业务关系是采用、替换、冲突、需要复核还�
 任一必需 Provider 在下载、离线缓存读取、核对、安装或握手时失败，公开 Skills 都保持不变。Provider
 已经认领而后续 Skill 安装或最终交叉核对失败时，安装器恢复本次安装前的 Provider、运行清单和
 Skills，不留下新旧版本混合组合。普通任务不会触发这条安装或升级事务。
+
+`scripts/external_dependency_bootstrap.py` 仅保留旧调用方式并转发给 Provider Manager；CLI-Anything 和 Ralph Loop 的固定行为由静态 legacy adapter 实现，认领、回退和回执仍归同一次安装事务，不形成第二套安装流程。离线缓存由 `provider_cache.py` 按 SHA-256 内容地址管理，`cache-prepare`、`cache-status`、`cache-verify`、`cache-prune` 分别完成导入、查看、完整核对和受控清理，均不直接安装 Provider。该缓存只覆盖四个代码智能 Provider，不包含必需的 CLI-Anything；全新隔离用户目录需先联网安装并核对 CLI-Anything，Ralph Loop 仍为可选。Python requirements 由 active lock 已绑定的冻结文件生成并离线逐字对账，缓存不能自报依赖集合；缓存操作租约（跨进程互斥凭据）串行化换代、物化和清理。只有连续受控换代中已证明归属、已经退休且没有活动引用的对象会被删除，活动对象、未知对象和身份不符对象保持不动，双槽状态记录支持进程意外退出后的精确续作。
+
+Graphify、code-review-graph 和 CodeGraph 使用由激活锁条目摘要派生的短物理目录名，完整运行身份保存在清单和回执中；Archify 继续使用兼容受管位置。Windows 深路径实装回执的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符；任何目标写入前会同时核算最终目录与事务目录，超过 288 字符的互操作上限时明确阻断。仓库的三平台 GitHub Actions 工作流只提供远端执行入口，并在安装前后用独立只读探针对比全局包、PATH、配置、Git Hook 和 Provider 相关残留进程；在托管运行器实际完成前不构成 Windows、Ubuntu 或 macOS 已通过的结论。
 
 Archify 的旧 `.wuyong-third-party/archify` 位置至少保留一个兼容周期：只有目录、清单、版本和入口
 身份全部一致时才能解析；半安装或身份不符时报告不可用，不允许改用命令搜索路径中的另一个

@@ -2,10 +2,7 @@
 
 本文件记录互联网第三方 Skill、工具和受管外部能力提供方（Provider，即由 mouse-skill 内部适配器核对并调用的运行组件）的来源与安装边界。适配器是负责构造受控参数、核对运行身份并归一化输出的仓内代码。本仓库默认不保存第三方源码、上游安装器副本或生成包装器；允许保存经过审计的冻结依赖文件。Archify 的固定完整工作树暂时保留在 `3rd-project/archify`，直到网络安装、离线缓存、旧安装兼容和完整回退均通过端到端验证。快照内的上游 `SKILL.md` 只是原样文件，不进入 mouse-skill 的公开清单或路由。
 
-根安装器通过 `scripts/provider_manager.py` 执行四个代码智能 Provider 与公开 Skill 的统一事务。现有
-`scripts/external_dependency_bootstrap.py` 只继续承载 CLI-Anything 和 Ralph Loop 的既有兼容语义；
-它不定义、不安装也不解析本节四个 Provider。Provider 品牌不会注册为公开 Skill，用户继续通过稳定的
-`wuyong-*` 能力表达目的。
+根安装器通过 `scripts/provider_manager.py` 执行四个代码智能 Provider、CLI-Anything、Ralph Loop 与公开 Skill 的统一事务。现有 `scripts/external_dependency_bootstrap.py` 是纯兼容转发入口：命令行和 Python 调用都委托 Provider Manager，再由仓内静态 legacy adapter（旧依赖适配器）保留 CLI-Anything 和 Ralph Loop 的既有语义。兼容入口不再拥有 Provider 定义、事务状态或安装结果；这两个旧依赖的认领和恢复也由同一次 Provider Manager 事务负责。Provider 品牌不会注册为公开 Skill，用户继续通过稳定的 `wuyong-*` 能力表达目的。
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 
@@ -26,7 +23,7 @@
 
 | Provider | 官方来源与 active lock | 运行要求 | 受管用途 |
 | --- | --- | --- | --- |
-| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.53`，标签 `v0.9.53`，提交 `33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 代码、文档、PDF 和 Office 文件的知识图谱候选提取；不替代 Code Map |
+| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.53`，标签 `v0.9.53`，提交 `33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
 | code-review-graph | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph)，PyPI 包 `code-review-graph` `2.3.8`，标签 `v2.3.8`，提交 `2c6dae32643572ee528eb9b77dbcc17f58f3a8c9` | Python `>=3.10`；独立 Python 环境；冻结完整核心依赖而不选择附加依赖。核心虽含 MCP 与文件观察库，也不创建 MCP 配置、Hook 或常驻服务 | 差异影响、受影响流程、最小审查上下文和测试缺口候选；不启动 MCP（模型上下文协议）服务或 daemon（常驻后台进程） |
 | CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)，npm 包 `@colbymchenry/codegraph` `1.6.0`，标签 `v1.6.0`，提交 `dfccdf62547fcd76d343344d823a0e1998d3a89f` | Node.js `>=20 <25`；受管本地安装根；禁止全局安装 | 符号、源位置、调用者、被调用者和精确影响查询 |
 | Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`2.15.0`，固定提交 `98648ce928d2bda5516ec85b699e0b1ae8530885` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
@@ -50,6 +47,10 @@
 
 Provider 只安装到当前 Skill 根的 `.wuyong-third-party/`。安装阶段的 `uv`、pip 和 npm 可写缓存、用户配置替代目录、临时目录都固定到本次事务目录；离线 npm 缓存先复制到事务私有目录，再由 npm 读取和更新。不得修改系统 Python、全局 Node.js、npm 全局目录、用户缓存、命令搜索路径（`PATH`）、命令行启动配置、用户级 Codex/Claude/Cursor 配置或其他工具目录。旧 `.wuyong-third-party/archify` 至少保留一个兼容周期的受控解析，但不能被 `PATH` 中的另一个 Archify 替代。
 
+Graphify `0.9.53` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
+
+Graphify、code-review-graph 和 CodeGraph 的正式目录使用 `Provider ID + 激活锁条目摘要` 派生的短物理名，完整版本、artifact 和来源身份仍只由运行清单与回执解释；Archify 在兼容周期内保持旧受管位置。Windows 前置检查会同时估算最终目录和事务暂存目录的最长路径；深路径实装回执记录的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符。互操作上限收紧为 288 字符，超出时会在创建受管目录前阻断并提示使用更短的 Skill 安装根。该数值是 Python、uv、npm 与四个 CLI 共同通过实装验证的预算，不是对 Windows 内核最大路径的声明。
+
 ### 运行与候选边界
 
 - Graphify、CodeGraph 和 code-review-graph 的原始输出先转换为 Provider Candidate Bundle（候选包，即绑定本次运行回执的待复核节点、关系、影响和测试缺口），不能直接写入 Code Map 或 Business Map。
@@ -67,7 +68,27 @@ Provider 只安装到当前 Skill 根的 `.wuyong-third-party/`。安装阶段�
 - `check`：只核对当前安装，不下载、不修改。
 - `dry-run`：只展示将处理的 Provider、版本、目标和动作，不下载、不修改。
 - `doctor`：从受管运行清单核对身份并执行有界健康检查，不搜索全局同名命令。
-- `offline-cache install`：只从用户指定缓存读取 active lock 对应 artifact；缓存缺项、摘要不符或身份不符时失败，不回退联网。
+- 离线安装：根安装器的 `--offline-cache <CacheRoot>` 只读取与 active lock 绑定的四个代码智能 Provider 受控缓存；缓存缺项、摘要不符或身份不符时失败，不回退联网。该缓存不收录兼容依赖 CLI-Anything；全新的隔离用户目录必须先执行 `scripts/external_dependency_bootstrap.py --mode ensure --provider cli-anything --scope user --codex-home <CodexHome> --home <Home>` 联网安装并核对这一必需前置，或者先完成一次标准联网根安装。Ralph Loop 保持可选，离线阶段不会为缺失的兼容依赖回退联网。
+
+受控缓存使用 SHA-256 内容地址布局 `objects/sha256/<前两位>/<完整摘要>`，逻辑文件名、所属 Provider 和用途保存在 `provider-cache-manifest.json`。相同字节只存一份，安装前先把已核对对象物化到本次事务的只读视图。四个缓存子命令不安装 Provider：
+
+```powershell
+py -3 scripts\provider_manager.py cache-prepare --cache-root <CacheRoot> --import-cache <FlatCache>
+py -3 scripts\provider_manager.py cache-status --cache-root <CacheRoot>
+py -3 scripts\provider_manager.py cache-verify --cache-root <CacheRoot>
+py -3 scripts\provider_manager.py cache-prune --cache-root <CacheRoot> --active-install-root <SkillInstallRoot>
+```
+
+- `cache-prepare` 从现有平面缓存导入固定 Provider artifact、冻结 Python 依赖和 CodeGraph npm 缓存，核对摘要后按内容去重；受控缓存根与导入根必须不同。Graphify 和 code-review-graph 的 `requirements.locked.txt` 是由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成的仓内投影，正式元数据检查会在离线环境重跑 `uv export --frozen --no-header` 并逐字对账；平面缓存中的 requirements 缺失或规范化后不一致都会失败。
+- `cache-status` 只读报告对象数、逻辑字节、实际内容字节和去重节省量；无效缓存报告不可用。
+- `cache-verify` 逐对象核对清单、摘要和当前 active lock，任一对象缺失或改变即失败。
+- `cache-prune` 不安装 Provider。它持有缓存操作租约（跨进程互斥凭据），核对当前清单、活动安装引用和退休对象，只删除在连续受控换代中已证明归属、已经退休且没有活动引用的精确 CAS（内容地址存储）对象及其归属旁路记录。活动对象、未知对象、身份不符或被替换的对象一律保留并报告失败；双槽状态记录支持进程意外退出后的精确续作。
+
+Provider Manager 新增的受保护 Python 投影由可审查的 `.py.source` 文件生成；维护时用以下命令核对两者没有漂移：
+
+```powershell
+py -3 scripts\sync_provider_runtime_sources.py.source --check --format json
+```
 
 上游版本检查和正式采用是分离动作：
 
@@ -88,6 +109,8 @@ py -3 scripts\provider_manager.py compatibility-test --candidate-root <Candidate
 py -3 scripts\provider_manager.py activate --candidate-root <CandidateRoot> --target-root <SkillInstallRoot> --install-skills --install-mode copy
 py -3 scripts\provider_manager.py rollback --target-root <SkillInstallRoot>
 ```
+
+`.github/workflows/provider-platform-e2e.yml` 为 `main` 推送和手动触发提供 Windows、Ubuntu、macOS 三个平台的真实根安装、四 Provider 端到端检查、交叉核对与幂等重装入口。工作流定义本身不等于远端结果；只有对应 GitHub 托管运行完成后，才能报告某个平台通过。
 
 ### 严禁调用的上游路径
 

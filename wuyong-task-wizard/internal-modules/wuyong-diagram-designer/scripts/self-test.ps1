@@ -38,23 +38,10 @@ function Invoke-PythonSelftest {
             $ReportedSkipCount = [Math]::Max($ReportedSkipCount, [int]$Matches[1])
         }
     }
-    $OptionalSkipCount = 0
     foreach ($Line in $DetailedSkips) {
-        if (
-            $Line -match '^test_real_symlink_install_is_idempotent_and_switches_modes\b' -and
-            $Line -match '(?i)\.\.\.\s+skipped\b' -and
-            $Line -match '\[WinError 1314\]'
-        ) {
-            if (-not $script:SkippedChecks.Contains('archify-real-symlink-install')) {
-                $script:SkippedChecks.Add('archify-real-symlink-install')
-            }
-            $OptionalSkipCount += 1
-        }
-        else {
-            $script:RequiredSkipDetected = $true
-        }
+        $script:RequiredSkipDetected = $true
     }
-    if ($ReportedSkipCount -gt $OptionalSkipCount) {
+    if ($ReportedSkipCount -gt 0) {
         $script:RequiredSkipDetected = $true
     }
     if ($BareOrStructuredSkips.Count -gt 0) {
@@ -66,7 +53,9 @@ $Selftests = @(
     "$ModuleDir/selftests/test_diagram_renderer.py",
     "$ModuleDir/selftests/test_diagram_validator.py",
     "$ModuleDir/selftests/test_diagram_patcher.py",
-    "$ModuleDir/selftests/test_archify_provider_hub_contract.py"
+    "$ModuleDir/selftests/test_archify_provider_hub_contract.py",
+    "$ModuleDir/selftests/test_bundled_archify_entrypoint.py",
+    "$ModuleDir/selftests/test_run_bundled_archify.py"
 )
 foreach ($Selftest in $Selftests) {
     Invoke-PythonSelftest $Selftest

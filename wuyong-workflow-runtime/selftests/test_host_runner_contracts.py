@@ -134,38 +134,35 @@ def bound_running_state(
     behavior_write: bool = False,
     execution_cwd: Path = ROOT,
 ) -> dict[str, Any]:
+    effective_deadline = deadline or datetime.now(timezone.utc) + timedelta(seconds=10)
     contract = admission_contract(
         command,
-        deadline=deadline,
+        deadline=effective_deadline,
         behavior_write=behavior_write,
         execution_cwd=execution_cwd,
     )
-    execution = loop.canonical_execution_context(contract)
-    contract.update(execution)
+    binding_time = effective_deadline - timedelta(
+        seconds=loop.HOST_SAFETY_DEFAULT_WINDOW_SECONDS
+    )
+    with mock.patch.object(loop, "_runtime_utc_now", return_value=binding_time):
+        contract["budget_envelope"] = loop.materialize_budget_envelope(
+            contract["budget_envelope"],
+            max_change_budget=contract["max_change_budget"],
+        )
+    authority = loop._mint_managed_admission_authority(
+        contract,
+        wizard_decision_sha256="a" * 64,
+        policy_request_sha256="b" * 64,
+        policy_authorization_instruction_sha256="c" * 64,
+    )
+    binding = loop.build_managed_admission_binding(contract, authority)
     state = loop.new_loop_state(
         "loop-host-runner",
         contract["primary_goal"],
         loop.build_loop_policy(executable_intent()),
+        admission_binding=binding,
+        managed_runtime=True,
     )
-    binding = {
-        "admission_id": contract["admission_id"],
-        "admission_contract_hash": loop.canonical_json_sha256(contract),
-        "policy_decision_id": contract["policy_decision"]["decision_id"],
-        "verifier_id": contract["verifier_contract"]["verifier_id"],
-        "oracle_id": contract["test_oracle_contract"]["oracle_id"],
-        "behavior_write": behavior_write,
-        "allowed_paths": ["src/a.py"] if behavior_write else [],
-        **execution,
-    }
-    for field in loop.ACCEPTANCE_CONTRACT_FIELDS:
-        binding[field] = contract[field]
-        binding[f"{field}_sha256"] = loop.canonical_json_sha256(contract[field])
-    binding["budget_envelope"] = contract["budget_envelope"]
-    binding["budget_envelope_sha256"] = loop.canonical_json_sha256(
-        contract["budget_envelope"]
-    )
-    state["admission_binding"] = binding
-    state = loop.attach_admission_authority(state)
     return loop.start_attempt(
         state,
         attempt_id="attempt-host-runner",

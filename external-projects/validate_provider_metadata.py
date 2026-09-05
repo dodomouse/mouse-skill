@@ -7,8 +7,13 @@ import argparse
 import ast
 import copy
 import hashlib
+import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -18,6 +23,11 @@ EXTERNAL_ROOT = ROOT / "external-projects"
 CATALOG_PATH = EXTERNAL_ROOT / "provider-catalog.json"
 LOCK_PATH = EXTERNAL_ROOT / "provider-lock.json"
 MATRIX_PATH = EXTERNAL_ROOT / "compatibility-matrix.json"
+GRAPHIFY_DOCUMENT_FIXTURE_ROOT = EXTERNAL_ROOT / "fixtures" / "graphify" / "v1"
+GRAPHIFY_DOCUMENT_GENERATOR = GRAPHIFY_DOCUMENT_FIXTURE_ROOT / "generate_document_pdf.py"
+GRAPHIFY_DOCUMENT_PROJECT = GRAPHIFY_DOCUMENT_FIXTURE_ROOT / "document-project"
+GRAPHIFY_DOCUMENT_PDF_SHA256 = "88aa2161c6ac7f9b97b711b53d8340fb00265e527381814e03a8da04f53004da"
+GRAPHIFY_DOCUMENT_SYMBOL_ANCHOR = "AcquisitionService.start"
 REQUIRED_PROVIDER_IDS = {
     "graphify",
     "code-review-graph",
@@ -233,6 +243,170 @@ def file_sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _load_graphify_document_generator(path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location("_wuyong_graphify_document_fixture", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load the Graphify document fixture generator")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _normalized_utf8(path: Path) -> str:
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _extract_deterministic_pdf_text(payload: bytes) -> str:
+    """Decode the fixture's fixed ToUnicode map without a host PDF package."""
+
+    cmap = re.search(rb"beginbfchar\n(?P<body>.*?)\nendbfchar", payload, re.DOTALL)
+    content = re.search(rb"BT /F1 12 Tf 36 780 Td <(?P<codes>[0-9A-F]+)> Tj ET", payload)
+    if cmap is None or content is None:
+        raise ValueError("deterministic PDF lacks its ToUnicode map or text stream")
+    mapping = {
+        source.decode("ascii"): bytes.fromhex(target.decode("ascii")).decode("utf-16-be")
+        for source, target in re.findall(rb"<([0-9A-F]{4})> <([0-9A-F]+)>", cmap.group("body"))
+    }
+    encoded = content.group("codes").decode("ascii")
+    if len(encoded) % 4:
+        raise ValueError("deterministic PDF text stream has a partial character code")
+    try:
+        return "".join(mapping[encoded[index : index + 4]] for index in range(0, len(encoded), 4))
+    except KeyError as exc:
+        raise ValueError("deterministic PDF text stream references an unmapped character") from exc
+
+
+def validate_graphify_document_fixture(
+    problems: list[str],
+    *,
+    generator_path: Path = GRAPHIFY_DOCUMENT_GENERATOR,
+    document_root: Path = GRAPHIFY_DOCUMENT_PROJECT,
+) -> None:
+    location = "graphify document fixture"
+    try:
+        generator = _load_graphify_document_generator(generator_path)
+        expected_markdown = {
+            "business-rule.md": generator.BUSINESS_RULE_MARKDOWN,
+            "workflow.md": generator.WORKFLOW_MARKDOWN,
+        }
+        for name, expected in expected_markdown.items():
+            actual = _normalized_utf8(document_root / name)
+            if actual != expected.replace("\r\n", "\n").replace("\r", "\n"):
+                problems.append(f"{location} {name} has drifted from the canonical generator")
+
+        pdf = generator.build_pdf()
+        generated_sha256 = hashlib.sha256(pdf).hexdigest()
+        if generator.EXPECTED_PDF_SHA256 != GRAPHIFY_DOCUMENT_PDF_SHA256:
+            problems.append(f"{location} audited PDF digest has drifted")
+        if generated_sha256 != GRAPHIFY_DOCUMENT_PDF_SHA256:
+            problems.append(f"{location} generated PDF digest is invalid")
+        extracted = _extract_deterministic_pdf_text(pdf)
+        if "业务规则" not in extracted or "启动采集必须" not in extracted:
+            problems.append(f"{location} generated PDF does not preserve its required Chinese text")
+        if GRAPHIFY_DOCUMENT_SYMBOL_ANCHOR not in extracted:
+            problems.append(f"{location} generated PDF lacks its exact symbol anchor")
+
+        business_rule = _normalized_utf8(document_root / "business-rule.md")
+        workflow = _normalized_utf8(document_root / "workflow.md")
+        if (
+            GRAPHIFY_DOCUMENT_SYMBOL_ANCHOR not in business_rule
+            or GRAPHIFY_DOCUMENT_SYMBOL_ANCHOR not in workflow
+        ):
+            problems.append(f"{location} Markdown lacks its exact symbol anchor")
+        source_tree = ast.parse(_normalized_utf8(document_root / "source" / "acquisition_service.py"))
+        symbol_present = any(
+            isinstance(node, ast.ClassDef)
+            and node.name == "AcquisitionService"
+            and any(isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name == "start" for child in node.body)
+            for node in source_tree.body
+        )
+        if not symbol_present:
+            problems.append(f"{location} source lacks AcquisitionService.start")
+    except (AttributeError, OSError, UnicodeError, SyntaxError, TypeError, ValueError, RuntimeError) as exc:
+        problems.append(f"{location} validation failed: {exc}")
+
+
+def validate_canonical_requirements_export(
+    provider_id: str,
+    project_manifest: Path,
+    uv_lock: Path,
+    selected_extras: list[str],
+    problems: list[str],
+    location: str,
+) -> None:
+    """Regenerate the audited requirements projection and reject byte drift."""
+
+    canonical_path = uv_lock.parent / "requirements.locked.txt"
+    if (
+        not canonical_path.is_file()
+        or canonical_path.is_symlink()
+        or canonical_path.resolve().parent != uv_lock.resolve().parent
+    ):
+        problems.append(
+            f"{location}.dependency_lock canonical requirements projection is missing or indirect"
+        )
+        return
+    uv = shutil.which("uv")
+    if uv is None:
+        problems.append(
+            f"{location}.dependency_lock canonical requirements drift check requires uv"
+        )
+        return
+    with tempfile.TemporaryDirectory(prefix="wuyong-provider-requirements-") as temporary:
+        temporary_root = Path(temporary)
+        generated = temporary_root / f"requirements.{provider_id}.txt"
+        argv = [
+            str(Path(uv).resolve()),
+            "export",
+            "--frozen",
+            "--no-header",
+            "--no-dev",
+            "--no-emit-project",
+        ]
+        for extra in selected_extras:
+            argv.extend(("--extra", extra))
+        argv.extend(("--output-file", str(generated)))
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "NO_COLOR": "1",
+                "UV_CACHE_DIR": str(temporary_root / "uv-cache"),
+                "UV_NO_CONFIG": "1",
+                "UV_OFFLINE": "1",
+                "UV_NO_PROGRESS": "1",
+            }
+        )
+        try:
+            completed = subprocess.run(
+                argv,
+                cwd=project_manifest.parent,
+                env=environment,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            problems.append(
+                f"{location}.dependency_lock canonical requirements drift check failed: {exc}"
+            )
+            return
+        if completed.returncode != 0 or not generated.is_file():
+            diagnostic = (completed.stderr or completed.stdout).strip().replace("\r", " ").replace("\n", " ")
+            problems.append(
+                f"{location}.dependency_lock canonical requirements export failed "
+                f"(exit={completed.returncode}): {diagnostic[:512]}"
+            )
+            return
+        if generated.read_bytes() != canonical_path.read_bytes():
+            problems.append(
+                f"{location}.dependency_lock canonical requirements projection has drifted from "
+                f"uv export --frozen --no-header --no-dev --no-emit-project"
+            )
 
 
 def parse_string_array(value: str) -> list[str] | None:
@@ -528,6 +702,15 @@ def validate_payloads(
                                 problems.append(
                                     f"{location}.dependency_lock Python uv lock misses direct packages: {missing_packages}"
                                 )
+                    if project_manifest is not None and local_lock is not None:
+                        validate_canonical_requirements_export(
+                            provider_id,
+                            project_manifest,
+                            local_lock,
+                            list(PYTHON_FROZEN_LOCK_EXPECTATIONS[provider_id]["selected_extras"]),
+                            problems,
+                            location,
+                        )
                 if release_generated_lock:
                     package_manifest = resolve_repository_file(dependency_lock.get("package_manifest"))
                     package_manifest_sha256 = str(dependency_lock.get("package_manifest_sha256") or "")
@@ -607,10 +790,49 @@ def validate_payloads(
         matrix_capabilities = set(item.get("supported_capabilities", []))
         if matrix_capabilities != catalog_capabilities:
             problems.append(f"{location} capabilities differ from the catalog")
+        if provider_id == "graphify":
+            catalog_contract = catalog_item.get("capability_contract")
+            matrix_contract = item.get("capability_contract")
+            if not isinstance(catalog_contract, dict) or catalog_contract != matrix_contract:
+                problems.append(f"{location} Graphify capability contract is missing or differs from the catalog")
+            else:
+                required_offline = catalog_contract.get("required_offline")
+                optional = catalog_contract.get("optional_separately_authorized")
+                if (
+                    not isinstance(required_offline, list)
+                    or not required_offline
+                    or not set(required_offline).issubset(matrix_capabilities)
+                ):
+                    problems.append(f"{location} Graphify required offline capabilities are invalid")
+                optional_by_id = {
+                    str(entry.get("id") or ""): {
+                        "invocation": entry.get("invocation"),
+                        "network_policy": entry.get("network_policy"),
+                    }
+                    for entry in optional or []
+                    if isinstance(entry, dict)
+                }
+                expected_optional = {
+                    "model-assisted-semantic-enrichment": {
+                        "invocation": "document-extraction",
+                        "network_policy": "separately-authorized",
+                    },
+                    "office-extraction": {
+                        "invocation": "document-extraction",
+                        "network_policy": "offline",
+                    },
+                }
+                if optional_by_id != expected_optional:
+                    problems.append(
+                        f"{location} Graphify optional capability authorization and network policies are invalid"
+                    )
         if item.get("status") != "supported":
             problems.append(f"{location} is not supported")
         if check_paths and not safe_existing_file(item.get("fixture_set")):
             problems.append(f"{location}.fixture_set must be a repository-local file")
+
+    if check_paths:
+        validate_graphify_document_fixture(problems)
 
     return {
         "catalog_providers": len(catalog_items),
@@ -628,6 +850,32 @@ def run_selftest() -> int:
     failures: list[str] = []
     if baseline:
         failures.append(f"valid metadata rejected: {baseline}")
+
+    def graphify_optional_policy_variant(
+        payload: dict[str, Any], rows_key: str, id_key: str, capability_id: str, network_policy: str
+    ) -> dict[str, Any]:
+        candidate = copy.deepcopy(payload)
+        graphify = next(row for row in candidate[rows_key] if row[id_key] == "graphify")
+        option = next(
+            row
+            for row in graphify["capability_contract"]["optional_separately_authorized"]
+            if row["id"] == capability_id
+        )
+        option["network_policy"] = network_policy
+        return candidate
+
+    office_network_catalog = graphify_optional_policy_variant(
+        catalog, "providers", "id", "office-extraction", "separately-authorized"
+    )
+    office_network_matrix = graphify_optional_policy_variant(
+        matrix, "entries", "provider_id", "office-extraction", "separately-authorized"
+    )
+    model_network_catalog = graphify_optional_policy_variant(
+        catalog, "providers", "id", "model-assisted-semantic-enrichment", "offline"
+    )
+    model_network_matrix = graphify_optional_policy_variant(
+        matrix, "entries", "provider_id", "model-assisted-semantic-enrichment", "offline"
+    )
 
     cases: tuple[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any], str], ...] = (
         (
@@ -675,6 +923,39 @@ def run_selftest() -> int:
                 ],
             },
             "does not match the active adapter version",
+        ),
+        (
+            "graphify-capability-contract-mismatch",
+            copy.deepcopy(catalog),
+            copy.deepcopy(lock),
+            {
+                **copy.deepcopy(matrix),
+                "entries": [
+                    {
+                        **copy.deepcopy(matrix["entries"][0]),
+                        "capability_contract": {
+                            "required_offline": ["document-extraction"],
+                            "optional_separately_authorized": [],
+                        },
+                    },
+                    *copy.deepcopy(matrix["entries"][1:]),
+                ],
+            },
+            "capability contract is missing or differs from the catalog",
+        ),
+        (
+            "graphify-office-network-policy",
+            office_network_catalog,
+            copy.deepcopy(lock),
+            office_network_matrix,
+            "optional capability authorization and network policies are invalid",
+        ),
+        (
+            "graphify-model-network-policy",
+            model_network_catalog,
+            copy.deepcopy(lock),
+            model_network_matrix,
+            "optional capability authorization and network policies are invalid",
         ),
         (
             "release-lock-kind-on-wrong-provider",
@@ -823,9 +1104,28 @@ def run_selftest() -> int:
             "release-version-binding: package identity did not follow the active locked version"
         )
 
+    fixture_problems: list[str] = []
+    validate_graphify_document_fixture(fixture_problems)
+    if fixture_problems:
+        failures.append(f"graphify-document-fixture: valid fixture rejected: {fixture_problems}")
+    with tempfile.TemporaryDirectory(prefix="wuyong-graphify-fixture-drift-") as temporary:
+        drifted_root = Path(temporary) / "document-project"
+        shutil.copytree(GRAPHIFY_DOCUMENT_PROJECT, drifted_root)
+        business_rule = drifted_root / "business-rule.md"
+        business_rule.write_text(
+            business_rule.read_text(encoding="utf-8") + "drift\n",
+            encoding="utf-8",
+        )
+        drift_problems: list[str] = []
+        validate_graphify_document_fixture(drift_problems, document_root=drifted_root)
+        if not any("business-rule.md has drifted" in problem for problem in drift_problems):
+            failures.append(
+                "graphify-document-fixture-drift: modified Markdown was not rejected"
+            )
+
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + 3,
+        "cases": len(cases) + 5,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

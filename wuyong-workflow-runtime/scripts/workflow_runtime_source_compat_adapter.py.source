@@ -26,8 +26,8 @@ RUNNER_KEY_PATH = ROOT / "test" / "fixtures" / "autonomous-runner-rsa-key.json"
 TARGETS = {
     "bridge": {
         "path": ROOT / "test" / "test_autonomous_workflow_bridge.py.source",
-        "raw_sha256": "0c25b8b8b9b2fa208a3d330f6337c8b716ea541580f93c077f20ad0884bfcc22",
-        "source_sha256": "0c25b8b8b9b2fa208a3d330f6337c8b716ea541580f93c077f20ad0884bfcc22",
+        "raw_sha256": "fd4aa89c8d21ea74d6bb0a3a1d842a0bbf88a7e6c2b55605f323eae5b322104f",
+        "source_sha256": "fd4aa89c8d21ea74d6bb0a3a1d842a0bbf88a7e6c2b55605f323eae5b322104f",
         "class_name": "AutonomousWorkflowBridgeTests",
         "methods": (
             "test_missing_explicit_budget_gets_host_safety_default",
@@ -48,7 +48,7 @@ TARGETS = {
     "host-runner": {
         "path": ROOT / "wuyong-workflow-runtime" / "selftests" / "test_host_runner_contracts.py",
         "raw_sha256": "54593f7091b0b42111804e281c6be0cc7f9cadc666655eb0dddfe648ec17abad",
-        "source_sha256": "a44a45ead92a8ef2ba79850c2baf6195f8a566d46c4c417d9792075bb0139589",
+        "source_sha256": "a891d5180164a39f8d88b932b724291aeaac1897897c8c833db425e014cbc635",
         "class_name": "HostRunnerContractTests",
         "methods": (
             "test_absolute_deadline_clamps_timeout_and_cancels_before_deadline",
@@ -60,7 +60,7 @@ TARGETS = {
     "orchestrator": {
         "path": ROOT / "wuyong-workflow-runtime" / "scripts" / "workflow_orchestrator_contract_selftest.py",
         "raw_sha256": "b66c3a35db683a435bf5706061875c0983694778780a42426f771a58969a0d8d",
-        "source_sha256": "ea646b81e0d26729923e9eaa363c1b52d35218cfda128a58526af3d24693b268",
+        "source_sha256": "196b77c40e66b21e9acf4a4b9ef8af6641e16abe9a96f91e2fccdd4b99d204b6",
         "class_name": "OrchestratorContractTests",
         "methods": (
             "test_assignment_transitions_cannot_reopen_or_overwrite_results",

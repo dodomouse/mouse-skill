@@ -22,15 +22,30 @@ from types import ModuleType
 ROOT = Path(__file__).resolve().parents[1]
 WIZARD_ROOT = ROOT / "wuyong-task-wizard"
 
-PUBLIC_SKILLS = {
-    "wuyong-business-knowledge",
-    "wuyong-business-map",
-    "wuyong-code-map",
-    "wuyong-architecture",
-    "wuyong-task-resume",
-    "wuyong-task-wizard",
-    "wuyong-workflow-runtime",
-}
+PROVIDER_BRANDS = {"graphify", "code-review-graph", "codegraph", "archify"}
+
+
+def canonical_public_skill_names() -> set[str]:
+    """Discover the public contract from root-level canonical manifests."""
+
+    names: set[str] = set()
+    for skill_root in sorted(ROOT.glob("wuyong-*")):
+        if not skill_root.is_dir() or not (skill_root / "SKILL.md").is_file():
+            continue
+        required = (skill_root / "VERSION", skill_root / "skill.capability.json")
+        if not all(path.is_file() for path in required):
+            raise AssertionError(f"{skill_root.name}: incomplete public Skill manifest")
+        capability = json.loads(required[1].read_text(encoding="utf-8"))
+        invocation = capability.get("invocation")
+        if not isinstance(invocation, dict):
+            raise AssertionError(f"{skill_root.name}: missing invocation metadata")
+        if invocation.get("user_entry") is not True or invocation.get("internal_only") is not False:
+            raise AssertionError(f"{skill_root.name}: invalid public invocation metadata")
+        names.add(skill_root.name)
+    return names
+
+
+PUBLIC_SKILLS = canonical_public_skill_names()
 REGISTERED_MODULES = {
     "wuyong-artifact-provenance",
     "wuyong-chrome-access",
@@ -107,17 +122,39 @@ def load_json(path: Path) -> dict[str, object]:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def skill_registry_names() -> set[str]:
+def public_skill_registry() -> dict[str, object]:
     text = (ROOT / "wuyong-skill-versions.md").read_text(encoding="utf-8")
     match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
     if match is None:
         raise AssertionError("wuyong-skill-versions.md has no fenced JSON registry")
     registry = json.loads(match.group(1))
-    return {
-        str(item["name"])
-        for item in registry.get("skills", [])
-        if isinstance(item, dict) and item.get("name")
-    }
+    if not isinstance(registry, dict):
+        raise AssertionError("public Skill registry must be an object")
+    return registry
+
+
+def skill_registry_rows() -> list[dict[str, object]]:
+    rows = public_skill_registry().get("skills")
+    if not isinstance(rows, list) or not all(isinstance(item, dict) for item in rows):
+        raise AssertionError("public Skill registry rows must be objects")
+    return rows
+
+
+def skill_registry_names() -> set[str]:
+    return {str(item.get("name") or "") for item in skill_registry_rows()}
+
+
+def generated_public_skill_names(path: Path) -> set[str]:
+    text = path.read_text(encoding="utf-8")
+    match = re.search(
+        r"<!-- BEGIN GENERATED: public-capabilities -->(.*?)"
+        r"<!-- END GENERATED: public-capabilities -->",
+        text,
+        re.DOTALL,
+    )
+    if match is None:
+        raise AssertionError(f"{path.name}: missing generated public-capabilities region")
+    return set(re.findall(r"\|\s*`(wuyong-[a-z0-9-]+)`\s*\|", match.group(1)))
 
 
 def test_method_names(path: Path) -> set[str]:
@@ -191,7 +228,17 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
             self.assertFalse((WIZARD_ROOT / "internal-modules" / name).exists(), name)
 
     def test_public_and_internal_registries_match_the_minimal_topology(self) -> None:
-        self.assertEqual(skill_registry_names(), PUBLIC_SKILLS)
+        registry = public_skill_registry()
+        registry_rows = skill_registry_rows()
+        registry_names = [str(item.get("name") or "") for item in registry_rows]
+        self.assertEqual(len(registry_names), len(set(registry_names)))
+        self.assertEqual(set(registry_names), PUBLIC_SKILLS)
+        self.assertEqual(registry.get("installable_skill_count"), len(PUBLIC_SKILLS))
+        self.assertEqual(registry.get("public_entry"), "wuyong-task-wizard")
+        self.assertIn("wuyong-code-review", PUBLIC_SKILLS)
+        self.assertIn("wuyong-task-wizard", PUBLIC_SKILLS)
+        self.assertFalse(PROVIDER_BRANDS & PUBLIC_SKILLS)
+
         public_dirs = {
             path.name
             for path in ROOT.glob("wuyong-*")
@@ -200,7 +247,10 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
         self.assertEqual(public_dirs, PUBLIC_SKILLS)
         for name in PUBLIC_SKILLS:
             with self.subTest(skill=name):
-                capability = load_json(ROOT / name / "skill.capability.json")
+                skill_root = ROOT / name
+                for required in ("SKILL.md", "VERSION", "skill.capability.json"):
+                    self.assertTrue((skill_root / required).is_file(), f"{name}/{required}")
+                capability = load_json(skill_root / "skill.capability.json")
                 invocation = capability["invocation"]
                 self.assertTrue(invocation["user_entry"])
                 self.assertFalse(invocation["internal_only"])
@@ -209,6 +259,17 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
                     invocation["model_discoverable"],
                 )
                 self.assertFalse(capability["routing"]["public_menu_visible"])
+
+        context_pointers = load_json(ROOT / "registry" / "context-pointers.json")
+        self.assertEqual(set(context_pointers.get("skills", {})), PUBLIC_SKILLS)
+        for projection in (ROOT / "README.md", ROOT / "WUYONG_SKILL_CLUSTER.md"):
+            self.assertEqual(generated_public_skill_names(projection), PUBLIC_SKILLS)
+        project_map = (ROOT / "docs" / "project-map" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        count_match = re.search(r"^installable_skill_count:\s*(\d+)\s*$", project_map, re.MULTILINE)
+        self.assertIsNotNone(count_match)
+        self.assertEqual(int(count_match.group(1)), len(PUBLIC_SKILLS))
 
         registry = load_json(WIZARD_ROOT / "internal-modules" / "registry.json")
         registered = {
@@ -445,12 +506,14 @@ class Gpt56SkillConsolidationTests(unittest.TestCase):
                     self.assertNotIn(retired, text)
 
         capabilities = load_json(ROOT / "registry" / "wuyong-skill-capabilities.json")
-        names = {
-            str(item["name"])
+        capability_names = [
+            str(item.get("name") or "")
             for item in capabilities["skills"]
             if isinstance(item, dict)
-        }
-        self.assertEqual(names, PUBLIC_SKILLS)
+        ]
+        self.assertEqual(len(capability_names), len(set(capability_names)))
+        self.assertEqual(set(capability_names), PUBLIC_SKILLS)
+        self.assertFalse(PROVIDER_BRANDS & set(capability_names))
 
     def test_legacy_compatibility_is_centralized_and_telemetry_free(self) -> None:
         legacy_path = WIZARD_ROOT / "internal-modules" / "legacy-invocation-map.json"

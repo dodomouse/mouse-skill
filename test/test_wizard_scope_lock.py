@@ -87,6 +87,35 @@ def write(root: Path, relative: str, text: str) -> None:
     target.write_text(text, encoding="utf-8")
 
 
+def create_directory_link(link: Path, target: Path) -> str:
+    """Create a real directory link, using an unprivileged junction on Windows."""
+
+    try:
+        link.symlink_to(target, target_is_directory=True)
+        return "symlink"
+    except OSError as exc:
+        if os.name != "nt":
+            raise AssertionError(f"directory symlink creation failed: {exc}") from exc
+    completed = subprocess.run(
+        ["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+        check=False,
+    )
+    if completed.returncode or not getattr(link, "is_junction", lambda: False)():
+        detail = completed.stderr.decode("utf-8", "replace").strip()
+        raise AssertionError(f"directory junction creation failed: {detail}")
+    return "junction"
+
+
+def remove_directory_link(link: Path, link_kind: str) -> None:
+    if link_kind == "junction":
+        link.rmdir()
+    else:
+        link.unlink()
+
+
 def init_repository(root: Path) -> None:
     root.mkdir(parents=True)
     git(root, "init", "-b", "main")
@@ -873,35 +902,48 @@ class ScopeDriftTests(unittest.TestCase):
             workspace, sessions = root / "workspace", root / "sessions"
             workspace.mkdir()
             write(workspace, "src/a.py", "value = 1\n")
-            write(root, "external-one.txt", "one\n")
-            write(root, "external-two.txt", "two\n")
-            link = workspace / "linked.txt"
-            try:
-                link.symlink_to(root / "external-one.txt")
-            except OSError as exc:
-                self.skipTest(f"symlink creation unavailable: {exc}")
+            external_one, external_two = root / "external-one", root / "external-two"
+            external_one.mkdir()
+            external_two.mkdir()
+            write(external_one, "value.txt", "one\n")
+            write(external_two, "value.txt", "two\n")
+            link = workspace / "linked"
+            link_kind = create_directory_link(link, external_one)
             session = guard.create_session(
                 workspace, contract(), session_root=sessions
             )
 
-            link.unlink()
-            link.symlink_to(root / "external-two.txt")
+            remove_directory_link(link, link_kind)
+            link_kind = create_directory_link(link, external_two)
             persisted = guard.git_scope.load_scope_session(
                 session["scope_session_id"], sessions
             )
             external_retarget = guard.git_scope.calculate_actual_diff(persisted)
-            self.assertEqual(external_retarget["actual_changed_files"], ["linked.txt"])
-            external_state = external_retarget["task_changed_file_states"]["linked.txt"]
+            self.assertEqual(external_retarget["actual_changed_files"], ["linked"])
+            external_state = external_retarget["task_changed_file_states"]["linked"]
             self.assertEqual(external_state["state"], "symlink")
 
-            link.unlink()
-            link.symlink_to(root / "missing-target.txt")
+            remove_directory_link(link, link_kind)
+            if os.name == "nt":
+                link_kind = create_directory_link(link, root / "missing-target")
+            else:
+                link.symlink_to(root / "missing-target", target_is_directory=True)
+                link_kind = "symlink"
             dangling_retarget = guard.git_scope.calculate_actual_diff(persisted)
-            self.assertEqual(dangling_retarget["actual_changed_files"], ["linked.txt"])
-            dangling_state = dangling_retarget["task_changed_file_states"]["linked.txt"]
+            self.assertEqual(dangling_retarget["actual_changed_files"], ["linked"])
+            dangling_state = dangling_retarget["task_changed_file_states"]["linked"]
             self.assertEqual(dangling_state["state"], "symlink")
             self.assertNotEqual(
                 dangling_state["fingerprint"], external_state["fingerprint"]
+            )
+            remove_directory_link(link, link_kind)
+            self.assertEqual(
+                (external_one / "value.txt").read_text(encoding="utf-8"),
+                "one\n",
+            )
+            self.assertEqual(
+                (external_two / "value.txt").read_text(encoding="utf-8"),
+                "two\n",
             )
 
     def test_unborn_git_uses_filesystem_mode_bound_to_toplevel(self):
@@ -1008,10 +1050,7 @@ class ScopeDriftTests(unittest.TestCase):
             nested.mkdir(parents=True)
             write(workspace, "src/a.py", "value = 1\n")
             alias = root / "outside-alias"
-            try:
-                alias.symlink_to(nested, target_is_directory=True)
-            except OSError as exc:
-                self.skipTest(f"directory symlink creation unavailable: {exc}")
+            link_kind = create_directory_link(alias, nested)
             candidate = alias / "sessions"
 
             self.assertTrue(
@@ -1030,6 +1069,8 @@ class ScopeDriftTests(unittest.TestCase):
                     session_root=candidate,
                 )
             self.assertFalse((nested / "sessions").exists())
+            remove_directory_link(alias, link_kind)
+            self.assertTrue(nested.is_dir())
 
     def test_filesystem_case_insensitive_identity_binds_path_alias(self):
         with tempfile.TemporaryDirectory(prefix="scope-filesystem-identity-") as temp:
@@ -1221,8 +1262,46 @@ class ScopeDriftTests(unittest.TestCase):
                 ["codex_artifact", "codex_context"],
             )
 
-    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO requires POSIX mkfifo")
     def test_filesystem_fifo_fails_closed_at_baseline_and_final_audit(self):
+        if not hasattr(os, "mkfifo"):
+            with tempfile.TemporaryDirectory(prefix="scope-filesystem-special-") as temp:
+                root = Path(temp)
+                workspace, sessions = root / "workspace", root / "sessions"
+                workspace.mkdir()
+                write(workspace, "src/a.py", "value = 1\n")
+                with mock.patch.object(
+                    guard.git_scope,
+                    "_filesystem_snapshot",
+                    side_effect=guard.git_scope.GitScopeError(
+                        "workspace contains an unsupported special node"
+                    ),
+                ):
+                    unavailable = guard.create_session(
+                        workspace, contract(), session_root=sessions
+                    )
+                self.assertEqual(unavailable["status"], "unverified")
+                self.assertEqual(unavailable["reason"], "scope_baseline_unavailable")
+                self.assertIn("unsupported", unavailable["detail"])
+                self.assertFalse(sessions.exists())
+
+                session = guard.create_session(
+                    workspace, contract(), session_root=sessions
+                )
+                with mock.patch.object(
+                    guard.git_scope,
+                    "_filesystem_snapshot",
+                    side_effect=guard.git_scope.GitScopeError(
+                        "workspace contains an unsupported special node"
+                    ),
+                ):
+                    result = guard.audit_diff(
+                        session["scope_session_id"], session_root=sessions
+                    )
+                self.assertEqual(result["status"], "unverified")
+                self.assertEqual(result["reason"], "scope_baseline_unavailable")
+                self.assertIn("unsupported", result["detail"])
+            return
+
         with tempfile.TemporaryDirectory(prefix="scope-filesystem-fifo-") as temp:
             root = Path(temp)
             for name, scope_contract in (
@@ -1267,8 +1346,39 @@ class ScopeDriftTests(unittest.TestCase):
             self.assertEqual(result["reason"], "scope_baseline_unavailable")
             self.assertIn("unsupported", result["detail"])
 
-    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO requires POSIX mkfifo")
     def test_git_untracked_fifo_fails_closed_even_under_no_touch(self):
+        if not hasattr(os, "mkfifo"):
+            with tempfile.TemporaryDirectory(prefix="scope-git-special-") as temp:
+                root = Path(temp)
+                repository = root / "repository"
+                init_repository(repository)
+                ordinary_sessions = root / "ordinary-sessions"
+                ordinary = guard.create_session(
+                    repository,
+                    contract(no_touch=[]),
+                    session_root=ordinary_sessions,
+                )
+                self.assertEqual(ordinary["status"], "active")
+
+                no_touch_sessions = root / "no-touch-sessions"
+                with mock.patch.object(
+                    guard.git_scope,
+                    "_assert_git_hard_boundaries_have_no_special_nodes",
+                    side_effect=guard.git_scope.GitScopeError(
+                        "workspace contains an unsupported special node"
+                    ),
+                ):
+                    unavailable = guard.create_session(
+                        repository,
+                        contract(no_touch=["unsupported.pipe"]),
+                        session_root=no_touch_sessions,
+                    )
+                self.assertEqual(unavailable["status"], "unverified")
+                self.assertEqual(unavailable["reason"], "scope_baseline_unavailable")
+                self.assertIn("unsupported", unavailable["detail"])
+                self.assertFalse(no_touch_sessions.exists())
+            return
+
         with tempfile.TemporaryDirectory(prefix="scope-git-fifo-") as temp:
             root = Path(temp)
             repository = root / "repository"

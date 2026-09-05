@@ -480,6 +480,10 @@ include/exclude/no_touch、artifact root、能力、资源上限、网络/后台
 code-review-graph 的输出都先进入候选层，不能直接修改 Code Map 或 Business Map，也不能把外部
 风险分数、置信度或测试缺口提升为已验证。
 
+Graphify 0.9.53 的必需离线能力分成两条确定性路径：代码由公共 CLI 以 `--code-only` 提取；Markdown
+和 PDF 由仓内桥接器调用固定发行包的本地提取器，并把工作区相对路径、行定位或页码写入候选输出。
+需要模型参与的语义增强是可选能力，不参与标准安装、健康检查或离线提取的成功判定。
+
 代码业务关联按以下单向流程收口：Graphify 给出术语和关系候选，CodeGraph 确认符号与调用位置，
 Code Map 记录当前实现观察，`semantic_linker` 生成跨地图候选，再由 Business Map 完成身份、冲突、
 来源和时效检查并决定接纳、冲突、待复核或拒绝。`composite_projection` 只重建联合查询视图，
@@ -563,6 +567,23 @@ component capability metadata -> generated registry projections
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
+`external_dependency_bootstrap.py` 只把旧命令行和 Python 调用转给 Provider Manager；CLI-Anything 与
+Ralph Loop 由静态 legacy adapter 保持既有规则，其正式认领延迟到同一外层事务成功，失败时由同一
+回退负责人恢复。该兼容链不拥有第二份 Provider 定义、锁解释或安装状态。
+`provider_cache.py` 把固定 artifact、冻结 Python 依赖和 npm 缓存导入 SHA-256 内容地址对象库；
+`cache-prepare|cache-status|cache-verify|cache-prune` 只负责导入、查看、完整核对和受控清理。缓存操作
+租约（跨进程互斥凭据）串行化这些操作；清理先核对当前/上一代状态与活动安装引用，再精确删除连续
+受控换代中已证明归属、已经退休且没有活动引用的对象及其 sidecar（归属旁路记录）。双槽状态记录支持
+进程意外退出后的续作；未知、被篡改、身份不符或被替换的对象阻断并保留。两个 Python Provider 的 requirements 投影由 active lock 已绑定的 `uv.lock`、
+`pyproject.toml` 和固定 extras 生成，离线 drift check（漂移检查）重跑固定 `uv export` 并逐字比较，
+平面缓存不能自行缩小依赖集合。标准离线
+安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖四个代码智能 Provider，
+不包含必需的 CLI-Anything，Ralph Loop 仍为可选。活动安装仍引用同一锁时清理操作保护缓存，未知
+文件或身份不符对象不猜测删除。
+Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 与锁条目摘要生成短名称，
+逻辑版本和来源身份仍由 runtime manifest 与 receipt 解释。Windows 前置检查在目标写入前用实际
+归档成员或保守下界分别估算最终目录与事务暂存目录；深路径实装回执记录的安装期预算最长为 286
+字符，提交后受管树实测最长为 266 字符。超过 288 字符的互操作上限即停止；该上限不是 Windows 内核最大路径。
 三个 Map consumer 的 copy/fallback 先验证同安装根的 Wizard Graph IR，再在 per-skill lock 下构造同根
 staging；已有目标先 rename 为 backup，candidate promotion 失败时恢复旧目标，成功后才删除 backup。
 遗留 lock/backup/staging 一律 fail closed，不用覆盖或清理猜测历史 outcome。
@@ -580,6 +601,11 @@ legacy normalization 数据中转换，不加载旧目录或增加生命周期�
 Windows 目录替换仅对删除共享类错误执行短时有界重试，每次重试重新校验源目录身份和目标缺失；
 只读受管文件可在删除时解除只读，符号链接不会因清理而修改其目标。发布前后的目录与清单内容均
 绑定到同一份已校验数据；恢复位置被其他对象占用时保留备份并明确报告恢复未完成，不覆盖占用者。
+`.github/workflows/provider-platform-e2e.yml` 在 `main` 推送或手动触发时安排 Windows、Ubuntu、macOS
+的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。它复用正式根入口而不新增安装状态机；
+`provider_side_effect_probe.py` 在安装前后独立比较系统 Python/npm 包、进程与持久 PATH、Agent 配置、
+shell profile 和 Git Hook 摘要，不依赖安装回执自己的声明。三平台结论必须来自对应托管运行记录，
+不能由工作流文件是否存在推断。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。
 

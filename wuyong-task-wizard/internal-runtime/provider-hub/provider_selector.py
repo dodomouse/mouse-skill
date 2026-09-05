@@ -9,6 +9,7 @@ from typing import Any, Mapping
 SELECTIONS = {
     "multi-source-graph": ("graphify", "codegraph"),
     "code-extraction": ("graphify", "codegraph"),
+    "document-extraction": ("graphify", None),
     "precise-code-navigation": ("codegraph", None),
     "diff-impact": ("code-review-graph", "codegraph"),
     "targeted-bug": ("codegraph", None),

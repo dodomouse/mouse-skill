@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Verify or materialize the four fixed Provider runtime source projections.
+
+The Provider projection set reuses the repository's canonical protected-runtime
+transaction implementation. This entry owns only the fixed mappings and their
+reviewed previous target identities; it accepts no caller-supplied paths.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+from types import ModuleType
+from typing import Any
+
+
+SCRIPT_SOURCE = Path(os.path.abspath(__file__))
+ROOT = SCRIPT_SOURCE.parents[1]
+ENGINE_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source"
+# Newlines are normalized before this fixed implementation identity is checked,
+# so the same reviewed source is accepted on Windows and POSIX checkouts.
+ENGINE_SOURCE_LF_SHA256 = (
+    "ef1d7bda1ec198686bb8285c7a6eeb8c3792c88b564359c1a115d4fd782d464c"
+)
+PROJECTIONS: tuple[tuple[str, str], ...] = (
+    ("scripts/provider_legacy_adapters.py.source", "scripts/provider_legacy_adapters.py"),
+    ("scripts/provider_cache.py.source", "scripts/provider_cache.py"),
+    ("external-projects/validate_registry.py.source", "external-projects/validate_registry.py"),
+    ("test/test_external_dependency_bootstrap.py.source", "test/test_external_dependency_bootstrap.py"),
+)
+EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
+    "scripts/provider_legacy_adapters.py": frozenset(
+        {
+            "8d0d4322362ba8255adf25fc6d9bec04778f8754be8a4e137fe3c6dc367bf078",
+            "a03787d98a131dcfa3c07332e89485f5f09d9821125cadbff10d40677ac79c2a",
+            "b3a9b8ff1f5755e77c49c5872a4ef251928e2af97c897c3d3ebd17695c5a8a10",
+            "027a0df235eeb992ed0eb728c83e31cb07ed5ac1cc23aba0ba626d9e2ef11dc4",
+        }
+    ),
+    "scripts/provider_cache.py": frozenset(
+        {
+            "888abbac4f6adaa1ac5658f97616ee2bcdfea33b35e3dcd3984ba2a7a1e1f030",
+            "42a8874f79dbfe7965815312fd463b0cceb5b6522169f77ba401d6d7db0f633a",
+        }
+    ),
+    "external-projects/validate_registry.py": frozenset(
+        {
+            # Reviewed baseline and current source projections, LF/CRLF.
+            "f70299c7be7448c657420a6f2e9eaca13f1b9f95aa5e2b864faed1e754a2136d",
+            "79166ab6a27cf4eb9e2ded78ff0f6fe691569a2504765915cdffaf973f8ebb14",
+            "122df17ce5c672886ecb5e8d6d78b54d07bdddd1319845bc0c444ad3d8669f77",
+            "f55171f869bac8f7e4f97f301f9467470008faf482dc3c1bb4b3fee45c6219b3",
+        }
+    ),
+    "test/test_external_dependency_bootstrap.py": frozenset(
+        {
+            # Reviewed HEAD seed and the migrated canonical source, LF/CRLF.
+            "b900f70f56b8324d39c04fd9d6b2fee36ad6f1114be731bbdda7ee6423f2e024",
+            "1056dd61b52fc2631d96f7bdebf231e683a9e09d1cdc388e8b46e3d7ec5c0f06",
+            "b2a74c1f7f6e881d904adf6eb37dc6a0e511580ab6028c0a1016d125faa4b710",
+            "c78326331de131d0cfb49e7d866ce649d6a3cd1f599ea0bc661acc6c949d67bc",
+            "ddf158810a5ff3ffffc32794c0e9556b7840fd1203a6a12e779fc1b31b766591",
+        }
+    ),
+}
+
+
+def _is_indirect(path: Path) -> bool:
+    metadata = path.lstat()
+    return stat.S_ISLNK(metadata.st_mode) or bool(
+        os.name == "nt"
+        and getattr(metadata, "st_file_attributes", 0)
+        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    )
+
+
+def _load_engine() -> ModuleType:
+    """Load the fixed engine only after strict source and path verification."""
+
+    lexical_root = Path(os.path.abspath(ROOT))
+    if not lexical_root.is_dir() or _is_indirect(lexical_root):
+        raise RuntimeError("Provider runtime projection repository root is missing or indirect")
+    expected_entry = lexical_root / "scripts" / "sync_provider_runtime_sources.py.source"
+    if SCRIPT_SOURCE != expected_entry or not SCRIPT_SOURCE.is_file() or _is_indirect(SCRIPT_SOURCE):
+        raise RuntimeError("Provider runtime projection entry path is missing, indirect, or non-canonical")
+    expected = lexical_root / "scripts" / "sync_protected_healthcheck_runtime.py.source"
+    if Path(os.path.abspath(ENGINE_SOURCE)) != expected:
+        raise RuntimeError("Provider runtime projection engine path drifted")
+    current = lexical_root
+    for part in ("scripts", "sync_protected_healthcheck_runtime.py.source"):
+        current = current / part
+        if not current.exists() or _is_indirect(current):
+            raise RuntimeError("Provider runtime projection engine path is missing or indirect")
+    if not current.is_file():
+        raise RuntimeError("Provider runtime projection engine is not a regular file")
+    before = current.read_bytes()
+    try:
+        source = before.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Provider runtime projection engine is not strict UTF-8") from exc
+    normalized = source.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    if hashlib.sha256(normalized).hexdigest() != ENGINE_SOURCE_LF_SHA256:
+        raise RuntimeError("Provider runtime projection engine identity is not reviewed")
+    code = compile(source, str(current), "exec")
+    if current.read_bytes() != before:
+        raise RuntimeError("Provider runtime projection engine changed while being read")
+    module = ModuleType("wuyong_provider_runtime_projection_engine")
+    module.__file__ = str(current)
+    module.__package__ = ""
+    exec(code, module.__dict__)
+    for name in ("synchronize", "stable_json"):
+        if not callable(getattr(module, name, None)):
+            raise RuntimeError(f"Provider runtime projection engine lacks {name}")
+    return module
+
+
+def synchronize(root: Path = ROOT, *, write: bool = False) -> dict[str, Any]:
+    engine = _load_engine()
+    engine.PROJECTIONS = PROJECTIONS
+    engine.EXPECTED_PREVIOUS_SHA256 = EXPECTED_PREVIOUS_SHA256
+    return engine.synchronize(root=root, write=write)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="verify without writing")
+    mode.add_argument("--write", action="store_true", help="materialize fixed projections")
+    parser.add_argument("--format", choices=("json", "text"), default="text")
+    args = parser.parse_args(argv)
+    try:
+        report = synchronize(write=args.write)
+    except (OSError, RuntimeError, ValueError, SyntaxError) as exc:
+        report = {
+            "changed_targets": [],
+            "mapping_count": len(PROJECTIONS),
+            "mappings": [],
+            "mode": "write" if args.write else "check",
+            "problems": [str(exc)],
+            "restored_targets": [],
+            "status": "FAIL",
+            "write_methods": {},
+        }
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2))
+    else:
+        print(f"Provider runtime source sync: {report['status']} ({report['mode']})")
+        for row in report.get("mappings", []):
+            marker = "PASS" if row.get("in_sync") else "DRIFT"
+            print(f"- {marker}: {row.get('source')} -> {row.get('target')}")
+        for problem in report.get("problems", []):
+            print(f"- {problem}")
+    return 0 if report.get("status") == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

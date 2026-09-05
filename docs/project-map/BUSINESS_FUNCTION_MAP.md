@@ -106,6 +106,10 @@ Graphify 或 CodeGraph 缺失时，内建 Code Map 扫描和模型原生读代�
 不可用能力、覆盖缺口和剩余风险，不把降级结果描述成完整 Provider 分析。普通 Wizard 任务不会为此
 联网安装、检查或升级 Provider。
 
+Graphify 0.9.53 的必需离线能力会确定性提取代码、Markdown 和 PDF，并为文档候选保留相对路径、
+行定位或页码，便于用户回到原资料核对。模型参与的语义增强与 Office 扩展处理是按需能力，不是
+标准安装或离线提取成功的前提，也不会自动把候选提升为业务事实。
+
 ### 代码审查
 
 `wuyong-code-review` 可以直接调用，但会回到同一个 Wizard 生命周期，共用任务范围、验证和最终报告：
@@ -226,6 +230,14 @@ Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持�
 注册表中的 8 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
+离线使用者可以先把平面下载目录导入 SHA-256 内容寻址缓存，再用 `cache-status` 查看空间与去重结果、
+用 `cache-verify` 核对当前激活锁、用 `cache-prune` 回收连续受控换代中已证明归属且没有活动引用的
+退休对象。缓存操作租约（跨进程互斥凭据）和双槽状态记录支持串行执行与异常续作；活动对象、未知对象、
+身份不符或被替换的对象保持不动。标准离线安装只读取
+完整有效的缓存，缺项或身份不符时不会联网补齐。Graphify、code-review-graph 和 CodeGraph 使用短
+物理目录降低 Windows 路径风险；Windows 深路径实装回执的安装期预算最长为 286 字符，提交后
+受管树实测最长为 266 字符，前置检查超过 288 字符的互操作上限时会在写入前提示改用更短的 Skill 安装根。
+
 Entity 使用 `namespace+type+canonical_key` 稳定复用，同 key 的 hardware/software identity 不合并。
 Ontology predicate semantics 区分 single 与 multi，并结合 valid_from/valid_to 判断冲突；多值事实默认安全
 共存，single 同期异值进入 Conflict 而不选 winner。Machine-readable Candidate action contract 决定各 record
@@ -293,6 +305,12 @@ Graphify 负责从代码和项目资料提取候选；code-review-graph 负责�
 CodeGraph 负责精确符号、调用关系和影响查询；Archify 负责图形校验与交付。四者都安装在 Mouse Skill
 管理的隔离目录中，不安装上游 Skill、模型上下文协议（MCP）配置、Git Hook（提交钩子）或后台进程，也不修改全局 Python、Node.js、npm、
 `PATH` 或 Shell 配置。普通任务不自动安装或升级；缺失时按实际能力诚实降级。
+
+历史 `external_dependency_bootstrap.py` 调用继续可用，但只转发到 Provider Manager 和静态旧依赖适配器；
+CLI-Anything、Ralph Loop、四个代码智能 Provider 与公开 Skill 的正式认领和失败恢复属于同一次事务。
+仓库提供 Windows、Ubuntu、macOS 的 GitHub Actions 端到端执行入口；在托管运行器实际完成前，这项
+能力只表示可以触发跨平台验证，不表示三个系统已经通过。每个平台在安装前后还会用独立只读探针
+比较全局包、PATH、用户配置、Git Hook 和 Provider 相关残留进程，避免只依赖安装器自行填写的无副作用声明。
 
 ## 业务对象
 

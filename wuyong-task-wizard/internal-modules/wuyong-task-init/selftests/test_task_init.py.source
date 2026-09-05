@@ -217,7 +217,23 @@ def case_module_structure_and_public_boundary() -> None:
     match = re.search(r"```json\s*(\{.*?\})\s*```", version_text, re.DOTALL)
     check(match is not None, "installable skill registry JSON block")
     installable = json.loads(match.group(1))
-    check(installable["installable_skill_count"] == 8, "installable skill count")
+    installable_rows = installable.get("skills")
+    check(isinstance(installable_rows, list), "installable skill rows")
+    installable_names = [
+        str(item.get("name") or "")
+        for item in installable_rows
+        if isinstance(item, dict)
+    ]
+    check(
+        len(installable_names) == len(installable_rows)
+        and "" not in installable_names
+        and len(installable_names) == len(set(installable_names)),
+        "installable skill names are non-empty and unique",
+    )
+    check(
+        installable["installable_skill_count"] == len(installable_names),
+        "installable skill count matches canonical rows",
+    )
     check(installable["public_entry"] == "wuyong-task-wizard", "public entry")
     check(
         all(item["name"] != "wuyong-task-init" for item in installable["skills"]),

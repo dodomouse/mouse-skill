@@ -101,7 +101,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 | CodeGraph | `1.6.0` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
 | Archify | `2.15.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
 
-运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用按版本隔离的 `providers/` 子目录；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
+运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
 标准安装：
 
@@ -143,7 +143,7 @@ py -3 -B scripts/provider_manager.py doctor --scope user --format text
 python3 -B scripts/provider_manager.py doctor --scope user --format text
 ```
 
-从完整离线缓存安装；缓存缺项时直接失败，不会回退联网：
+从完整离线缓存安装四个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装；Ralph Loop 仍为可选项。离线阶段发现该必需前置缺失时直接失败：
 
 ```powershell
 pwsh -File install.ps1 --offline-cache D:\provider-cache
@@ -152,6 +152,21 @@ pwsh -File install.ps1 --offline-cache D:\provider-cache
 ```bash
 bash install.sh --offline-cache /path/to/provider-cache
 ```
+
+离线缓存由 Provider Manager 以 SHA-256 内容地址保存，同一字节只存一份，并通过清单绑定当前激活锁。四个缓存子命令分别用于导入、查看、完整核对和安全清理：
+
+```powershell
+py -3 scripts\provider_manager.py cache-prepare --cache-root <CacheRoot> --import-cache <FlatCache>
+py -3 scripts\provider_manager.py cache-status --cache-root <CacheRoot>
+py -3 scripts\provider_manager.py cache-verify --cache-root <CacheRoot>
+py -3 scripts\provider_manager.py cache-prune --cache-root <CacheRoot> --active-install-root <SkillInstallRoot>
+```
+
+`cache-prune` 持有缓存操作租约（跨进程互斥凭据）后核对活动安装引用。它只删除在连续受控换代中已证明归属、已经退休且没有活动引用的精确 CAS（内容地址存储）对象及其归属旁路记录；活动对象、未知对象、身份不符或被替换的对象一律保留并报告失败。双槽状态记录使清理在进程意外退出后能够按已登记进度继续。
+
+两个 Python Provider 的缓存依赖清单不能由缓存自行声明：仓内 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 和固定 extras 生成，正式检查在离线环境重跑固定的 `uv export --frozen --no-header` 并逐字比较。缺失或自造的 requirements 即使内部摘要自洽也会被拒绝。
+
+Graphify `0.9.53` 的必需离线能力由两条确定性路径组成：代码使用 `--code-only` 提取，Markdown 和 PDF 由仓内受审查桥接器调用其本地提取器，并保留工作区相对路径、行定位或页码。需要模型参与的语义增强属于可选能力，不是标准安装、健康检查或离线运行的成功条件。
 
 普通 Wizard 任务不会因为 Provider 缺失而自动联网安装，也不会自动检查或激活上游新版本。上游变化检查、
 候选准备、兼容性测试和激活必须通过 Provider Manager 的显式子命令分别执行。安装事务内的失败会自动恢复
@@ -162,7 +177,10 @@ bash install.sh --offline-cache /path/to/provider-cache
 ```powershell
 $env:WUYONG_EXTERNAL_PROVIDER_E2E = "1"
 py -3 scripts\provider_e2e.py <SkillInstallRoot>
+py -3 -B scripts\provider_side_effect_probe.py selftest
 ```
+
+仓库还提供 `.github/workflows/provider-platform-e2e.yml`，在 `main` 推送或手动触发时安排 Windows、Ubuntu 和 macOS 的根安装、四个 Provider 实际端到端检查、交叉核对与幂等重装。工作流在安装前后用独立只读探针对比 Python/npm 全局包、进程与持久 PATH、Agent 配置、shell profile 和 Git Hook 摘要，不把安装回执自己的声明当作唯一依据。它只是远端执行入口；在 GitHub 托管运行器真正完成前，不代表三平台已经通过。
 
 安装器不会创建分支、PR、commit、push 或发布。Codex TUI 按键配置默认只检查；修复配置必须由用户另行明确要求。
 

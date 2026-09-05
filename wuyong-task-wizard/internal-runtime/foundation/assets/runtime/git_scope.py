@@ -677,27 +677,55 @@ def _matches_hard_boundary(
     return False
 
 
+def _link_kind(absolute: Path) -> str | None:
+    """Return a portable link kind without following Windows reparse points."""
+
+    if absolute.is_symlink():
+        return "symlink"
+    is_junction = getattr(absolute, "is_junction", None)
+    if callable(is_junction) and is_junction():
+        return "junction"
+    try:
+        attributes = int(getattr(absolute.lstat(), "st_file_attributes", 0))
+    except (FileNotFoundError, OSError):
+        return None
+    reparse_flag = int(getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    if reparse_flag and attributes & reparse_flag:
+        return "reparse"
+    return None
+
+
 def _absolute_file_state(
     absolute: Path, *, kind: str, include_mode: bool = False
 ) -> dict[str, Any]:
     state: dict[str, Any] = {"kind": kind}
-    if include_mode and (absolute.exists() or absolute.is_symlink()):
+    link_kind = _link_kind(absolute)
+    if include_mode and (absolute.exists() or link_kind is not None):
         state["mode"] = absolute.lstat().st_mode & 0o7777
-    if not absolute.exists() and not absolute.is_symlink():
+    if not absolute.exists() and link_kind is None:
         state.update({"state": "missing", "size": 0, "fingerprint": "missing"})
         return state
-    if absolute.is_symlink():
-        target = os.readlink(absolute)
+    if link_kind in {"symlink", "junction"}:
+        try:
+            target = os.readlink(absolute)
+        except OSError as exc:
+            raise GitScopeError(
+                "workspace link target cannot be verified: " + str(absolute)
+            ) from exc
         state.update(
             {
                 "state": "symlink",
                 "size": len(target.encode("utf-8", "surrogateescape")),
-                "fingerprint": "symlink:" + hashlib.sha256(
+                "fingerprint": f"{link_kind}:" + hashlib.sha256(
                     target.encode("utf-8", "surrogateescape")
                 ).hexdigest(),
             }
         )
         return state
+    if link_kind == "reparse":
+        raise GitScopeError(
+            "workspace contains an unsupported reparse point: " + str(absolute)
+        )
     if absolute.is_dir():
         state.update({"state": "directory", "size": 0, "fingerprint": "directory"})
         return state
@@ -797,8 +825,14 @@ def _assert_git_hard_boundaries_have_no_special_nodes(
                 raise GitScopeError(
                     "workspace node type cannot be verified: " + boundary
                 ) from exc
-            if stat.S_ISLNK(entry_mode):
+            link_kind = _link_kind(absolute)
+            if stat.S_ISLNK(entry_mode) or link_kind in {"symlink", "junction"}:
                 break
+            if link_kind == "reparse":
+                raise GitScopeError(
+                    "workspace contains an unsupported reparse point: "
+                    + _filesystem_audit_path(root, absolute)
+                )
             if not stat.S_ISDIR(entry_mode):
                 if not stat.S_ISREG(entry_mode):
                     raise GitScopeError(
@@ -826,7 +860,14 @@ def _assert_git_hard_boundaries_have_no_special_nodes(
                 raise GitScopeError(
                     "workspace node type cannot be verified: " + relative
                 ) from exc
-            if stat.S_ISLNK(entry_mode) or stat.S_ISREG(entry_mode):
+            link_kind = _link_kind(absolute)
+            if stat.S_ISLNK(entry_mode) or link_kind in {"symlink", "junction"}:
+                continue
+            if link_kind == "reparse":
+                raise GitScopeError(
+                    "workspace contains an unsupported reparse point: " + relative
+                )
+            if stat.S_ISREG(entry_mode):
                 continue
             if stat.S_ISDIR(entry_mode):
                 parts = _workspace_path_parts(
@@ -883,9 +924,14 @@ def _filesystem_snapshot(
         for entry in entries:
             absolute = Path(entry.path)
             relative = _filesystem_audit_path(root, absolute)
-            if entry.is_symlink():
+            link_kind = _link_kind(absolute)
+            if link_kind in {"symlink", "junction"}:
                 _record_filesystem_state(states, relative, absolute)
                 continue
+            if link_kind == "reparse":
+                raise GitScopeError(
+                    "workspace contains an unsupported reparse point: " + relative
+                )
             if entry.is_dir(follow_symlinks=False):
                 parts = _workspace_path_parts(
                     relative, case_sensitive=observed_case_sensitive

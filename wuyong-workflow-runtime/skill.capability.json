@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-29T11:38:55Z",
+    "last_synced_at": "2026-09-05T01:52:54Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,7 +40,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:9c25e53098f47b010fca55530fb884660eb6a54073167cad67c65c21fde8d843",
+      "aggregate": "sha256:152cb87fe126ed32431aad043985d0e8c25de6fe6febe9f8f6e545fa0b02d5a2",
       "algorithm": "sha256",
       "files": {
         "wuyong-workflow-runtime/README.md": "sha256:8346ddc4fea9f8e5c0222943444672a7f039eca2408c15ec14e1b94368725275",
@@ -69,9 +69,9 @@
         "wuyong-workflow-runtime/scripts/windows/self-test.ps1": "sha256:197a7c8e7ffbb75f72265622618b0480105f3a9a228ab59104c52507070ad84c",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py": "sha256:309a4e68c1b78241376ee192b392c1d589caeae75db28e2dc5677f9f15f493a2",
         "wuyong-workflow-runtime/scripts/workflow_orchestrator.py.source": "sha256:309a4e68c1b78241376ee192b392c1d589caeae75db28e2dc5677f9f15f493a2",
-        "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py": "sha256:ea646b81e0d26729923e9eaa363c1b52d35218cfda128a58526af3d24693b268",
-        "wuyong-workflow-runtime/scripts/workflow_runtime_selftest.py": "sha256:ff151c64aa0fe8f63c01330a53baec1eaaadbe2744437aa7a925e7180c203153",
-        "wuyong-workflow-runtime/scripts/workflow_runtime_source_compat_adapter.py.source": "sha256:e6017368771b9b3a2cb3eb3fceda1ccc829fe1427eba57eac7a88b4693329c78",
+        "wuyong-workflow-runtime/scripts/workflow_orchestrator_contract_selftest.py": "sha256:196b77c40e66b21e9acf4a4b9ef8af6641e16abe9a96f91e2fccdd4b99d204b6",
+        "wuyong-workflow-runtime/scripts/workflow_runtime_selftest.py": "sha256:e336398f563854588a0f02b6b899b146ba138f0ce91336f73b283f01a5642e26",
+        "wuyong-workflow-runtime/scripts/workflow_runtime_source_compat_adapter.py.source": "sha256:48eaa0db9128df68f829cc03978d763832e5797e6d70cf31019ee4e1ecbc8133",
         "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py": "sha256:e784ce58a7c1909d0b4a5e7fb6c80f0260587ca37acaedd10413535e1cc8a884",
         "wuyong-workflow-runtime/scripts/workflow_wizard_bridge.py.source": "sha256:e784ce58a7c1909d0b4a5e7fb6c80f0260587ca37acaedd10413535e1cc8a884",
         "wuyong-workflow-runtime/templates/artifact-index.schema.json": "sha256:30b3fce212f2156ae803e971b96db5c1f2cb747752dddaf00ffb8f376137575c",

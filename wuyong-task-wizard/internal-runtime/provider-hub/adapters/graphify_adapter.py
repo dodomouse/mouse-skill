@@ -1,8 +1,19 @@
 from base import _safe_child, bounded_scope_root, executable_prefix, fixture_argv, normalize_bundle, required_option, validate_request
 
 PROVIDER_ID = "graphify"
-ADAPTER_VERSION = "1.0.0"
+ADAPTER_VERSION = "1.1.0"
 OUTPUT_OPTIONAL_CAPABILITIES = {"handshake"}
+REQUIRED_OFFLINE_CAPABILITIES = {
+    "code-graph-extraction",
+    "document-extraction",
+    "markdown-document-extraction",
+    "pdf-document-extraction",
+    "source-anchored-document-candidates",
+}
+OPTIONAL_SEPARATELY_AUTHORIZED_CAPABILITIES = {
+    "model-assisted-semantic-enrichment",
+    "office-extraction",
+}
 
 def build_argv(runtime, request_path, output_path):
     if runtime.get("execution_protocol") == "fixture-json-v1":
@@ -15,7 +26,12 @@ def build_argv(runtime, request_path, output_path):
     if command == "handshake":
         return [*prefix, "--version"]
     if command == "document-extraction" and request["network_policy"] == "offline":
-        raise ValueError("Graphify 0.9.53 document extraction requires an explicitly authorized extraction backend; offline code-only extraction remains available")
+        from pathlib import Path
+        interpreter = str(runtime.get("interpreter") or "")
+        if not interpreter:
+            raise ValueError("managed Graphify interpreter is required for offline document extraction")
+        bridge = Path(__file__).with_name("graphify_document_bridge.py").resolve(strict=True)
+        return [interpreter, str(bridge), "--request", str(request_path), "--output", str(output_path)]
     if command == "code-extraction":
         return [*prefix, "extract", bounded_scope_root(request), "--code-only", "--out", state_root]
     if command == "document-extraction":

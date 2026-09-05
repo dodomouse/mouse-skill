@@ -129,7 +129,58 @@ class OrchestratorContractTests(unittest.TestCase):
                 "no_progress_limit": 2,
             }
         )
-        state = loop.new_loop_state("loop-one", "bounded recovery", policy)
+        recovery_contract = {
+            "admission_id": "loop-one",
+            "primary_goal": "bounded recovery",
+            "primary_output": "verified state",
+            "allowed_reads": ["**"],
+            "allowed_writes": [],
+            "allowed_files": [],
+            "no_touch": [".git/**"],
+            "max_change_budget": 1,
+            "implementation_root": str(self.project.resolve()),
+            "execution_cwd": str(self.project.resolve()),
+            "verification_command": [
+                str(Path(sys.executable).resolve()),
+                "-m",
+                "unittest",
+            ],
+            "done_when": ["verification passes"],
+            "stop_when": ["budget exhausted"],
+            "evidence_required": ["test output"],
+            "policy_decision": {
+                "decision": "allow",
+                "decision_id": "policy-orchestrator",
+                "allowed_actions": ["bounded-recovery", "execute-work-unit"],
+            },
+            "verifier_contract": {
+                "status": "pass",
+                "verifier_id": "verifier-orchestrator",
+            },
+            "test_oracle_contract": {
+                "status": "pass",
+                "oracle_id": "oracle-orchestrator",
+            },
+            "budget_envelope": loop.materialize_budget_envelope(
+                None, max_change_budget=1
+            ),
+        }
+        authority = loop._mint_managed_admission_authority(
+            recovery_contract,
+            wizard_decision_sha256="a" * 64,
+            policy_request_sha256="b" * 64,
+            policy_authorization_instruction_sha256="c" * 64,
+        )
+        admission_binding = loop.build_managed_admission_binding(
+            recovery_contract, authority
+        )
+        state = loop.new_loop_state(
+            "loop-one",
+            "bounded recovery",
+            policy,
+            admission_binding=admission_binding,
+            managed_runtime=True,
+        )
         loop.save_loop_state(path, state, self.runtime)
         return loop
 

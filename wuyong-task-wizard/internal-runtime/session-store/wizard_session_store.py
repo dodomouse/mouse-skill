@@ -656,17 +656,16 @@ def _artifact_manifest(
     artifacts: list[dict[str, Any]] = []
     total_size = 0
     for index, path in enumerate(files, 1):
-        before = _plain_file_stat(path, label="artifact")
-        if before.st_size > ARTIFACT_FILE_LIMIT:
-            raise SessionStoreError(
-                f"artifact exceeds {ARTIFACT_FILE_LIMIT} bytes: {path.name}"
-            )
-        total_size += before.st_size
+        # `_read_plain_bytes` performs the bounded, identity-stable read.  Use
+        # those exact bytes for both the entry and the aggregate; a separate
+        # pre-read stat can become stale if a producer atomically replaces a
+        # log between directory enumeration and the read.
+        content = _read_plain_bytes(path, limit=ARTIFACT_FILE_LIMIT, label="artifact")
+        total_size += len(content)
         if total_size > ARTIFACT_TOTAL_LIMIT:
             raise SessionStoreError(
                 f"session artifacts exceed {ARTIFACT_TOTAL_LIMIT} bytes"
             )
-        content = _read_plain_bytes(path, limit=ARTIFACT_FILE_LIMIT, label="artifact")
         text = content.decode("utf-8", "replace")
         secret_problems = _summary_problems(text)
         if secret_problems:

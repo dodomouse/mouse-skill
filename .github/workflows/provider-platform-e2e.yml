@@ -1,0 +1,563 @@
+name: managed-provider-platform-e2e
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: managed-provider-platform-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  real-managed-install:
+    name: real-managed-install-${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+          - platform: macos
+            os: macos-latest
+
+    steps:
+      - name: Checkout requested revision with full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Prepare the required uv precondition in a job-private environment
+        env:
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+          WUYONG_TOOL_VENV: ${{ runner.temp }}/wuyong-provider-tooling
+        run: |
+          python -B -c "import os, pathlib, subprocess, venv; root=pathlib.Path(os.environ['WUYONG_TOOL_VENV']); venv.EnvBuilder(with_pip=True, clear=True).create(root); python=root/('Scripts/python.exe' if os.name=='nt' else 'bin/python'); subprocess.check_call([str(python), '-m', 'pip', 'install', '--isolated', '--no-cache-dir', 'uv==0.12.0']); bindir=python.parent; uv=bindir/('uv.exe' if os.name=='nt' else 'uv'); subprocess.check_call([str(uv), '--version']); handle=pathlib.Path(os.environ['GITHUB_PATH']).open('a', encoding='utf-8'); handle.write(str(bindir)+'\n'); handle.close()"
+
+      - name: Verify process containment and parent-death cleanup
+        run: python -B test/test_wuyong_process_containment.py
+
+      - name: Capture an independent Windows host side-effect baseline
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          HOME: ${{ runner.temp }}/wuyong-home
+          USERPROFILE: ${{ runner.temp }}/wuyong-home
+          APPDATA: ${{ runner.temp }}/wuyong-home/AppData/Roaming
+          LOCALAPPDATA: ${{ runner.temp }}/wuyong-home/AppData/Local
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force -Path $env:HOME, $env:APPDATA, $env:LOCALAPPDATA, $env:WUYONG_E2E_ARTIFACT_ROOT | Out-Null
+          python -B scripts/provider_side_effect_probe.py selftest
+          if ($LASTEXITCODE -ne 0) { throw "Provider side-effect probe selftest failed with exit code $LASTEXITCODE" }
+          python -B scripts/provider_side_effect_probe.py capture --repository . --home "${{ runner.temp }}/wuyong-home" --output "${{ runner.temp }}/wuyong-e2e-artifacts/global-side-effect-baseline.json"
+          if ($LASTEXITCODE -ne 0) { throw "Provider side-effect baseline capture failed with exit code $LASTEXITCODE" }
+
+      - name: Capture an independent POSIX host side-effect baseline
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          HOME: ${{ runner.temp }}/wuyong-home
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME" "$WUYONG_E2E_ARTIFACT_ROOT"
+          python -B scripts/provider_side_effect_probe.py selftest
+          python -B scripts/provider_side_effect_probe.py capture --repository . --home "$HOME" --output "$WUYONG_E2E_ARTIFACT_ROOT/global-side-effect-baseline.json"
+
+      - name: Exercise the Windows root installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AISKILL_SKILLS_ROOT: ${{ runner.temp }}/wuyong-real-install
+          HOME: ${{ runner.temp }}/wuyong-home
+          USERPROFILE: ${{ runner.temp }}/wuyong-home
+          APPDATA: ${{ runner.temp }}/wuyong-home/AppData/Roaming
+          LOCALAPPDATA: ${{ runner.temp }}/wuyong-home/AppData/Local
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          PY_PYTHON: "3.12"
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+          WUYONG_EXTERNAL_PROVIDER_E2E: "1"
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # The two fresh-root probes below are expected to return non-zero.
+          # Keep native exit handling explicit even if a future hosted image
+          # enables PSNativeCommandUseErrorActionPreference by default.
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force -Path $env:HOME | Out-Null
+          New-Item -ItemType Directory -Force -Path $env:WUYONG_E2E_ARTIFACT_ROOT | Out-Null
+          $rootInstaller = (Resolve-Path -LiteralPath ./install.ps1).Path
+
+          $dryRunLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'root-dry-run.log'
+          & pwsh -NoProfile -File $rootInstaller --scope user --copy --dry-run-external-dependencies *> $dryRunLog
+          $dryRunExit = $LASTEXITCODE
+          Get-Content -LiteralPath $dryRunLog
+          if ($dryRunExit -ne 0) { throw "root dry-run failed with exit code $dryRunExit" }
+          if (Test-Path -LiteralPath $env:AISKILL_SKILLS_ROOT) { throw 'root dry-run wrote the install root' }
+
+          $freshCheckLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'fresh-root-check.log'
+          & pwsh -NoProfile -File $rootInstaller --scope user --copy --check-external-dependencies *> $freshCheckLog
+          $freshCheckExit = $LASTEXITCODE
+          Get-Content -LiteralPath $freshCheckLog
+          if ($freshCheckExit -eq 0) { throw 'fresh-root check unexpectedly passed' }
+          if (Test-Path -LiteralPath $env:AISKILL_SKILLS_ROOT) { throw 'fresh-root check wrote the install root' }
+          $freshManagerOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'fresh-provider-check.json'
+          python -B scripts/provider_manager.py check --scope user --target-root $env:AISKILL_SKILLS_ROOT --skip-legacy-providers --format json > $freshManagerOut
+          $freshManagerExit = $LASTEXITCODE
+          $freshManager = Get-Content -Raw -LiteralPath $freshManagerOut | ConvertFrom-Json
+          if ($freshManagerExit -eq 0 -or $freshManager.status -ne 'unavailable' -or $freshManager.reason -ne 'managed runtime manifest is missing') {
+            throw 'fresh-root failure did not report the canonical unavailable reason'
+          }
+          if (Test-Path -LiteralPath $env:AISKILL_SKILLS_ROOT) { throw 'direct fresh-root check wrote the install root' }
+
+          $installLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'root-install-first.log'
+          & pwsh -NoProfile -File $rootInstaller --scope user --copy *> $installLog
+          $installExit = $LASTEXITCODE
+          Get-Content -LiteralPath $installLog
+          if ($installExit -ne 0) { throw "first root install failed with exit code $installExit" }
+
+          $e2eOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-e2e.json'
+          $e2eError = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-e2e.stderr.log'
+          python -B scripts/provider_e2e.py $env:AISKILL_SKILLS_ROOT > $e2eOut 2> $e2eError
+          $e2eExit = $LASTEXITCODE
+          Get-Content -LiteralPath $e2eOut
+          Get-Content -LiteralPath $e2eError
+          if ($e2eExit -ne 0) { throw "real Provider E2E failed with exit code $e2eExit" }
+
+          $providerCli = Join-Path $env:AISKILL_SKILLS_ROOT 'wuyong-task-wizard/scripts/provider_cli.py'
+          if (-not (Test-Path -LiteralPath $providerCli -PathType Leaf)) {
+            throw "installed Provider CLI is missing: $providerCli"
+          }
+          $providerCliError = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-cli.stderr.log'
+          $listOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-list.json'
+          python -B $providerCli --install-root $env:AISKILL_SKILLS_ROOT list > $listOut 2>> $providerCliError
+          $listExit = $LASTEXITCODE
+          Get-Content -LiteralPath $listOut
+          if ($listExit -ne 0) { throw "installed Provider list failed with exit code $listExit" }
+          $doctorOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-doctor.json'
+          python -B $providerCli --install-root $env:AISKILL_SKILLS_ROOT doctor > $doctorOut 2>> $providerCliError
+          $doctorExit = $LASTEXITCODE
+          Get-Content -LiteralPath $doctorOut
+          if ($doctorExit -ne 0) { throw "installed Provider doctor failed with exit code $doctorExit" }
+          foreach ($provider in @('graphify', 'code-review-graph', 'codegraph', 'archify')) {
+            $resolveOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT "provider-resolve-$provider.json"
+            python -B $providerCli --install-root $env:AISKILL_SKILLS_ROOT resolve $provider > $resolveOut 2>> $providerCliError
+            $resolveExit = $LASTEXITCODE
+            Get-Content -LiteralPath $resolveOut
+            if ($resolveExit -ne 0) { throw "installed Provider resolve failed for $provider with exit code $resolveExit" }
+          }
+
+          Copy-Item -LiteralPath (Join-Path $env:AISKILL_SKILLS_ROOT '.wuyong-third-party/provider-runtime.json') -Destination (Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-first.json')
+          $reinstallLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'root-install-second.log'
+          & pwsh -NoProfile -File $rootInstaller --scope user --copy *> $reinstallLog
+          $reinstallExit = $LASTEXITCODE
+          Get-Content -LiteralPath $reinstallLog
+          if ($reinstallExit -ne 0) { throw "idempotent root reinstall failed with exit code $reinstallExit" }
+          Copy-Item -LiteralPath (Join-Path $env:AISKILL_SKILLS_ROOT '.wuyong-third-party/provider-runtime.json') -Destination (Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-second.json')
+
+          $sameLockOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-same-lock-noop.json'
+          python -B scripts/provider_manager.py install --scope user --target-root $env:AISKILL_SKILLS_ROOT --install-skills --install-mode copy --format json > $sameLockOut 2>> $providerCliError
+          $sameLockExit = $LASTEXITCODE
+          Get-Content -LiteralPath $sameLockOut
+          if ($sameLockExit -ne 0) { throw "same-lock Provider Manager check failed with exit code $sameLockExit" }
+          $sameLock = Get-Content -Raw -LiteralPath $sameLockOut | ConvertFrom-Json
+          if ($sameLock.operation -ne 'same-lock-no-op' -or @($sameLock.writes).Count -ne 0) {
+            throw 'same-lock Provider Manager call was not a write-free no-op'
+          }
+
+          $idempotencyCode = @'
+          import json
+          import sys
+          from pathlib import Path
+          fields = (
+              "id", "active_version", "provider_source_revision", "adapter_version",
+              "executable_sha256", "interpreter_sha256", "library_entry_sha256",
+              "library_interpreter_sha256", "platform_package_manifest_sha256",
+              "platform_launcher_sha256", "platform_cli_entry_sha256", "platform_kernel_sha256",
+          )
+          first = json.load(open(sys.argv[1], encoding="utf-8"))
+          second = json.load(open(sys.argv[2], encoding="utf-8"))
+          receipt = json.load(open(sys.argv[3], encoding="utf-8"))
+          listing = json.load(open(sys.argv[4], encoding="utf-8"))
+          doctor = json.load(open(sys.argv[5], encoding="utf-8"))
+          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[6:10]]
+          install_root = Path(sys.argv[10]).resolve()
+          managed_root = (install_root / ".wuyong-third-party").resolve()
+          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify"}
+          def exact_ids(rows, key):
+              return (
+                  isinstance(rows, list)
+                  and len(rows) == len(provider_ids)
+                  and all(isinstance(row, dict) for row in rows)
+                  and len({row.get(key) for row in rows}) == len(rows)
+                  and {row.get(key) for row in rows} == provider_ids
+              )
+          expected_skills = {
+              root.name
+              for root in Path.cwd().glob("wuyong-*")
+              if all((root / name).is_file() for name in ("SKILL.md", "VERSION", "skill.capability.json"))
+          }
+          expected_skill_contract = {
+              "wuyong-task-wizard", "wuyong-task-resume", "wuyong-code-map",
+              "wuyong-architecture", "wuyong-business-map", "wuyong-business-knowledge",
+              "wuyong-code-review", "wuyong-workflow-runtime",
+          }
+          installed_skills = {str(row.get("name") or "") for row in receipt.get("skills", [])}
+          identity = lambda payload: [tuple(row.get(field, "") for field in fields) for row in payload["providers"]]
+          if len(first["providers"]) != 4 or identity(first) != identity(second):
+              raise SystemExit("Provider identity changed across idempotent reinstall")
+          if expected_skills != expected_skill_contract or installed_skills != expected_skill_contract or receipt.get("global_side_effects") != []:
+              raise SystemExit("final install receipt does not match canonical public Skills or reports global side effects")
+          cross = receipt.get("cross_verification", {})
+          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify"]
+          checks = cross.get("provider_cli_checks", [])
+          cross_provider_ids = cross.get("provider_ids")
+          if cross.get("status") != "pass" or not isinstance(cross_provider_ids, list) or len(cross_provider_ids) != len(provider_ids) or len(set(cross_provider_ids)) != len(cross_provider_ids) or set(cross_provider_ids) != provider_ids or cross.get("public_skill_count") != 8 or cross.get("provider_brands_public") is not False or cross.get("old_archify_path_compatible") is not True:
+              raise SystemExit("final receipt does not contain a complete successful cross verification")
+          if [row.get("command") for row in checks] != expected_commands or any(row.get("exit_code") != 0 or row.get("timed_out") or row.get("truncated") or row.get("background_processes_started") for row in checks):
+              raise SystemExit("final receipt Provider CLI cross checks are incomplete or unsuccessful")
+          legacy = {row.get("provider_id"): row for row in receipt.get("legacy_providers", {}).get("providers", [])}
+          if receipt.get("skill_install_started_after_provider_commit") is not True:
+              raise SystemExit("final receipt does not prove Providers committed before Skills started")
+          if set(legacy) != {"cli-anything", "ralph-loop"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
+              raise SystemExit("required CLI-Anything legacy Provider was not installed and verified")
+          if legacy["ralph-loop"].get("required") is not False or legacy["ralph-loop"].get("status") not in {"present", "installed", "optional-present", "optional-unavailable"}:
+              raise SystemExit("optional Ralph Loop semantics drifted")
+          if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
+              raise SystemExit("installed Provider list does not contain the exact managed Provider set")
+          if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):
+              raise SystemExit("installed Provider doctor did not prove four managed runtimes")
+          if len(resolutions) != len(provider_ids) or len({item.get("provider", {}).get("id") for item in resolutions}) != len(resolutions) or {item.get("provider", {}).get("id") for item in resolutions} != provider_ids:
+              raise SystemExit("installed Provider resolve output does not contain the exact Provider set")
+          for item in resolutions:
+              provider = item.get("provider", {})
+              runtime_root = Path(str(provider.get("runtime_root") or "")).resolve()
+              executable = Path(str(provider.get("executable") or ""))
+              if item.get("status") != "pass" or provider.get("resolution") != "managed" or managed_root not in runtime_root.parents or not executable.is_absolute() or not executable.is_file() or runtime_root not in executable.resolve().parents:
+                  raise SystemExit("Provider resolve escaped the managed root: " + str(provider.get("id")))
+          print(json.dumps({"status": "PASS", "provider_count": 4, "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
+          '@
+          $firstRuntime = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-first.json'
+          $secondRuntime = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-second.json'
+          $finalReceipt = Join-Path $env:AISKILL_SKILLS_ROOT '.wuyong-third-party/provider-install-receipt.json'
+          $idempotencyOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-idempotency.json'
+          $resolveGraphify = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-graphify.json'
+          $resolveReviewGraph = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-code-review-graph.json'
+          $resolveCodeGraph = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-codegraph.json'
+          $resolveArchify = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-archify.json'
+          python -B -c $idempotencyCode $firstRuntime $secondRuntime $finalReceipt $listOut $doctorOut $resolveGraphify $resolveReviewGraph $resolveCodeGraph $resolveArchify $env:AISKILL_SKILLS_ROOT > $idempotencyOut 2>> $providerCliError
+          $idempotencyExit = $LASTEXITCODE
+          Get-Content -LiteralPath $idempotencyOut
+          if ($idempotencyExit -ne 0) { throw "Provider identity changed across reinstall with exit code $idempotencyExit" }
+
+          $finalCheckLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'root-check-final.log'
+          & pwsh -NoProfile -File $rootInstaller --scope user --copy --check-external-dependencies *> $finalCheckLog
+          $finalCheckExit = $LASTEXITCODE
+          Get-Content -LiteralPath $finalCheckLog
+          if ($finalCheckExit -ne 0) { throw "final root check failed with exit code $finalCheckExit" }
+
+          $selftestLog = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-manager-selftest.log'
+          python -B scripts/provider_manager_selftest.py *> $selftestLog
+          $selftestExit = $LASTEXITCODE
+          Get-Content -LiteralPath $selftestLog
+          if ($selftestExit -ne 0) { throw "Provider Manager selftest failed with exit code $selftestExit" }
+
+      - name: Exercise the POSIX root installer
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          AISKILL_SKILLS_ROOT: ${{ runner.temp }}/wuyong-real-install
+          HOME: ${{ runner.temp }}/wuyong-home
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+          WUYONG_EXTERNAL_PROVIDER_E2E: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME"
+          mkdir -p "$WUYONG_E2E_ARTIFACT_ROOT"
+          root_installer="$(pwd -P)/install.sh"
+
+          run_logged() {
+            local log_path="$1"
+            shift
+            set +e
+            "$@" >"$log_path" 2>&1
+            local command_exit=$?
+            set -e
+            cat "$log_path"
+            if ((command_exit != 0)); then
+              echo "command failed with exit code $command_exit: $*" >&2
+              return "$command_exit"
+            fi
+          }
+
+          run_logged "$WUYONG_E2E_ARTIFACT_ROOT/root-dry-run.log" bash "$root_installer" --scope user --copy --dry-run-external-dependencies
+          [[ ! -e "$AISKILL_SKILLS_ROOT" ]] || { echo "root dry-run wrote the install root" >&2; exit 1; }
+          set +e
+          bash "$root_installer" --scope user --copy --check-external-dependencies >"$WUYONG_E2E_ARTIFACT_ROOT/fresh-root-check.log" 2>&1
+          fresh_check_exit=$?
+          set -e
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/fresh-root-check.log"
+          if ((fresh_check_exit == 0)); then
+            echo "fresh-root check unexpectedly passed" >&2
+            exit 1
+          fi
+          [[ ! -e "$AISKILL_SKILLS_ROOT" ]] || { echo "fresh-root check wrote the install root" >&2; exit 1; }
+          set +e
+          python -B scripts/provider_manager.py check \
+            --scope user \
+            --target-root "$AISKILL_SKILLS_ROOT" \
+            --skip-legacy-providers \
+            --format json \
+            >"$WUYONG_E2E_ARTIFACT_ROOT/fresh-provider-check.json" \
+            2>"$WUYONG_E2E_ARTIFACT_ROOT/fresh-provider-check.stderr.log"
+          fresh_manager_exit=$?
+          set -e
+          python -B -c '
+          import json
+          import sys
+          payload = json.load(open(sys.argv[1], encoding="utf-8"))
+          if int(sys.argv[2]) == 0 or payload.get("status") != "unavailable" or payload.get("reason") != "managed runtime manifest is missing":
+              raise SystemExit("fresh-root failure did not report the canonical unavailable reason")
+          ' "$WUYONG_E2E_ARTIFACT_ROOT/fresh-provider-check.json" "$fresh_manager_exit"
+          [[ ! -e "$AISKILL_SKILLS_ROOT" ]] || { echo "direct fresh-root check wrote the install root" >&2; exit 1; }
+          run_logged "$WUYONG_E2E_ARTIFACT_ROOT/root-install-first.log" bash "$root_installer" --scope user --copy
+
+          python -B scripts/provider_e2e.py "$AISKILL_SKILLS_ROOT" >"$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e.json" 2>"$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e.stderr.log"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e.json"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e.stderr.log"
+
+          provider_cli="$AISKILL_SKILLS_ROOT/wuyong-task-wizard/scripts/provider_cli.py"
+          [[ -f "$provider_cli" ]] || { echo "installed Provider CLI is missing: $provider_cli" >&2; exit 1; }
+          provider_cli_error="$WUYONG_E2E_ARTIFACT_ROOT/provider-cli.stderr.log"
+          python -B "$provider_cli" --install-root "$AISKILL_SKILLS_ROOT" list >"$WUYONG_E2E_ARTIFACT_ROOT/provider-list.json" 2>>"$provider_cli_error"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-list.json"
+          python -B "$provider_cli" --install-root "$AISKILL_SKILLS_ROOT" doctor >"$WUYONG_E2E_ARTIFACT_ROOT/provider-doctor.json" 2>>"$provider_cli_error"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-doctor.json"
+          for provider in graphify code-review-graph codegraph archify; do
+            python -B "$provider_cli" --install-root "$AISKILL_SKILLS_ROOT" resolve "$provider" >"$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-$provider.json" 2>>"$provider_cli_error"
+            cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-$provider.json"
+          done
+
+          cp "$AISKILL_SKILLS_ROOT/.wuyong-third-party/provider-runtime.json" "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-first.json"
+          run_logged "$WUYONG_E2E_ARTIFACT_ROOT/root-install-second.log" bash "$root_installer" --scope user --copy
+          cp "$AISKILL_SKILLS_ROOT/.wuyong-third-party/provider-runtime.json" "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-second.json"
+          python -B scripts/provider_manager.py install \
+            --scope user \
+            --target-root "$AISKILL_SKILLS_ROOT" \
+            --install-skills \
+            --install-mode copy \
+            --format json \
+            >"$WUYONG_E2E_ARTIFACT_ROOT/provider-same-lock-noop.json" \
+            2>>"$provider_cli_error"
+          python -B -c '
+          import json
+          import sys
+          from pathlib import Path
+          fields = (
+              "id", "active_version", "provider_source_revision", "adapter_version",
+              "executable_sha256", "interpreter_sha256", "library_entry_sha256",
+              "library_interpreter_sha256", "platform_package_manifest_sha256",
+              "platform_launcher_sha256", "platform_cli_entry_sha256", "platform_kernel_sha256",
+          )
+          first = json.load(open(sys.argv[1], encoding="utf-8"))
+          second = json.load(open(sys.argv[2], encoding="utf-8"))
+          receipt = json.load(open(sys.argv[3], encoding="utf-8"))
+          same_lock = json.load(open(sys.argv[4], encoding="utf-8"))
+          listing = json.load(open(sys.argv[5], encoding="utf-8"))
+          doctor = json.load(open(sys.argv[6], encoding="utf-8"))
+          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[7:11]]
+          install_root = Path(sys.argv[11]).resolve()
+          managed_root = (install_root / ".wuyong-third-party").resolve()
+          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify"}
+          def exact_ids(rows, key):
+              return (
+                  isinstance(rows, list)
+                  and len(rows) == len(provider_ids)
+                  and all(isinstance(row, dict) for row in rows)
+                  and len({row.get(key) for row in rows}) == len(rows)
+                  and {row.get(key) for row in rows} == provider_ids
+              )
+          expected_skills = {
+              root.name
+              for root in Path.cwd().glob("wuyong-*")
+              if all((root / name).is_file() for name in ("SKILL.md", "VERSION", "skill.capability.json"))
+          }
+          expected_skill_contract = {
+              "wuyong-task-wizard", "wuyong-task-resume", "wuyong-code-map",
+              "wuyong-architecture", "wuyong-business-map", "wuyong-business-knowledge",
+              "wuyong-code-review", "wuyong-workflow-runtime",
+          }
+          installed_skills = {str(row.get("name") or "") for row in receipt.get("skills", [])}
+          identity = lambda payload: [tuple(row.get(field, "") for field in fields) for row in payload["providers"]]
+          if len(first["providers"]) != 4 or identity(first) != identity(second):
+              raise SystemExit("Provider identity changed across idempotent reinstall")
+          if expected_skills != expected_skill_contract or installed_skills != expected_skill_contract or receipt.get("global_side_effects") != []:
+              raise SystemExit("final install receipt does not match canonical public Skills or reports global side effects")
+          cross = receipt.get("cross_verification", {})
+          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify"]
+          checks = cross.get("provider_cli_checks", [])
+          cross_provider_ids = cross.get("provider_ids")
+          if cross.get("status") != "pass" or not isinstance(cross_provider_ids, list) or len(cross_provider_ids) != len(provider_ids) or len(set(cross_provider_ids)) != len(cross_provider_ids) or set(cross_provider_ids) != provider_ids or cross.get("public_skill_count") != 8 or cross.get("provider_brands_public") is not False or cross.get("old_archify_path_compatible") is not True:
+              raise SystemExit("final receipt does not contain a complete successful cross verification")
+          if [row.get("command") for row in checks] != expected_commands or any(row.get("exit_code") != 0 or row.get("timed_out") or row.get("truncated") or row.get("background_processes_started") for row in checks):
+              raise SystemExit("final receipt Provider CLI cross checks are incomplete or unsuccessful")
+          if same_lock.get("operation") != "same-lock-no-op" or same_lock.get("writes") != []:
+              raise SystemExit("same-lock Provider Manager call was not a write-free no-op")
+          legacy = {row.get("provider_id"): row for row in receipt.get("legacy_providers", {}).get("providers", [])}
+          if receipt.get("skill_install_started_after_provider_commit") is not True:
+              raise SystemExit("final receipt does not prove Providers committed before Skills started")
+          if set(legacy) != {"cli-anything", "ralph-loop"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
+              raise SystemExit("required CLI-Anything legacy Provider was not installed and verified")
+          if legacy["ralph-loop"].get("required") is not False or legacy["ralph-loop"].get("status") not in {"present", "installed", "optional-present", "optional-unavailable"}:
+              raise SystemExit("optional Ralph Loop semantics drifted")
+          if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
+              raise SystemExit("installed Provider list does not contain the exact managed Provider set")
+          if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):
+              raise SystemExit("installed Provider doctor did not prove four managed runtimes")
+          if len(resolutions) != len(provider_ids) or len({item.get("provider", {}).get("id") for item in resolutions}) != len(resolutions) or {item.get("provider", {}).get("id") for item in resolutions} != provider_ids:
+              raise SystemExit("installed Provider resolve output does not contain the exact Provider set")
+          for item in resolutions:
+              provider = item.get("provider", {})
+              runtime_root = Path(str(provider.get("runtime_root") or "")).resolve()
+              executable = Path(str(provider.get("executable") or ""))
+              if item.get("status") != "pass" or provider.get("resolution") != "managed" or managed_root not in runtime_root.parents or not executable.is_absolute() or not executable.is_file() or runtime_root not in executable.resolve().parents:
+                  raise SystemExit("Provider resolve escaped the managed root: " + str(provider.get("id")))
+          print(json.dumps({"status": "PASS", "provider_count": 4, "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
+          ' \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-first.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-second.json" \
+            "$AISKILL_SKILLS_ROOT/.wuyong-third-party/provider-install-receipt.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-same-lock-noop.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-list.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-doctor.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-graphify.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-code-review-graph.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-codegraph.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-archify.json" \
+            "$AISKILL_SKILLS_ROOT" \
+            >"$WUYONG_E2E_ARTIFACT_ROOT/provider-idempotency.json" 2>>"$provider_cli_error"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-idempotency.json"
+          run_logged "$WUYONG_E2E_ARTIFACT_ROOT/root-check-final.log" bash "$root_installer" --scope user --copy --check-external-dependencies
+          run_logged "$WUYONG_E2E_ARTIFACT_ROOT/provider-manager-selftest.log" python -B scripts/provider_manager_selftest.py
+
+      - name: Prove the Linux Provider E2E without outbound networking
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          AISKILL_SKILLS_ROOT: ${{ runner.temp }}/wuyong-real-install
+          HOME: ${{ runner.temp }}/wuyong-home
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+          WUYONG_EXTERNAL_PROVIDER_E2E: "1"
+        run: |
+          set -euo pipefail
+          # GitHub-hosted Linux runners provide passwordless sudo and util-linux.
+          # The Provider process still records its own enforcement honestly as
+          # process-configuration-only; this outer namespace supplies separate
+          # CI evidence that outbound access is impossible during the real E2E.
+          mkdir -p "$WUYONG_E2E_ARTIFACT_ROOT/network-namespace"
+          sudo -n true
+          command -v unshare
+          python_path="$(command -v python)"
+          sudo unshare --net --fork --mount-proc "$python_path" -c '
+          import json
+          import socket
+          try:
+              connection = socket.create_connection(("1.1.1.1", 443), timeout=2)
+          except OSError as exc:
+              print(json.dumps({"status": "PASS", "outbound_connection": "blocked", "exception_type": type(exc).__name__}, sort_keys=True))
+          else:
+              connection.close()
+              raise SystemExit("isolated network namespace unexpectedly allowed outbound TCP")
+          ' >"$WUYONG_E2E_ARTIFACT_ROOT/network-namespace-probe.json"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/network-namespace-probe.json"
+          sudo unshare --net --fork --mount-proc \
+            sudo -u "$(id -un)" env \
+              "PATH=$PATH" \
+              "HOME=$HOME" \
+              "CODEX_HOME=$CODEX_HOME" \
+              "PYTHONDONTWRITEBYTECODE=1" \
+              "PYTHONUTF8=1" \
+              "WUYONG_EXTERNAL_PROVIDER_E2E=1" \
+              "WUYONG_E2E_ARTIFACT_ROOT=$WUYONG_E2E_ARTIFACT_ROOT/network-namespace" \
+              python -B scripts/provider_e2e.py "$AISKILL_SKILLS_ROOT" \
+            >"$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e-network-namespace.json" \
+            2>"$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e-network-namespace.stderr.log"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e-network-namespace.json"
+          cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-e2e-network-namespace.stderr.log"
+
+      - name: Verify the Windows installer left no independent global side effects
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          HOME: ${{ runner.temp }}/wuyong-home
+          USERPROFILE: ${{ runner.temp }}/wuyong-home
+          APPDATA: ${{ runner.temp }}/wuyong-home/AppData/Roaming
+          LOCALAPPDATA: ${{ runner.temp }}/wuyong-home/AppData/Local
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $baseline = "${{ runner.temp }}/wuyong-e2e-artifacts/global-side-effect-baseline.json"
+          if (-not (Test-Path -LiteralPath $baseline -PathType Leaf)) { throw "Independent side-effect baseline is missing" }
+          python -B scripts/provider_side_effect_probe.py compare --repository . --home "${{ runner.temp }}/wuyong-home" --baseline "${{ runner.temp }}/wuyong-e2e-artifacts/global-side-effect-baseline.json" --output "${{ runner.temp }}/wuyong-e2e-artifacts/global-side-effect-comparison.json"
+          if ($LASTEXITCODE -ne 0) { throw "Provider side-effect comparison failed with exit code $LASTEXITCODE" }
+
+      - name: Verify the POSIX installer left no independent global side effects
+        if: always() && runner.os != 'Windows'
+        shell: bash
+        env:
+          HOME: ${{ runner.temp }}/wuyong-home
+          CODEX_HOME: ${{ runner.temp }}/wuyong-home/.codex
+          WUYONG_E2E_ARTIFACT_ROOT: ${{ runner.temp }}/wuyong-e2e-artifacts
+        run: |
+          set -euo pipefail
+          baseline="$WUYONG_E2E_ARTIFACT_ROOT/global-side-effect-baseline.json"
+          test -f "$baseline"
+          python -B scripts/provider_side_effect_probe.py compare --repository . --home "$HOME" --baseline "$baseline" --output "$WUYONG_E2E_ARTIFACT_ROOT/global-side-effect-comparison.json"
+
+      - name: Upload bounded platform receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: managed-provider-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/wuyong-e2e-artifacts
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/provider-runtime.json
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/provider-install-receipt.json
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/provider-install-failure-*.json
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/provider-rollback-receipt.json
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/previous-install/snapshot.json
+            ${{ runner.temp }}/wuyong-real-install/.wuyong-third-party/**/.wuyong-provider-receipt.json
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7

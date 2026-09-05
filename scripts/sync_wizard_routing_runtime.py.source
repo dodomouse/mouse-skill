@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Materialize or verify the fixed Wizard protected runtime projections.
 
-This maintenance command intentionally owns only ten repository-local
+This maintenance command intentionally owns only twelve repository-local
 source-to-runtime mappings for routing, verification execution, activation regression, Wizard self-test, and the Wizard
-companion installer with its Windows regression. It does not accept caller-supplied paths and does not
+companion installer with its compatibility regressions. It does not accept caller-supplied paths and does not
 materialize the protected health-check runner.
 """
 
@@ -48,6 +48,14 @@ PROJECTIONS: tuple[tuple[str, str], ...] = (
     (
         "wuyong-task-wizard/scripts/install_archify_companion.py.source",
         "wuyong-task-wizard/scripts/install_archify_companion.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+    ),
+    (
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
     ),
     (
         "scripts/run_install_scope_windows_selftest.py.source",

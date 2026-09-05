@@ -46,6 +46,45 @@ os.environ.pop("WUYONG_RUNNER_TELEMETRY_AUTHORITY_KEY", None)
 bridge = load_module()
 
 
+def trusted_recovery_base(
+    admission_contract: dict,
+    task_intent: dict,
+    *,
+    instruction_digest: str = "d" * 64,
+) -> dict:
+    """Register the exact canonical Wizard and Policy objects used by the test."""
+
+    task_intent["workflow_state_present"] = True
+    task_intent["route_modifier"] = "bounded-recovery"
+    task_intent.setdefault(
+        "readonly", not bool(admission_contract.get("allowed_writes"))
+    )
+    base_bridge = bridge._load_module(
+        f"wuyong_test_workflow_wizard_{instruction_digest[0]}",
+        bridge.BASE_BRIDGE_PATH,
+    )
+    canonical_decision = base_bridge.workflow_control_decision(
+        admission_contract, task_intent
+    )
+    base = {
+        "workflow_control_decision": canonical_decision,
+        "work_units": [{"resource_class": "verification"}],
+    }
+    policy = bridge._policy_engine_module()
+    authorization = policy.AuthorizationContext(
+        authorized_actions=frozenset({"context_write"}),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256=instruction_digest,
+    )
+    bridge.register_trusted_recovery_admission(
+        base,
+        task_intent,
+        admission_contract,
+        authorization,
+    )
+    return base
+
+
 def contract() -> dict:
     return {
         "admission_id": "admission-1",
@@ -104,7 +143,9 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
     def test_missing_explicit_budget_gets_host_safety_default(self):
         without_budget = contract()
         without_budget.pop("budget_envelope")
-        decision = bridge.enrich_route_decision({}, intent(), without_budget)
+        selected_intent = intent()
+        base = trusted_recovery_base(without_budget, selected_intent)
+        decision = bridge.enrich_route_decision(base, selected_intent, without_budget)
         self.assertEqual(decision["automatic_loop_decision"]["status"], "admitted")
         strategy = decision["recovery_strategy"]
         self.assertEqual(strategy["budget_origin"], "host_safety_default")
@@ -146,9 +187,11 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
 
     def test_unbound_explicit_envelope_gets_default_recovery_strategy(self):
         supplied = contract()
+        selected_intent = intent()
+        base = trusted_recovery_base(supplied, selected_intent)
         enriched = bridge.enrich_route_decision(
-            {"workflow_control_decision": "control-only", "reason": "single slice"},
-            intent(),
+            base,
+            selected_intent,
             supplied,
         )
         self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
@@ -191,7 +234,9 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
 
     def test_bounded_recovery_modifier_uses_the_canonical_runtime(self):
         normalized = intent(route_modifier="bounded-recovery")
-        enriched = bridge.enrich_route_decision({}, normalized, contract())
+        selected_contract = contract()
+        base = trusted_recovery_base(selected_contract, normalized)
+        enriched = bridge.enrich_route_decision(base, normalized, selected_contract)
         strategy = enriched["recovery_strategy"]
         self.assertEqual(strategy["mode"], "managed-bounded-autonomous")
         self.assertEqual(strategy["max_iterations"], 10)
@@ -208,11 +253,7 @@ class AutonomousWorkflowBridgeTests(unittest.TestCase):
             "readonly": True,
             "user_requested_workflow": True,
         }
-        base = {
-            "workflow_auto_authorization_source": "explicit-workflow-skill",
-            "workflow_control_decision": {"status": "contract-required"},
-            "work_units": [{"resource_class": "verification"}],
-        }
+        base = trusted_recovery_base(readonly_contract, readonly_intent)
         enriched = bridge.enrich_route_decision(base, readonly_intent, readonly_contract)
         self.assertEqual(enriched["automatic_loop_decision"]["status"], "admitted")
         self.assertEqual(

@@ -24,8 +24,24 @@
   Skill Registry，也不拥有独立任务生命周期。
 - `scripts/provider_manager.py` 统一宿主检查、固定 artifact 下载、隔离安装、身份核对、逐个握手、原子
   Provider/Skill 认领、交叉核对与组合恢复；根安装器先完成全部必需 Provider，再从 Registry 安装
-  8 个公开 Skill。check、dry-run、doctor、离线缓存和候选检查使用同一 active lock 解释器；事务内失败
+  8 个公开 Skill。check、dry-run、doctor、离线缓存和候选检查使用同一 Lock 解析实现；active 与
+  candidate 分离绑定，只有显式激活后才更新 active Lock。事务内失败
   自动恢复旧组合，未绑定安全旧回执的独立历史版本回退明确阻断。
+- `external_dependency_bootstrap.py` 收敛为 Provider Manager 的纯兼容转发入口，CLI-Anything 和 Ralph
+  Loop 由静态 legacy adapter 保留既有规则，并与四个代码智能 Provider、公开 Skill 共用一次认领和
+  回退事务，不再形成第二份安装状态。
+- 离线缓存改为 SHA-256 内容地址对象库，并提供 `cache-prepare`、`cache-status`、`cache-verify`、
+  `cache-prune` 四个只处理缓存的子命令；安装前把已核对对象物化到事务私有视图。缓存操作租约串行化
+  换代、物化和清理；只有连续受控换代中已证明归属、已经退休且没有活动引用的对象及其旁路记录会被
+  精确删除，活动对象、未知对象和身份不符对象保留。双槽状态记录支持进程意外退出后的续作。Python
+  requirements 改由 active lock 已绑定的冻结文件生成并离线逐字核对，拒绝缓存自造的缩减依赖集合。
+  Graphify 0.9.53 的必需离线路径确定性处理代码、Markdown 和 PDF 并保留行或页定位，模型语义增强
+  保持可选。
+- Graphify、code-review-graph 和 CodeGraph 采用锁摘要派生的短物理目录；Windows 深路径实装回执
+  的安装期预算最长为 286 字符，提交后受管树实测最长为 266 字符，并在目标写入前同时核算最终目录与暂存目录的 288 字符互操作上限。
+  新增三平台 GitHub Actions 远端执行入口，平台结论必须以对应托管运行记录为准。
+- 三平台工作流增加独立只读副作用探针，在根安装前后比较系统 Python/npm 包、持久 PATH、Agent 与
+  shell 配置、Git Hook 和 Provider 相关残留进程；比较产物与 Provider Manager 安装回执分开保存。
 - Wizard 新增未注册 `provider-hub/` 与可重建 `project-intelligence/`；四个 adapter 只生成绑定运行回执的
   Candidate Bundle。Code Map 1.8.0 接纳实现候选，Business Map 1.5.0 继续独占业务事实与代码业务正式
   关联，联合投影继续复用既有 Graph IR。

@@ -30,6 +30,30 @@ _NEW_MANAGED_MARKERS = (
     "providers",
     "previous-install",
 )
+_PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {
+    ("graphify", "0.9.53"): {
+        "distribution": "graphifyy",
+        "package_root": "graphify",
+        "metadata_sha256": "3f3b7f9b0c11968f69311708d7c0a1f3cee188f8c5e502184f61d1d0b21d31a0",
+        "entry_points_sha256": "ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43",
+        "payload_sha256": "205b6f2ab02d5a9a9ece9ef3bf1cc34e3175ca8b31c2719e5a19018b388fdeb5",
+    },
+    ("code-review-graph", "2.3.8"): {
+        "distribution": "code-review-graph",
+        "package_root": "code_review_graph",
+        "metadata_sha256": "b851d7c8ffb98e3139e5e5cad3f7bbf94090f0e1a2806e313589f6e9eb24b901",
+        "entry_points_sha256": "1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d",
+        "payload_sha256": "300ff0944e2bd5d06aaccadcf758756a13769493c83207a951586a2501c1d299",
+    },
+}
+_PYTHON_PAYLOAD_MAX_FILES = 4096
+_PYTHON_PAYLOAD_MAX_BYTES = 64 * 1024 * 1024
+_TRANSACTION_MARKERS = (
+    ".wuyong-provider-transaction.json",
+    ".wuyong-provider-transaction.secondary.json",
+)
+_MAX_TRANSACTION_MARKER_BYTES = 64 * 1024 * 1024
+_MAX_FAILURE_RECEIPT_BYTES = 64 * 1024
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -56,6 +80,255 @@ def _is_indirect(path: Path) -> bool:
         and getattr(metadata, "st_file_attributes", 0)
         & stat.FILE_ATTRIBUTE_REPARSE_POINT
     )
+
+
+def _stable_regular_bytes(path: Path, *, maximum: int, label: str) -> bytes:
+    """Read a direct regular file while its filesystem identity stays fixed."""
+
+    if _is_indirect(path):
+        raise ResolutionError(f"{label} is indirect")
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ResolutionError(f"{label} is not a direct single-link regular file")
+        if before.st_size < 0 or before.st_size > maximum:
+            raise ResolutionError(f"{label} exceeds its fixed size limit")
+        payload = path.read_bytes()
+        after = path.lstat()
+    except OSError as exc:
+        raise ResolutionError(f"{label} cannot be read safely") from exc
+    if (
+        _is_indirect(path)
+        or not stat.S_ISREG(after.st_mode)
+        or after.st_nlink != 1
+        or (before.st_dev, before.st_ino, before.st_size)
+        != (after.st_dev, after.st_ino, after.st_size)
+        or len(payload) != before.st_size
+    ):
+        raise ResolutionError(f"{label} changed while it was read")
+    return payload
+
+
+def _bounded_json_file(path: Path, *, maximum: int, label: str) -> dict[str, Any]:
+    raw = _stable_regular_bytes(path, maximum=maximum, label=label)
+
+    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise ResolutionError(f"{label} contains duplicate keys")
+            value[key] = item
+        return value
+
+    try:
+        payload = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ResolutionError(f"{label} is malformed") from exc
+    if not isinstance(payload, dict):
+        raise ResolutionError(f"{label} is not an object")
+    return payload
+
+
+def _recorded_path_identity(value: Any, path: Path) -> bool:
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or any(not isinstance(item, int) for item in value)
+    ):
+        return False
+    try:
+        observed = path.lstat()
+    except OSError:
+        return False
+    return value == [int(observed.st_dev), int(observed.st_ino)]
+
+
+def _canonical_abandoned_verification(
+    transaction_root: Path,
+    managed_root: Path,
+) -> tuple[Path, Path] | None:
+    """Recognize one released, identity-bound verification diagnostic.
+
+    This grants no cleanup authority. It only prevents a completed diagnostic
+    from masking the historical Archify installation for one compatibility
+    cycle. Any ambiguity remains visible as incomplete managed state.
+    """
+
+    match = re.fullmatch(r"\.transaction-([0-9a-f]{12})", transaction_root.name)
+    if match is None or _is_indirect(transaction_root) or not transaction_root.is_dir():
+        return None
+    allowed_entries = {
+        *_TRANSACTION_MARKERS,
+        "cache-view",
+        "cache-view-stage",
+        "failure-receipt.json",
+        "legacy-stage",
+        "released-install-lock",
+        "s",
+        "skill-stage",
+    }
+    try:
+        direct_entries = {child.name for child in transaction_root.iterdir()}
+    except OSError:
+        return None
+    if (
+        not set(_TRANSACTION_MARKERS).issubset(direct_entries)
+        or not direct_entries <= allowed_entries
+    ):
+        return None
+    try:
+        slots = [
+            _bounded_json_file(
+                transaction_root / name,
+                maximum=_MAX_TRANSACTION_MARKER_BYTES,
+                label="Provider transaction diagnostic journal",
+            )
+            for name in _TRANSACTION_MARKERS
+        ]
+    except ResolutionError:
+        return None
+    generations = [row.get("journal_generation") for row in slots]
+    if (
+        any(not isinstance(value, int) or value < 0 for value in generations)
+        or len(set(generations)) != len(generations)
+    ):
+        return None
+    marker = slots[generations.index(max(generations))]
+    transaction_id = str(marker.get("transaction_id") or "")
+    immutable_owner = marker.get("immutable_owner")
+    intent = marker.get("provider_verification_intent")
+    if (
+        marker.get("schema_version") != "wuyong-provider-install-transaction/v1"
+        or marker.get("state") != "abandoned-provider-verification"
+        or not re.fullmatch(r"[0-9a-f]{32}", transaction_id)
+        or transaction_id[:12] != match.group(1)
+        or not isinstance(immutable_owner, dict)
+        or immutable_owner.get("schema_version") != "wuyong-provider-install-owner/v1"
+        or not isinstance(intent, dict)
+        or intent.get("phase") != "abandoned-interrupted-output"
+        or intent.get("provider_id") not in PROVIDER_IDS
+    ):
+        return None
+    install_root = managed_root.parent
+    if (
+        Path(os.path.abspath(str(marker.get("target_root") or "")))
+        != Path(os.path.abspath(install_root))
+        or Path(os.path.abspath(str(marker.get("transaction_root") or "")))
+        != Path(os.path.abspath(transaction_root))
+        or not _recorded_path_identity(
+            marker.get("transaction_root_identity"), transaction_root
+        )
+        or immutable_owner.get("transaction_id") != transaction_id
+        or Path(os.path.abspath(str(immutable_owner.get("target_root") or "")))
+        != Path(os.path.abspath(install_root))
+        or Path(os.path.abspath(str(immutable_owner.get("transaction_root") or "")))
+        != Path(os.path.abspath(transaction_root))
+        or immutable_owner.get("lock_nonce") != marker.get("lock_nonce")
+        or not _recorded_path_identity(
+            immutable_owner.get("transaction_root_identity"), transaction_root
+        )
+    ):
+        return None
+    stage_directory = str(intent.get("stage_directory") or "")
+    expected_work_root = transaction_root / "s" / stage_directory
+    if (
+        not stage_directory
+        or Path(stage_directory).name != stage_directory
+        or Path(os.path.abspath(str(intent.get("work_root") or "")))
+        != Path(os.path.abspath(expected_work_root))
+        or _is_indirect(expected_work_root)
+        or not expected_work_root.is_dir()
+    ):
+        return None
+    if intent.get("compatibility_mode") == "pre-verification-output-intent/v1":
+        if (
+            intent.get("deletion_authority") is not False
+            or not isinstance(intent.get("verification_output_identity"), dict)
+            or not isinstance(intent.get("remaining_stage_cleanup_identity"), dict)
+        ):
+            return None
+    else:
+        output_policy = intent.get("verification_output_policy")
+        if (
+            not isinstance(output_policy, dict)
+            or Path(os.path.abspath(str(output_policy.get("root") or "")))
+            != Path(os.path.abspath(expected_work_root / "verification-state"))
+            or output_policy.get("indirect_paths") != "forbidden"
+            or output_policy.get("special_files") != "forbidden"
+        ):
+            return None
+    released_root = transaction_root / "released-install-lock"
+    released_owner_path = released_root / "owner.json"
+    if (
+        _is_indirect(released_root)
+        or not released_root.is_dir()
+        or not _recorded_path_identity(
+            immutable_owner.get("lock_root_identity"), released_root
+        )
+    ):
+        return None
+    try:
+        if {child.name for child in released_root.iterdir()} != {"owner.json"}:
+            return None
+        released_owner = _bounded_json_file(
+            released_owner_path,
+            maximum=_MAX_FAILURE_RECEIPT_BYTES,
+            label="released Provider transaction owner",
+        )
+    except (OSError, ResolutionError):
+        return None
+    if released_owner != immutable_owner:
+        return None
+    slot_identities = immutable_owner.get("journal_slot_identities")
+    if not isinstance(slot_identities, dict) or set(slot_identities) != set(
+        _TRANSACTION_MARKERS
+    ):
+        return None
+    for name, slot in zip(_TRANSACTION_MARKERS, slots, strict=True):
+        if (
+            slot.get("immutable_owner") != immutable_owner
+            or slot.get("transaction_id") != transaction_id
+            or not _recorded_path_identity(
+                slot_identities.get(name), transaction_root / name
+            )
+        ):
+            return None
+    local_failure = transaction_root / "failure-receipt.json"
+    durable_failure = managed_root / f"provider-install-failure-{transaction_id}.json"
+    recorded_failure = marker.get("failure_receipt_identity")
+    try:
+        failure_bytes = _stable_regular_bytes(
+            local_failure,
+            maximum=_MAX_FAILURE_RECEIPT_BYTES,
+            label="Provider transaction failure receipt",
+        )
+        durable_bytes = _stable_regular_bytes(
+            durable_failure,
+            maximum=_MAX_FAILURE_RECEIPT_BYTES,
+            label="durable Provider failure receipt",
+        )
+        failure = json.loads(failure_bytes.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError, ResolutionError):
+        return None
+    local_metadata = local_failure.lstat()
+    if (
+        not isinstance(recorded_failure, dict)
+        or set(recorded_failure) != {"bytes", "device", "inode", "sha256"}
+        or recorded_failure.get("bytes") != len(failure_bytes)
+        or recorded_failure.get("device") != int(local_metadata.st_dev)
+        or recorded_failure.get("inode") != int(local_metadata.st_ino)
+        or recorded_failure.get("sha256")
+        != hashlib.sha256(failure_bytes).hexdigest()
+        or durable_bytes != failure_bytes
+        or not isinstance(failure, dict)
+        or failure.get("schema_version") != "wuyong-provider-install-failure/v1"
+        or failure.get("installation_id") != transaction_id
+        or failure.get("status") != "rolled-back"
+        or Path(os.path.abspath(str(failure.get("target_root") or "")))
+        != Path(os.path.abspath(install_root))
+    ):
+        return None
+    return transaction_root, durable_failure
 
 
 def _new_managed_candidate_footprints(managed_root: Path, provider_id: str) -> list[Path]:
@@ -86,13 +359,23 @@ def _new_managed_candidate_footprints(managed_root: Path, provider_id: str) -> l
     )
     footprints.extend(path for path in provider_receipts if _lexists(path))
     try:
-        footprints.extend(
+        dynamic = [
             child
             for child in managed_root.iterdir()
             if child.name.startswith((".transaction-", ".rollback-", "provider-install-failure-", "provider-rollback-failure-"))
-        )
+        ]
     except OSError as exc:
         raise ResolutionError(f"managed root cannot be inspected: {managed_root}") from exc
+    ignored: set[Path] = set()
+    for child in dynamic:
+        if child.name.startswith(".transaction-"):
+            try:
+                abandoned = _canonical_abandoned_verification(child, managed_root)
+            except OSError:
+                abandoned = None
+            if abandoned is not None:
+                ignored.update(abandoned)
+    footprints.extend(path for path in dynamic if path not in ignored)
     return sorted(set(footprints), key=lambda path: path.name)
 
 
@@ -210,6 +493,241 @@ def _checked_interpreter(entry: Mapping[str, Any], receipt: Mapping[str, Any], p
     return str(resolved)
 
 
+def _normalized_distribution_name(value: str) -> str:
+    return re.sub(r"[-_.]+", "-", value).casefold()
+
+
+def _bounded_file_sha256(path: Path, *, maximum_bytes: int) -> tuple[str, int]:
+    size = path.stat().st_size
+    if size < 0 or size > maximum_bytes:
+        raise ResolutionError(f"managed Python distribution file exceeds its identity budget: {path}")
+    digest = hashlib.sha256()
+    total = 0
+    with path.open("rb") as handle:
+        while chunk := handle.read(65536):
+            total += len(chunk)
+            if total > maximum_bytes:
+                raise ResolutionError(f"managed Python distribution file grew beyond its identity budget: {path}")
+            digest.update(chunk)
+    return digest.hexdigest(), total
+
+
+def _python_site_packages(runtime_root: Path) -> Path:
+    venv_root = _safe_existing(str(runtime_root / "venv"), runtime_root, regular_file=False)
+    candidates: list[Path] = []
+    windows_candidate = venv_root / "Lib" / "site-packages"
+    if windows_candidate.is_dir():
+        candidates.append(_safe_existing(str(windows_candidate), runtime_root, regular_file=False))
+    library_root = venv_root / "lib"
+    if library_root.is_dir():
+        _safe_existing(str(library_root), runtime_root, regular_file=False)
+        for child in sorted(library_root.iterdir(), key=lambda item: item.name.casefold()):
+            candidate = child / "site-packages"
+            if child.name.startswith("python") and candidate.is_dir():
+                candidates.append(_safe_existing(str(candidate), runtime_root, regular_file=False))
+    unique = sorted(set(candidates), key=str)
+    if len(unique) != 1:
+        raise ResolutionError("managed Python runtime must contain exactly one direct site-packages directory")
+    return unique[0]
+
+
+def _metadata_identity(metadata_path: Path) -> tuple[str, str]:
+    if metadata_path.stat().st_size > 2 * 1024 * 1024:
+        raise ResolutionError("managed Python distribution METADATA exceeds its identity budget")
+    raw = metadata_path.read_bytes()
+    if len(raw) > 2 * 1024 * 1024:
+        raise ResolutionError("managed Python distribution METADATA exceeds its identity budget")
+    name = ""
+    version = ""
+    for line in raw.decode("utf-8", errors="strict").splitlines():
+        if line.startswith("Name: ") and not name:
+            name = line[6:].strip()
+        elif line.startswith("Version: ") and not version:
+            version = line[9:].strip()
+        if name and version:
+            break
+    if not name or not version:
+        raise ResolutionError("managed Python distribution METADATA is incomplete")
+    return name, version
+
+
+def _checked_python_distribution(
+    runtime_root: Path,
+    provider_id: str,
+    version: str,
+    catalog_row: Mapping[str, Any],
+) -> dict[str, str]:
+    identity = _PYTHON_DISTRIBUTION_IDENTITIES.get((provider_id, version))
+    if not identity:
+        raise ResolutionError(f"managed Python distribution has no audited payload identity: {provider_id}@{version}")
+    package_identity = catalog_row.get("package_identity")
+    catalog_distribution = (
+        str(package_identity.get("name") or "")
+        if isinstance(package_identity, Mapping)
+        else ""
+    )
+    if _normalized_distribution_name(catalog_distribution) != _normalized_distribution_name(identity["distribution"]):
+        raise ResolutionError(f"managed Python distribution disagrees with the Provider Catalog: {provider_id}")
+
+    site_packages = _python_site_packages(runtime_root)
+    matches: list[tuple[Path, Path, Path]] = []
+    for child in sorted(site_packages.glob("*.dist-info"), key=lambda item: item.name.casefold()):
+        if not child.is_dir():
+            continue
+        dist_info = _safe_existing(str(child), runtime_root, regular_file=False)
+        metadata = _safe_existing(str(dist_info / "METADATA"), runtime_root, regular_file=True)
+        metadata_name, metadata_version = _metadata_identity(metadata)
+        if (
+            _normalized_distribution_name(metadata_name)
+            == _normalized_distribution_name(identity["distribution"])
+            and metadata_version == version
+        ):
+            entry_points = _safe_existing(
+                str(dist_info / "entry_points.txt"), runtime_root, regular_file=True
+            )
+            matches.append((dist_info, metadata, entry_points))
+    if len(matches) != 1:
+        raise ResolutionError(f"managed Python distribution identity is absent or duplicated: {provider_id}")
+    dist_info, metadata, entry_points = matches[0]
+    metadata_digest, _ = _bounded_file_sha256(metadata, maximum_bytes=2 * 1024 * 1024)
+    entry_points_digest, _ = _bounded_file_sha256(entry_points, maximum_bytes=64 * 1024)
+    if metadata_digest != identity["metadata_sha256"] or entry_points_digest != identity["entry_points_sha256"]:
+        raise ResolutionError(f"managed Python distribution metadata digest mismatch: {provider_id}")
+
+    package_root = _safe_existing(
+        str(site_packages / identity["package_root"]), runtime_root, regular_file=False
+    )
+    payload: dict[str, str] = {}
+    total_bytes = 0
+    for current, directories, files in os.walk(package_root, topdown=True, followlinks=False):
+        current_path = Path(current)
+        kept: list[str] = []
+        for name in sorted(directories):
+            _safe_existing(str(current_path / name), runtime_root, regular_file=False)
+            if name == "__pycache__":
+                continue
+            kept.append(name)
+        directories[:] = kept
+        for name in sorted(files):
+            file_path = _safe_existing(str(current_path / name), runtime_root, regular_file=True)
+            if name.endswith((".pyc", ".pyo")):
+                continue
+            if file_path.stat().st_nlink != 1:
+                raise ResolutionError(f"managed Python distribution contains a linked payload file: {file_path}")
+            remaining = _PYTHON_PAYLOAD_MAX_BYTES - total_bytes
+            digest, size = _bounded_file_sha256(file_path, maximum_bytes=max(remaining, 0))
+            total_bytes += size
+            relative = file_path.relative_to(site_packages).as_posix()
+            payload[relative] = digest
+            if len(payload) > _PYTHON_PAYLOAD_MAX_FILES:
+                raise ResolutionError("managed Python distribution exceeds its file identity budget")
+    payload_digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if not payload or payload_digest != identity["payload_sha256"]:
+        raise ResolutionError(f"managed Python distribution payload digest mismatch: {provider_id}")
+    return {
+        "distribution": identity["distribution"],
+        "distribution_root": str(package_root),
+        "distribution_metadata": str(metadata),
+        "distribution_metadata_sha256": metadata_digest,
+        "distribution_entry_points_sha256": entry_points_digest,
+        "distribution_payload_sha256": payload_digest,
+    }
+
+
+def _fixture_payload_identity(runtime_root: Path) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    total = 0
+    for path in sorted(runtime_root.rglob("*"), key=lambda item: item.as_posix()):
+        if path.name == ".wuyong-provider-receipt.json":
+            continue
+        if _is_indirect(path):
+            raise ResolutionError(f"prepared Provider fixture contains indirection: {path}")
+        if path.is_dir():
+            continue
+        if not path.is_file() or path.stat().st_nlink != 1:
+            raise ResolutionError(f"prepared Provider fixture contains a linked or special file: {path}")
+        digest, size = _bounded_file_sha256(
+            path, maximum_bytes=max(_PYTHON_PAYLOAD_MAX_BYTES - total, 0)
+        )
+        total += size
+        rows.append(
+            {
+                "path": path.relative_to(runtime_root).as_posix(),
+                "bytes": size,
+                "sha256": digest,
+            }
+        )
+        if len(rows) > 1024:
+            raise ResolutionError("prepared Provider fixture exceeds its file identity budget")
+    return {
+        "file_count": len(rows),
+        "total_bytes": total,
+        "manifest_digest": _canonical_digest(rows),
+    }
+
+
+def _checked_prepared_fixture(
+    runtime_root: Path,
+    executable: Path,
+    provider_id: str,
+    version: str,
+    source_revision: str,
+    receipt: Mapping[str, Any],
+) -> dict[str, str] | None:
+    marker = runtime_root / "provider-package.json"
+    if os.environ.get("WUYONG_PROVIDER_TEST_MODE") != "1" or not marker.is_file():
+        return None
+    marker = _safe_existing(str(marker), runtime_root, regular_file=True)
+    try:
+        payload = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ResolutionError("prepared Provider fixture marker is malformed") from exc
+    if not isinstance(payload, Mapping) or set(payload) - {
+        "schema_version",
+        "provider_id",
+        "version",
+        "source_revision",
+        "executable",
+        "interpreter",
+        "library_entry",
+        "library_entry_sha256",
+    }:
+        raise ResolutionError("prepared Provider fixture marker has unknown fields")
+    if (
+        payload.get("schema_version") != "wuyong-prepared-provider/v1"
+        or payload.get("provider_id") != provider_id
+        or str(payload.get("version") or "") != version
+        or str(payload.get("source_revision") or "") != source_revision
+        or payload.get("interpreter") != "python"
+    ):
+        raise ResolutionError("prepared Provider fixture identity mismatch")
+    marker_executable = _safe_existing(
+        str(payload.get("executable") or ""), runtime_root, regular_file=True
+    )
+    if marker_executable != executable:
+        raise ResolutionError("prepared Provider fixture executable identity mismatch")
+    detail = receipt.get("detail")
+    expected_identity = detail.get("payload_identity") if isinstance(detail, Mapping) else None
+    actual_identity = _fixture_payload_identity(runtime_root)
+    if expected_identity != actual_identity:
+        expected_digest = expected_identity.get("manifest_digest") if isinstance(expected_identity, Mapping) else "missing"
+        raise ResolutionError(
+            "prepared Provider fixture payload identity mismatch: "
+            f"expected={expected_digest}/{expected_identity.get('file_count') if isinstance(expected_identity, Mapping) else 'missing'}, "
+            f"actual={actual_identity['manifest_digest']}/{actual_identity['file_count']}"
+        )
+    return {
+        "distribution": "test-fixture",
+        "distribution_root": str(runtime_root),
+        "distribution_metadata": str(marker),
+        "distribution_metadata_sha256": hashlib.sha256(marker.read_bytes()).hexdigest(),
+        "distribution_entry_points_sha256": "test-fixture",
+        "distribution_payload_sha256": str(actual_identity["manifest_digest"]),
+    }
+
+
 def _check_host_compatibility(row: Mapping[str, Any], interpreter: str, provider_id: str) -> None:
     current_platform = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
     current_arch = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().casefold(), platform.machine().casefold())
@@ -293,6 +811,24 @@ def resolve_provider(
             raise ResolutionError(f"provider receipt is not bound to the active installation: {provider_id}")
         interpreter = _checked_interpreter(entry, receipt_payload, provider_id)
         _check_host_compatibility(compatible[0], interpreter, provider_id)
+        if provider_id in {"graphify", "code-review-graph"}:
+            prepared_fixture = _checked_prepared_fixture(
+                runtime_root,
+                executable,
+                provider_id,
+                str(entry["active_version"]),
+                str(entry["provider_source_revision"]),
+                receipt_payload,
+            )
+            entry.update(
+                prepared_fixture
+                or _checked_python_distribution(
+                    runtime_root,
+                    provider_id,
+                    str(entry["active_version"]),
+                    catalogued[0],
+                )
+            )
         if provider_id == "codegraph":
             library_entry = _safe_existing(str(entry.get("library_entry") or ""), managed_root, regular_file=True)
             try:

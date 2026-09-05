@@ -67,6 +67,27 @@ class FakeRunner:
         return bootstrap.CommandResult(code, stdout, stderr)
 
 
+def ralph_private_command(plan, command, private_root: Path):
+    """Project a fixed Ralph plan command into its private staged venv."""
+
+    environment_root = str(Path(plan["environment_root"]))
+    root_key = environment_root.casefold()
+    projected = []
+    for item in command:
+        item_text = str(item)
+        if item_text.startswith(bootstrap.LOCKED_WHEEL_TOKEN_PREFIX):
+            item_text = str(
+                Path(plan["wheel_directory"])
+                / item_text[len(bootstrap.LOCKED_WHEEL_TOKEN_PREFIX) :]
+            )
+        item_key = item_text.casefold()
+        if item_key == root_key or item_key.startswith(root_key + os.sep):
+            suffix = item_text[len(environment_root) :].lstrip("\\/")
+            item_text = str(private_root / Path(suffix)) if suffix else str(private_root)
+        projected.append(item_text)
+    return tuple(projected)
+
+
 
 
 def pipx_payload(version: str | None) -> str:
@@ -784,10 +805,20 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 )
 
                 def install_new_footprint(_provider_id, _plan):
-                    manager._claim_pending_path_install(
-                        provider_id, target=target, expected_parent=parent
+                    prepared = (
+                        manager.transaction_root
+                        / "legacy-stage"
+                        / provider_id
+                        / "prepared-install"
                     )
-                    (target / "new-install.txt").write_text("new", encoding="utf-8")
+                    prepared.mkdir()
+                    (prepared / "new-install.txt").write_text("new", encoding="utf-8")
+                    manager._claim_pending_path_install(
+                        provider_id,
+                        target=target,
+                        expected_parent=parent,
+                        prepared_source=prepared,
+                    )
                     return True, ""
 
                 plan_payload = {"commands": []}
@@ -802,7 +833,9 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 result = report["providers"][0]
                 self.assertEqual(result["status"], "post-install-verification-failed")
                 self.assertEqual(result["rollback_status"], "completed")
+                self.assertEqual(report["transaction_cleanup"]["status"], "completed")
                 self.assertFalse(os.path.lexists(target))
+                self.assertFalse(os.path.lexists(manager.transaction_root))
                 self.assertEqual(neighbor.read_text(encoding="utf-8"), "preserve")
 
 
@@ -1128,6 +1161,12 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             root = Path(tmp)
             runner = FakeRunner()
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
+            final_root, _, _, _ = bootstrap._ralph_environment_paths(
+                manager.context.codex_home, manager.context.platform
+            )
+            final_root.parent.mkdir(parents=True)
+            neighbor = final_root.parent / "preexisting-neighbor.txt"
+            neighbor.write_text("preserve", encoding="utf-8")
             wheel_bytes = b"audited fixture wheel"
             wheel = {
                 "distribution": "fixture-dependency",
@@ -1136,35 +1175,70 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 "sha256": hashlib.sha256(wheel_bytes).hexdigest(),
             }
             with mock.patch.object(bootstrap, "TRUSTED_RALPH_WHEELS", (wheel,)):
-                plan = manager.plan_install("ralph-loop", staging_root=root / "stage")
-                wheel_path = Path(plan["wheel_directory"]) / wheel["filename"]
-                environment_root = Path(plan["environment_root"])
+                private_nonce = "1" * 32
+                observed = {}
 
-                def materialize_wheel():
-                    wheel_path.parent.mkdir(parents=True)
-                    wheel_path.write_bytes(wheel_bytes)
+                def configure_plan(provider_id, *, staging_root=None):
+                    plan = manager.adapter.plan_install(provider_id, staging_root=staging_root)
+                    wheel_path = Path(plan["wheel_directory"]) / wheel["filename"]
+                    private_root = Path(plan["staging_root"]) / f".wuyong-ralph-install-{private_nonce}"
+                    create_environment = ralph_private_command(
+                        plan,
+                        plan["commands"][plan["download_command_count"]],
+                        private_root,
+                    )
 
-                def leave_partial_environment():
-                    (environment_root / "partial.txt").write_text("partial", encoding="utf-8")
+                    def materialize_wheel():
+                        wheel_path.parent.mkdir(parents=True)
+                        wheel_path.write_bytes(wheel_bytes)
 
-                download = tuple(plan["commands"][0])
-                create_environment = tuple(plan["commands"][1])
-                runner.responses[download] = [(0, "downloaded", "")]
-                runner.hooks[download] = materialize_wheel
-                runner.responses[create_environment] = [(1, "", "venv creation failed")]
-                runner.hooks[create_environment] = leave_partial_environment
-                ok, error = manager._execute_plan("ralph-loop", plan)
-                environment_exists_after = os.path.lexists(environment_root)
+                    def leave_partial_environment():
+                        private_root.mkdir()
+                        (private_root / "partial.txt").write_text("partial", encoding="utf-8")
 
-        self.assertFalse(ok)
-        self.assertIn("venv creation failed", error)
-        self.assertFalse(environment_exists_after)
+                    download = tuple(plan["commands"][0])
+                    runner.responses[download] = [(0, "downloaded", "")]
+                    runner.hooks[download] = materialize_wheel
+                    runner.responses[create_environment] = [(1, "", "venv creation failed")]
+                    runner.hooks[create_environment] = leave_partial_environment
+                    observed.update(
+                        {
+                            "final_root": Path(plan["environment_root"]),
+                            "private_root": private_root,
+                        }
+                    )
+                    return plan
+
+                missing = manager._base_result("ralph-loop")
+                with mock.patch.object(manager, "detect", return_value=missing), mock.patch.object(
+                    manager, "plan_install", side_effect=configure_plan
+                ), mock.patch.object(
+                    bootstrap.uuid,
+                    "uuid4",
+                    return_value=mock.Mock(hex=private_nonce),
+                ):
+                    report = manager.ensure(["ralph-loop"], install_optional=True)
+
+                result = report["providers"][0]
+                self.assertEqual(result["status"], "install-failed")
+                self.assertIn("venv creation failed", result["error"])
+                self.assertEqual(report["transaction_cleanup"]["status"], "completed")
+                self.assertFalse(os.path.lexists(observed["final_root"]))
+                self.assertFalse(os.path.lexists(observed["private_root"]))
+                self.assertFalse(os.path.lexists(manager.transaction_root))
+                self.assertEqual(neighbor.read_text(encoding="utf-8"), "preserve")
 
     def test_ralph_environment_creation_timeout_removes_only_new_partial_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             runner = FakeRunner()
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
+            final_root, _, _, _ = bootstrap._ralph_environment_paths(
+                manager.context.codex_home, manager.context.platform
+            )
+            final_root.parent.mkdir(parents=True)
+            neighbor = final_root.parent / "preexisting-neighbor.txt"
+            neighbor.write_text("preserve", encoding="utf-8")
             wheel_bytes = b"audited timeout fixture wheel"
             wheel = {
                 "distribution": "fixture-dependency",
@@ -1173,30 +1247,59 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
                 "sha256": hashlib.sha256(wheel_bytes).hexdigest(),
             }
             with mock.patch.object(bootstrap, "TRUSTED_RALPH_WHEELS", (wheel,)):
-                plan = manager.plan_install("ralph-loop", staging_root=root / "stage")
-                wheel_path = Path(plan["wheel_directory"]) / wheel["filename"]
-                environment_root = Path(plan["environment_root"])
+                private_nonce = "2" * 32
+                observed = {}
 
-                def materialize_wheel():
-                    wheel_path.parent.mkdir(parents=True)
-                    wheel_path.write_bytes(wheel_bytes)
+                def configure_plan(provider_id, *, staging_root=None):
+                    plan = manager.adapter.plan_install(provider_id, staging_root=staging_root)
+                    wheel_path = Path(plan["wheel_directory"]) / wheel["filename"]
+                    private_root = Path(plan["staging_root"]) / f".wuyong-ralph-install-{private_nonce}"
+                    create_environment = ralph_private_command(
+                        plan,
+                        plan["commands"][plan["download_command_count"]],
+                        private_root,
+                    )
 
-                def timeout_after_partial_environment():
-                    (environment_root / "partial.txt").write_text("partial", encoding="utf-8")
-                    raise subprocess.TimeoutExpired(plan["commands"][1], timeout=30)
+                    def materialize_wheel():
+                        wheel_path.parent.mkdir(parents=True)
+                        wheel_path.write_bytes(wheel_bytes)
 
-                download = tuple(plan["commands"][0])
-                create_environment = tuple(plan["commands"][1])
-                runner.responses[download] = [(0, "downloaded", "")]
-                runner.hooks[download] = materialize_wheel
-                runner.responses[create_environment] = [(0, "", "")]
-                runner.hooks[create_environment] = timeout_after_partial_environment
-                ok, error = manager._execute_plan("ralph-loop", plan)
-                environment_exists_after = os.path.lexists(environment_root)
+                    def timeout_after_partial_environment():
+                        private_root.mkdir()
+                        (private_root / "partial.txt").write_text("partial", encoding="utf-8")
+                        raise subprocess.TimeoutExpired(create_environment, timeout=30)
 
-        self.assertFalse(ok)
-        self.assertIn("timed out", error.lower())
-        self.assertFalse(environment_exists_after)
+                    download = tuple(plan["commands"][0])
+                    runner.responses[download] = [(0, "downloaded", "")]
+                    runner.hooks[download] = materialize_wheel
+                    runner.responses[create_environment] = [(0, "", "")]
+                    runner.hooks[create_environment] = timeout_after_partial_environment
+                    observed.update(
+                        {
+                            "final_root": Path(plan["environment_root"]),
+                            "private_root": private_root,
+                        }
+                    )
+                    return plan
+
+                missing = manager._base_result("ralph-loop")
+                with mock.patch.object(manager, "detect", return_value=missing), mock.patch.object(
+                    manager, "plan_install", side_effect=configure_plan
+                ), mock.patch.object(
+                    bootstrap.uuid,
+                    "uuid4",
+                    return_value=mock.Mock(hex=private_nonce),
+                ):
+                    report = manager.ensure(["ralph-loop"], install_optional=True)
+
+                result = report["providers"][0]
+                self.assertEqual(result["status"], "install-failed")
+                self.assertIn("timed out", result["error"].lower())
+                self.assertEqual(report["transaction_cleanup"]["status"], "completed")
+                self.assertFalse(os.path.lexists(observed["final_root"]))
+                self.assertFalse(os.path.lexists(observed["private_root"]))
+                self.assertFalse(os.path.lexists(manager.transaction_root))
+                self.assertEqual(neighbor.read_text(encoding="utf-8"), "preserve")
 
 
     def test_repo_scope_never_installs_external_dependencies(self):
@@ -1276,29 +1379,52 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             for wheel in bootstrap.TRUSTED_RALPH_WHEELS:
                 (wheel_dir / wheel["filename"]).write_bytes(wheel["filename"].encode("utf-8"))
 
-            environment_python = Path(plan["environment_python"])
-            environment_executable = Path(plan["environment_executable"])
+            environment_root = Path(plan["environment_root"])
+            private_nonce = "3" * 32
+            private_root = Path(plan["staging_root"]) / f".wuyong-ralph-install-{private_nonce}"
+            environment_python = private_root / Path(plan["environment_python"]).relative_to(
+                environment_root
+            )
+            environment_executable = private_root / Path(plan["environment_executable"]).relative_to(
+                environment_root
+            )
+            final_absent_before_claim = []
 
             def materialize_environment():
+                final_absent_before_claim.append(not os.path.lexists(environment_root))
                 environment_python.parent.mkdir(parents=True, exist_ok=True)
                 environment_python.write_bytes(b"python-fixture")
                 environment_executable.write_bytes(b"ralph-fixture")
 
+            def observe_before_claim():
+                final_absent_before_claim.append(not os.path.lexists(environment_root))
+
             responses: dict[tuple[str, ...], list[tuple[int, str, str]]] = {}
             for command in plan["commands"][: plan["download_command_count"]]:
                 responses[tuple(command)] = [(0, "downloaded", "")]
-            create_command = tuple(plan["commands"][plan["download_command_count"]])
+            create_command = ralph_private_command(
+                plan,
+                plan["commands"][plan["download_command_count"]],
+                private_root,
+            )
             responses[create_command] = [(0, "created", "")]
-            expanded_install = tuple(
-                str(wheel_dir / item[len(bootstrap.LOCKED_WHEEL_TOKEN_PREFIX) :])
-                if str(item).startswith(bootstrap.LOCKED_WHEEL_TOKEN_PREFIX)
-                else str(item)
-                for item in plan["commands"][plan["download_command_count"] + 1]
+            expanded_install = ralph_private_command(
+                plan,
+                plan["commands"][plan["download_command_count"] + 1],
+                private_root,
             )
             responses[expanded_install] = [(0, "installed", "")]
-            responses[tuple(plan["commands"][-2])] = [(0, "0.6.0", "")]
-            responses[tuple(plan["commands"][-1])] = [(0, "ralph 0.6.0", "")]
-            runner = FakeRunner(responses, hooks={create_command: materialize_environment})
+            import_smoke = ralph_private_command(plan, plan["commands"][-2], private_root)
+            version_smoke = ralph_private_command(plan, plan["commands"][-1], private_root)
+            responses[import_smoke] = [(0, "0.6.0", "")]
+            responses[version_smoke] = [(0, "ralph 0.6.0", "")]
+            runner = FakeRunner(
+                responses,
+                hooks={
+                    create_command: materialize_environment,
+                    version_smoke: observe_before_claim,
+                },
+            )
             context.runner = runner
 
             expected_hashes = {
@@ -1308,13 +1434,22 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             def audited_hash(path):
                 return expected_hashes.get(Path(path).name, "e" * 64)
 
-            with mock.patch.object(bootstrap, "_sha256_file", side_effect=audited_hash):
+            with mock.patch.object(bootstrap, "_sha256_file", side_effect=audited_hash), mock.patch.object(
+                bootstrap.uuid,
+                "uuid4",
+                return_value=mock.Mock(hex=private_nonce),
+            ):
                 ok, error = manager._execute_plan("ralph-loop", plan)
             receipt = json.loads(Path(plan["receipt_path"]).read_text(encoding="utf-8"))
+            private_root_existed_after_claim = private_root.is_dir()
             rollback_status, rollback_error = manager._rollback_pending_install("ralph-loop")
-            environment_exists_after_rollback = os.path.lexists(Path(plan["environment_root"]))
+            environment_exists_after_rollback = os.path.lexists(environment_root)
 
         self.assertTrue(ok, error)
+        self.assertEqual(final_absent_before_claim, [True, True])
+        self.assertTrue(private_root_existed_after_claim)
+        self.assertEqual(receipt["provider_id"], "ralph-loop")
+        self.assertEqual(receipt["environment_root"], str(environment_root))
         self.assertEqual(
             receipt["locked_wheel_closure_sha256"], bootstrap._locked_wheel_closure_sha256()
         )

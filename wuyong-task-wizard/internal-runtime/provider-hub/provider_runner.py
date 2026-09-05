@@ -36,6 +36,15 @@ def _inside(path: Path, root: Path) -> bool:
 
 def _contained_descendants_live(process: Any) -> bool:
     """Observe descendants after the waited foreground process has exited."""
+    reported = getattr(process, "background_processes_started", None)
+    if reported is True:
+        return True
+    # The POSIX supervisor reports and closes its separate target group before
+    # wait() returns.  A false observation is authoritative only when that new
+    # protocol exposed the admitted target group; older handles retain the
+    # process-group fallback below.  Windows continues to query the live Job.
+    if isinstance(reported, bool) and getattr(process, "target_process_group", None) is not None:
+        return reported
     if os.name == "nt":
         job = getattr(process, "_windows_job", None)
         handle = getattr(job, "_handle", None)
@@ -154,7 +163,48 @@ def _provider_reported_truncation(value: Any) -> bool:
     return False
 
 
-def _bound_candidate_bundle(bundle: dict[str, Any], limits: Mapping[str, int]) -> tuple[bool, list[str]]:
+_CANDIDATE_PATH_FIELDS = frozenset(
+    {
+        "source_path",
+        "file_path",
+        "source_file",
+        "target_path",
+        "target_file",
+        "workspace_relative_path",
+        "path",
+        "file",
+        "sourcePath",
+        "filePath",
+        "sourceFile",
+        "targetPath",
+        "targetFile",
+        "workspaceRelativePath",
+    }
+)
+
+
+def _candidate_item_paths(value: Any, workspace: Path) -> set[str]:
+    if isinstance(value, Mapping):
+        found: set[str] = set()
+        for key in _CANDIDATE_PATH_FIELDS:
+            item = value.get(key)
+            if not isinstance(item, str) or not item:
+                continue
+            raw = Path(item)
+            candidate = raw if raw.is_absolute() else workspace / raw
+            found.add(os.path.normcase(str(candidate.resolve(strict=False))))
+        for nested in value.values():
+            found.update(_candidate_item_paths(nested, workspace))
+        return found
+    if isinstance(value, list):
+        found: set[str] = set()
+        for nested in value:
+            found.update(_candidate_item_paths(nested, workspace))
+        return found
+    return set()
+
+
+def _bound_candidate_bundle(bundle: dict[str, Any], limits: Mapping[str, int], workspace: Path) -> tuple[bool, list[str]]:
     truncated = _provider_reported_truncation(bundle.get("truncation"))
     warnings: list[str] = []
     nodes = list(bundle.get("candidate_nodes") or [])
@@ -164,23 +214,11 @@ def _bound_candidate_bundle(bundle: dict[str, Any], limits: Mapping[str, int]) -
         truncated = True
         warnings.append("candidate nodes exceeded max_nodes")
     list_keys = ("candidate_nodes", "candidate_edges", "candidate_impacts", "candidate_test_gaps", "candidate_communities", "candidate_code_business_links", "evidence_observations")
-    def item_paths(value: Any) -> set[str]:
-        if isinstance(value, Mapping):
-            found = {str(item) for key in ("source_path", "file_path", "source_file", "file", "sourcePath", "filePath", "sourceFile") if (item := value.get(key))}
-            for nested in value.values():
-                found.update(item_paths(nested))
-            return found
-        if isinstance(value, list):
-            found: set[str] = set()
-            for nested in value:
-                found.update(item_paths(nested))
-            return found
-        return set()
-    paths = sorted({path for key in list_keys for item in bundle.get(key, []) if isinstance(item, Mapping) for path in item_paths(item)})
+    paths = sorted({path for key in list_keys for item in bundle.get(key, []) if isinstance(item, Mapping) for path in _candidate_item_paths(item, workspace)})
     if len(paths) > limits["max_files"]:
         allowed = set(paths[:limits["max_files"]])
         for key in list_keys:
-            bundle[key] = [item for item in bundle.get(key, []) if not item_paths(item) or item_paths(item).issubset(allowed)]
+            bundle[key] = [item for item in bundle.get(key, []) if not _candidate_item_paths(item, workspace) or _candidate_item_paths(item, workspace).issubset(allowed)]
         bundle.setdefault("truncation", {})["source_files"] = {"shown": limits["max_files"], "total": len(paths), "truncated": True}
         truncated = True
         warnings.append("candidate files exceeded max_files")
@@ -198,7 +236,9 @@ def _validate_candidate_paths(bundle: Mapping[str, Any], request: Mapping[str, A
     def inspect(value: Any) -> None:
         if isinstance(value, Mapping):
             for key, child in value.items():
-                if key in {"source_path", "file_path", "source_file", "file", "sourcePath", "filePath", "sourceFile"} and isinstance(child, str) and child:
+                if key in _CANDIDATE_PATH_FIELDS:
+                    if not isinstance(child, str) or not child:
+                        raise ValueError("provider candidate path field must be a non-empty string")
                     raw = Path(child)
                     if not raw.is_absolute() and ".." in raw.parts:
                         raise ValueError("provider candidate contains path traversal")
@@ -208,8 +248,8 @@ def _validate_candidate_paths(bundle: Mapping[str, Any], request: Mapping[str, A
                         raise ValueError("provider candidate path is outside requested include scope")
                     if any(_inside(direct, root) for root in blocked):
                         raise ValueError("provider candidate path enters exclude/no_touch scope")
-                else:
-                    inspect(child)
+                    continue
+                inspect(child)
         elif isinstance(value, list):
             for child in value:
                 inspect(child)
@@ -327,7 +367,7 @@ def _workspace_fingerprint(request: Mapping[str, Any]) -> str:
     return f"sha256:{digest.hexdigest()}:files={len(candidates)}:bytes={total}"
 
 
-_STATE_PRODUCERS = {"graphify": {"code-extraction", "document-extraction"}, "code-review-graph": {"build", "update"}, "codegraph": {"index"}}
+_STATE_PRODUCERS = {"graphify": {"code-extraction"}, "code-review-graph": {"build", "update"}, "codegraph": {"index"}}
 _STATE_CONSUMERS = {"graphify": {"community", "path", "explain", "query"}, "code-review-graph": {"detect-changes", "diff-impact", "affected-flows", "minimal-context", "test-gaps", "architecture-overview"}, "codegraph": {"symbol-search", "node-source", "callers", "callees", "impact", "explore", "file-structure", "status"}}
 _COMPATIBILITY_CAPABILITY = {
     "graphify": {"code-extraction": "code-graph-extraction", "document-extraction": "document-extraction", "community": "community-candidates", "path": "path-query", "explain": "explain-query", "query": "bounded-query"},
@@ -574,16 +614,37 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
     # Python fixtures have the interpreter first; the managed script remains argv[1].
     managed = managed_executable
     if executable != managed and (len(argv) < 2 or Path(argv[1]).resolve(strict=True) != managed):
-        bridge = (ADAPTER_DIR / "codegraph_index_bridge.cjs").resolve(strict=True)
-        module = Path(str(runtime.get("library_entry") or "")).resolve(strict=True)
-        library_interpreter = Path(str(runtime.get("library_interpreter") or "")).resolve(strict=True)
-        try:
-            module.relative_to(runtime_root)
-            library_interpreter.relative_to(runtime_root)
-        except ValueError as exc:
-            raise ProviderRunError("CodeGraph managed library entry or interpreter escapes its runtime root") from exc
-        if not (adapter.PROVIDER_ID == "codegraph" and checked["capability"] == "index" and len(argv) == 4 and executable == library_interpreter and Path(argv[1]).resolve(strict=True) == bridge and Path(argv[2]).resolve(strict=True) == module):
-            raise ProviderRunError("adapter did not use the managed executable or reviewed CodeGraph library bridge")
+        graphify_bridge = (ADAPTER_DIR / "graphify_document_bridge.py").resolve(strict=True)
+        graphify_interpreter = Path(str(runtime.get("interpreter") or "")).resolve(strict=True)
+        graphify_document_argv = (
+            adapter.PROVIDER_ID == "graphify"
+            and checked["capability"] == "document-extraction"
+            and len(argv) == 6
+            and executable == graphify_interpreter
+            and Path(argv[1]).resolve(strict=True) == graphify_bridge
+            and argv[2] == "--request"
+            and Path(argv[3]).resolve(strict=True) == request_path.resolve(strict=True)
+            and argv[4] == "--output"
+            and Path(argv[5]).resolve(strict=False) == output_path.resolve(strict=False)
+        )
+        codegraph_index_argv = False
+        if adapter.PROVIDER_ID == "codegraph" and checked["capability"] == "index":
+            codegraph_bridge = (ADAPTER_DIR / "codegraph_index_bridge.cjs").resolve(strict=True)
+            module = Path(str(runtime.get("library_entry") or "")).resolve(strict=True)
+            library_interpreter = Path(str(runtime.get("library_interpreter") or "")).resolve(strict=True)
+            try:
+                module.relative_to(runtime_root)
+                library_interpreter.relative_to(runtime_root)
+            except ValueError as exc:
+                raise ProviderRunError("CodeGraph managed library entry or interpreter escapes its runtime root") from exc
+            codegraph_index_argv = (
+                len(argv) == 4
+                and executable == library_interpreter
+                and Path(argv[1]).resolve(strict=True) == codegraph_bridge
+                and Path(argv[2]).resolve(strict=True) == module
+            )
+        if not (graphify_document_argv or codegraph_index_argv):
+            raise ProviderRunError("adapter did not use the managed executable or a reviewed Provider library bridge")
     containment = _load(CONTAINMENT, "_wuyong_provider_process_containment")
     env = {key: value for key, value in os.environ.items() if key in {"SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "PYTHONUTF8", "LANG", "LC_ALL"}}
     provider_home = artifact_root / "provider-home" / adapter.PROVIDER_ID / workspace_key
@@ -592,7 +653,7 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
     provider_temp = run_dir / "tmp"
     provider_temp.mkdir()
     _assert_direct_path(provider_temp, artifact_root, kind="directory")
-    env.update({"PYTHONUTF8": "1", "NO_COLOR": "1", "HOME": str(provider_home), "USERPROFILE": str(provider_home), "TEMP": str(provider_temp), "TMP": str(provider_temp), "TMPDIR": str(provider_temp)})
+    env.update({"PYTHONUTF8": "1", "PYTHONPYCACHEPREFIX": str(provider_temp / "pycache"), "NO_COLOR": "1", "HOME": str(provider_home), "USERPROFILE": str(provider_home), "TEMP": str(provider_temp), "TMP": str(provider_temp), "TMPDIR": str(provider_temp)})
     if checked["network_policy"] == "offline":
         env.update({"WUYONG_PROVIDER_NETWORK": "offline", "ARCHIFY_UPDATE_CHECK_DISABLED": "1"})
     if adapter.PROVIDER_ID == "graphify":
@@ -844,7 +905,9 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
             accounted_bytes = len(stdout) + len(stderr) + output_path.stat().st_size
             if adapter.PROVIDER_ID == "archify":
                 accounted_bytes += sum(Path(item["path"]).stat().st_size for item in reported_diagram_artifacts)
-            bundle_truncated, bundle_warnings = _bound_candidate_bundle(bundle, limits)
+            bundle_truncated, bundle_warnings = _bound_candidate_bundle(
+                bundle, limits, Path(checked["workspace_root"])
+            )
             if bundle_truncated:
                 receipt["truncated"] = True
                 receipt["warnings"] = sorted(set([*receipt["warnings"], *bundle_warnings]))

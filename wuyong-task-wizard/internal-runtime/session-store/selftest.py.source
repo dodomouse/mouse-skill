@@ -9,6 +9,8 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parent
@@ -129,6 +131,62 @@ def main() -> int:
             pass
         secret_file.unlink()
         cases.append("secret-boundary")
+
+        race_artifact = artifact_sessions / sessions[1]["session_id"]
+        race_file = race_artifact / "files" / "changing.log"
+        race_file.write_bytes(b"old")
+        canonical_bytes = b"new-content"
+        original_read = store._read_plain_bytes
+
+        def simulated_stable_read(path, *, limit, label):
+            if Path(path) == race_file:
+                return canonical_bytes
+            return original_read(path, limit=limit, label=label)
+
+        with mock.patch.object(store, "_read_plain_bytes", side_effect=simulated_stable_read):
+            race_manifest = store._artifact_manifest(
+                sessions[1]["session_id"],
+                race_artifact,
+                generated_at=base_time + timedelta(minutes=3),
+            )
+        check(
+            race_manifest["total_size"]
+            == sum(item["size"] for item in race_manifest["artifacts"]),
+            "artifact manifest aggregate used a stale pre-read file size",
+            problems,
+        )
+        check(
+            next(
+                item for item in race_manifest["artifacts"]
+                if item["relative_path"] == "files/changing.log"
+            )["size"] == len(canonical_bytes),
+            "artifact manifest did not use the identity-stable read bytes",
+            problems,
+        )
+        race_file.unlink()
+        cases.append("artifact-size-race-consistency")
+
+        read_race = artifact_sessions / sessions[1]["session_id"] / "files" / "read-race.log"
+        read_race.write_bytes(b"stable-looking-content")
+        observed = read_race.stat()
+        changed = SimpleNamespace(
+            st_dev=observed.st_dev,
+            st_ino=observed.st_ino,
+            st_size=observed.st_size,
+            st_mtime_ns=observed.st_mtime_ns + 1,
+        )
+        with mock.patch.object(store, "_plain_file_stat", side_effect=(observed, changed)):
+            try:
+                store._read_plain_bytes(
+                    read_race,
+                    limit=store.ARTIFACT_FILE_LIMIT,
+                    label="artifact",
+                )
+                problems.append("artifact changed during read was accepted")
+            except store.SessionStoreError as exc:
+                check("changed while being read" in str(exc), "read race failed for the wrong reason", problems)
+        read_race.unlink()
+        cases.append("artifact-read-race-fail-closed")
 
         corrupt_id = "20260829T020304000000Z-0000000000aa"
         corrupt_context = context_sessions / corrupt_id

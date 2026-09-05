@@ -74,6 +74,29 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
     source = HERE / "fixtures" / ("fake_provider.cjs" if provider_id == "codegraph" else "fake_provider.py")
     executable = runtime / source.name
     executable.write_bytes(source.read_bytes())
+    if provider_id in {"graphify", "code-review-graph"}:
+        distribution = "graphifyy" if provider_id == "graphify" else "code-review-graph"
+        package_name = "graphify" if provider_id == "graphify" else "code_review_graph"
+        distribution_directory = (
+            "graphifyy-0.9.53.dist-info"
+            if provider_id == "graphify"
+            else "code_review_graph-2.3.8.dist-info"
+        )
+        site_packages = runtime / "venv" / "Lib" / "site-packages"
+        package_root = site_packages / package_name
+        package_root.mkdir(parents=True)
+        (package_root / "__init__.py").write_text("FIXTURE = True\n", encoding="utf-8")
+        (package_root / "payload.py").write_text("def value():\n    return 'fixture'\n", encoding="utf-8")
+        dist_info = site_packages / distribution_directory
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text(
+            f"Metadata-Version: 2.1\nName: {distribution}\nVersion: {version}\n",
+            encoding="utf-8",
+        )
+        entrypoint = "graphify = graphify.__main__:main" if provider_id == "graphify" else "code-review-graph = code_review_graph.cli:main"
+        (dist_info / "entry_points.txt").write_text(
+            f"[console_scripts]\n{entrypoint}\n", encoding="utf-8"
+        )
     library_entry = runtime / "dist" / "index.js"
     library_entry.parent.mkdir()
     library_entry.write_text("module.exports = {};\n", encoding="utf-8")
@@ -109,6 +132,9 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
     platform_package_integrity = "sha512-fixture-platform-package-integrity"
     catalog = json.loads((REPO / "external-projects" / "provider-catalog.json").read_text(encoding="utf-8"))
     lock = json.loads((REPO / "external-projects" / "provider-lock.json").read_text(encoding="utf-8"))
+    adapter_version = str(
+        next(row for row in lock["providers"] if row["id"] == provider_id)["adapter_version"]
+    )
     compatibility = json.loads((REPO / "external-projects" / "compatibility-matrix.json").read_text(encoding="utf-8"))
     for row in compatibility.get("entries", []):
         if row.get("provider_id") == "codegraph" and "code-index" not in row.get("supported_capabilities", []):
@@ -119,10 +145,118 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
     metadata.mkdir()
     for name, value in (("provider-catalog.json", catalog), ("provider-lock.json", lock), ("compatibility-matrix.json", compatibility)):
         (metadata / name).write_text(json.dumps(value), encoding="utf-8")
-    receipt.write_text(json.dumps({"schema_version": "wuyong-provider-stage-receipt/v1", "provider_id": provider_id, "provider_version": version, "provider_source_revision": source_revision, "adapter_version": "1.0.0", "installation_id": "fixture-install", "catalog_digest": catalog_digest, "lock_digest": lock_digest, "executable_sha256": executable_sha256, "interpreter_sha256": interpreter_sha256, "library_entry_sha256": library_entry_sha256, "library_interpreter_sha256": library_interpreter_sha256, "platform_package": platform_package, "platform_package_integrity": platform_package_integrity, **platform_identity_digests, "status": "healthy"}), encoding="utf-8")
-    manifest = {"schema_version": "wuyong-provider-runtime/v1", "installation_id": "fixture-install", "catalog_digest": catalog_digest, "lock_digest": lock_digest, "compatibility_digest": compatibility_digest, "identity_metadata": {"catalog": str((metadata / "provider-catalog.json").relative_to(managed)), "lock": str((metadata / "provider-lock.json").relative_to(managed)), "compatibility": str((metadata / "compatibility-matrix.json").relative_to(managed))}, "providers": [{"id": provider_id, "active_version": version, "runtime_root": str(runtime.relative_to(managed)), "executable": str(executable.relative_to(managed)), "executable_sha256": executable_sha256, "interpreter": str(interpreter), "interpreter_sha256": interpreter_sha256, "library_entry": str(library_entry.relative_to(managed)), "library_entry_sha256": library_entry_sha256, "library_interpreter": str(library_interpreter.relative_to(managed)), "library_interpreter_sha256": library_interpreter_sha256, "platform_package": platform_package, "platform_package_integrity": platform_package_integrity, **{name: str(path.relative_to(managed)) for name, path in platform_identities.items()}, **platform_identity_digests, "provider_source_revision": source_revision, "execution_protocol": "fixture-json-v1", "adapter_version": "1.0.0", "install_receipt": str(receipt.relative_to(managed)), "health_status": "healthy", "installed_at": "fixture"}]}
+    receipt.write_text(json.dumps({"schema_version": "wuyong-provider-stage-receipt/v1", "provider_id": provider_id, "provider_version": version, "provider_source_revision": source_revision, "adapter_version": adapter_version, "installation_id": "fixture-install", "catalog_digest": catalog_digest, "lock_digest": lock_digest, "executable_sha256": executable_sha256, "interpreter_sha256": interpreter_sha256, "library_entry_sha256": library_entry_sha256, "library_interpreter_sha256": library_interpreter_sha256, "platform_package": platform_package, "platform_package_integrity": platform_package_integrity, **platform_identity_digests, "status": "healthy"}), encoding="utf-8")
+    manifest = {"schema_version": "wuyong-provider-runtime/v1", "installation_id": "fixture-install", "catalog_digest": catalog_digest, "lock_digest": lock_digest, "compatibility_digest": compatibility_digest, "identity_metadata": {"catalog": str((metadata / "provider-catalog.json").relative_to(managed)), "lock": str((metadata / "provider-lock.json").relative_to(managed)), "compatibility": str((metadata / "compatibility-matrix.json").relative_to(managed))}, "providers": [{"id": provider_id, "active_version": version, "runtime_root": str(runtime.relative_to(managed)), "executable": str(executable.relative_to(managed)), "executable_sha256": executable_sha256, "interpreter": str(interpreter), "interpreter_sha256": interpreter_sha256, "library_entry": str(library_entry.relative_to(managed)), "library_entry_sha256": library_entry_sha256, "library_interpreter": str(library_interpreter.relative_to(managed)), "library_interpreter_sha256": library_interpreter_sha256, "platform_package": platform_package, "platform_package_integrity": platform_package_integrity, **{name: str(path.relative_to(managed)) for name, path in platform_identities.items()}, **platform_identity_digests, "provider_source_revision": source_revision, "execution_protocol": "fixture-json-v1", "adapter_version": adapter_version, "install_receipt": str(receipt.relative_to(managed)), "health_status": "healthy", "installed_at": "fixture"}]}
     (managed / "provider-runtime.json").write_text(json.dumps(manifest), encoding="utf-8")
     return executable
+
+
+def python_distribution_fixture_identity(runtime: Path, provider_id: str, version: str) -> dict[str, str]:
+    package_name = "graphify" if provider_id == "graphify" else "code_review_graph"
+    distribution_name = "graphifyy" if provider_id == "graphify" else "code-review-graph"
+    site_packages = runtime / "venv" / "Lib" / "site-packages"
+    package_root = site_packages / package_name
+    dist_info = next(site_packages.glob("*.dist-info"))
+    metadata = dist_info / "METADATA"
+    entry_points = dist_info / "entry_points.txt"
+    payload = {
+        path.relative_to(site_packages).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(package_root.rglob("*"), key=lambda item: item.as_posix())
+        if path.is_file() and "__pycache__" not in path.parts and path.suffix not in {".pyc", ".pyo"}
+    }
+    return {
+        "distribution": distribution_name,
+        "package_root": package_name,
+        "metadata_sha256": hashlib.sha256(metadata.read_bytes()).hexdigest(),
+        "entry_points_sha256": hashlib.sha256(entry_points.read_bytes()).hexdigest(),
+        "payload_sha256": hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
+    }
+
+
+def create_abandoned_verification_diagnostic(install_root: Path) -> tuple[Path, Path]:
+    managed_root = install_root / ".wuyong-third-party"
+    transaction_id = "a" * 32
+    transaction_root = managed_root / f".transaction-{transaction_id[:12]}"
+    work_root = transaction_root / "s" / "g"
+    work_root.mkdir(parents=True)
+    for name in ("legacy-stage", "skill-stage"):
+        (transaction_root / name).mkdir()
+    released_root = transaction_root / "released-install-lock"
+    released_root.mkdir()
+    marker_names = (
+        ".wuyong-provider-transaction.json",
+        ".wuyong-provider-transaction.secondary.json",
+    )
+    for name in marker_names:
+        (transaction_root / name).write_text("{}", encoding="utf-8")
+    failure = {
+        "schema_version": "wuyong-provider-install-failure/v1",
+        "installation_id": transaction_id,
+        "status": "rolled-back",
+        "target_root": str(install_root),
+    }
+    failure_bytes = (json.dumps(failure, sort_keys=True) + "\n").encode("utf-8")
+    local_failure = transaction_root / "failure-receipt.json"
+    local_failure.write_bytes(failure_bytes)
+    durable_failure = managed_root / f"provider-install-failure-{transaction_id}.json"
+    durable_failure.write_bytes(failure_bytes)
+    local_metadata = local_failure.lstat()
+    slot_identities = {
+        name: [
+            int((transaction_root / name).lstat().st_dev),
+            int((transaction_root / name).lstat().st_ino),
+        ]
+        for name in marker_names
+    }
+    root_metadata = transaction_root.lstat()
+    released_metadata = released_root.lstat()
+    owner = {
+        "schema_version": "wuyong-provider-install-owner/v1",
+        "transaction_id": transaction_id,
+        "target_root": str(install_root),
+        "transaction_root": str(transaction_root),
+        "transaction_root_identity": [int(root_metadata.st_dev), int(root_metadata.st_ino)],
+        "lock_root_identity": [int(released_metadata.st_dev), int(released_metadata.st_ino)],
+        "lock_nonce": "b" * 32,
+        "journal_slot_identities": slot_identities,
+    }
+    (released_root / "owner.json").write_text(json.dumps(owner, sort_keys=True), encoding="utf-8")
+    failure_identity = {
+        "bytes": len(failure_bytes),
+        "device": int(local_metadata.st_dev),
+        "inode": int(local_metadata.st_ino),
+        "sha256": hashlib.sha256(failure_bytes).hexdigest(),
+    }
+    intent = {
+        "compatibility_mode": "pre-verification-output-intent/v1",
+        "deletion_authority": False,
+        "phase": "abandoned-interrupted-output",
+        "provider_id": "graphify",
+        "remaining_stage_cleanup_identity": {"manifest_digest": "sha256:" + "c" * 64},
+        "stage_directory": "g",
+        "verification_output_identity": {"manifest_digest": "sha256:" + "d" * 64},
+        "work_root": str(work_root),
+    }
+    for generation, name in enumerate(reversed(marker_names), start=1):
+        state = "abandoned-provider-verification" if generation == 2 else "cleanup-started"
+        marker = {
+            "schema_version": "wuyong-provider-install-transaction/v1",
+            "transaction_id": transaction_id,
+            "target_root": str(install_root),
+            "transaction_root": str(transaction_root),
+            "transaction_root_identity": owner["transaction_root_identity"],
+            "lock_nonce": owner["lock_nonce"],
+            "journal_generation": generation,
+            "immutable_owner": owner,
+            "state": state,
+        }
+        if state == "abandoned-provider-verification":
+            marker["provider_verification_intent"] = intent
+            marker["failure_receipt_identity"] = failure_identity
+        (transaction_root / name).write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
+    return transaction_root, durable_failure
 
 
 def main() -> int:
@@ -138,6 +272,18 @@ def main() -> int:
     resolver = load(HUB / "provider_resolver.py", "test_resolver")
     base = load(HUB / "adapters" / "base.py", "base")
     runner = load(HUB / "provider_runner.py", "test_runner")
+    reported_background = type(
+        "ReportedBackground",
+        (),
+        {"background_processes_started": True, "target_process_group": 731},
+    )()
+    reported_clean = type(
+        "ReportedClean",
+        (),
+        {"background_processes_started": False, "target_process_group": 732},
+    )()
+    assert runner._contained_descendants_live(reported_background) is True
+    assert runner._contained_descendants_live(reported_clean) is False
     with tempfile.TemporaryDirectory() as raw:
         temp = Path(raw)
         (temp / "src").mkdir()
@@ -191,6 +337,88 @@ def main() -> int:
         except resolver.ResolutionError:
             pass
         manifest_path.write_text(manifest_original, encoding="utf-8")
+        graphify_install = temp / "graphify-install"
+        graphify_install.mkdir()
+        graphify_executable = create_runtime(graphify_install, "graphify")
+        graphify_runtime_root = graphify_executable.parent
+        graphify_identity_key = ("graphify", "0.9.53")
+        audited_identity = resolver._PYTHON_DISTRIBUTION_IDENTITIES[graphify_identity_key]
+        resolver._PYTHON_DISTRIBUTION_IDENTITIES[graphify_identity_key] = python_distribution_fixture_identity(
+            graphify_runtime_root, "graphify", "0.9.53"
+        )
+        graphify_payload = graphify_runtime_root / "venv" / "Lib" / "site-packages" / "graphify" / "payload.py"
+        graphify_original = graphify_payload.read_bytes()
+        try:
+            resolved_graphify = resolver.resolve_provider(graphify_install, "graphify")
+            assert resolved_graphify["distribution"] == "graphifyy"
+            assert resolved_graphify["distribution_root"].endswith("graphify")
+            graphify_payload.write_bytes(graphify_original + b"# tampered\n")
+            try:
+                resolver.resolve_provider(graphify_install, "graphify")
+                raise AssertionError("tampered Graphify site-packages payload was accepted")
+            except resolver.ResolutionError as exc:
+                assert "payload digest mismatch" in str(exc)
+            graphify_artifacts = temp / "graphify-tampered-run"
+            graphify_artifacts.mkdir()
+            original_runner_load = runner._load
+            runner._load = lambda path, name: (
+                resolver if Path(path).name == "provider_resolver.py" else original_runner_load(path, name)
+            )
+            try:
+                runner.run_provider(
+                    request("graphify", "code-extraction", temp, graphify_artifacts),
+                    resolved_graphify,
+                )
+                raise AssertionError("runner accepted a tampered Graphify distribution payload")
+            except resolver.ResolutionError as exc:
+                assert "payload digest mismatch" in str(exc)
+            finally:
+                runner._load = original_runner_load
+        finally:
+            graphify_payload.write_bytes(graphify_original)
+            resolver._PYTHON_DISTRIBUTION_IDENTITIES[graphify_identity_key] = audited_identity
+        # Prepared fake Providers can bypass the real distribution check only
+        # under explicit test mode and only when the Manager-bound small-tree
+        # identity remains exact.
+        fixture_root = temp / "prepared-fixture-contract"
+        fixture_root.mkdir()
+        fixture_executable = fixture_root / "fixture.py"
+        fixture_executable.write_text("print('fixture')\n", encoding="utf-8")
+        fixture_marker = fixture_root / "provider-package.json"
+        fixture_marker.write_text(
+            json.dumps({
+                "schema_version": "wuyong-prepared-provider/v1",
+                "provider_id": "graphify",
+                "version": "0.9.53",
+                "source_revision": "fixture-revision",
+                "executable": "fixture.py",
+                "interpreter": "python",
+            }),
+            encoding="utf-8",
+        )
+        fixture_receipt = {"detail": {"payload_identity": resolver._fixture_payload_identity(fixture_root)}}
+        previous_test_mode = os.environ.pop("WUYONG_PROVIDER_TEST_MODE", None)
+        try:
+            assert resolver._checked_prepared_fixture(
+                fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", fixture_receipt
+            ) is None
+            os.environ["WUYONG_PROVIDER_TEST_MODE"] = "1"
+            invalid_fixture_receipt = {"detail": {"payload_identity": {"manifest_digest": "sha256:wrong"}}}
+            try:
+                resolver._checked_prepared_fixture(
+                    fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", invalid_fixture_receipt
+                )
+                raise AssertionError("identity-mismatched prepared fixture bypassed Python distribution checks")
+            except resolver.ResolutionError as exc:
+                assert "payload identity mismatch" in str(exc)
+            assert resolver._checked_prepared_fixture(
+                fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", fixture_receipt
+            )["distribution"] == "test-fixture"
+        finally:
+            if previous_test_mode is None:
+                os.environ.pop("WUYONG_PROVIDER_TEST_MODE", None)
+            else:
+                os.environ["WUYONG_PROVIDER_TEST_MODE"] = previous_test_mode
         cli = REPO / "wuyong-task-wizard" / "scripts" / "provider_cli.py"
         listed = subprocess.run([sys.executable, str(cli), "--install-root", str(install), "list"], text=True, encoding="utf-8", capture_output=True, check=False)
         assert listed.returncode == 0 and json.loads(listed.stdout)["providers"][0]["id"] == "codegraph"
@@ -255,11 +483,14 @@ def main() -> int:
         graphify_document = request("graphify", "document-extraction", temp, temp / "offline-doc")
         graphify_request = temp / "graphify-document.json"
         graphify_request.write_text(json.dumps(graphify_document), encoding="utf-8")
-        try:
-            runner._adapter("graphify").build_argv({"executable": str(executable), "interpreter": sys.executable, "provider_state_root": str(temp / "graphify-state")}, graphify_request, temp / "unused-doc.json")
-            raise AssertionError("offline Graphify document extraction claimed an unavailable backend")
-        except ValueError:
-            pass
+        graphify_document_argv = runner._adapter("graphify").build_argv(
+            {"executable": str(executable), "interpreter": sys.executable, "provider_state_root": str(temp / "graphify-state")},
+            graphify_request,
+            temp / "unused-doc.json",
+        )
+        assert Path(graphify_document_argv[1]).name == "graphify_document_bridge.py"
+        assert graphify_document_argv[2:5:2] == ["--request", "--output"]
+        assert not ({"install", "upgrade", "daemon", "watch", "mcp"} & {item.casefold() for item in graphify_document_argv})
         native_cases = [
             ("graphify", "code-extraction", {}),
             ("code-review-graph", "diff-impact", {}),
@@ -386,6 +617,30 @@ def main() -> int:
         shutil.copytree(REPO / "3rd-project" / "archify", legacy)
         shutil.copy2(REPO / "3rd-project" / "archify.upstream.json", legacy.parent / "archify.upstream.json")
         assert resolver.resolve_provider(legacy_install, "archify")["resolution"] == "legacy-managed"
+        abandoned_root, abandoned_failure = create_abandoned_verification_diagnostic(legacy_install)
+        assert resolver.resolve_provider(legacy_install, "archify")["resolution"] == "legacy-managed"
+        abandoned_marker = abandoned_root / ".wuyong-provider-transaction.json"
+        marker_bytes = abandoned_marker.read_bytes()
+        marker = json.loads(marker_bytes)
+        marker["provider_verification_intent"]["phase"] = "running"
+        abandoned_marker.write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
+        try:
+            resolver.resolve_provider(legacy_install, "archify")
+            raise AssertionError("tampered abandoned Provider diagnostic was ignored")
+        except resolver.ResolutionError as exc:
+            assert "managed Provider candidate is incomplete" in str(exc)
+        abandoned_marker.write_bytes(marker_bytes)
+        failure_bytes = abandoned_failure.read_bytes()
+        abandoned_failure.write_bytes(failure_bytes + b"tampered")
+        try:
+            resolver.resolve_provider(legacy_install, "archify")
+            raise AssertionError("identity-mismatched Provider failure receipt was ignored")
+        except resolver.ResolutionError as exc:
+            assert "managed Provider candidate is incomplete" in str(exc)
+        abandoned_failure.write_bytes(failure_bytes)
+        assert resolver.resolve_provider(legacy_install, "archify")["resolution"] == "legacy-managed"
+        shutil.rmtree(abandoned_root)
+        abandoned_failure.unlink()
         # Any new Provider Manager footprint makes a missing runtime manifest
         # an incomplete atomic bundle.  It must not be hidden by the otherwise
         # valid historical Archify installation.
@@ -470,6 +725,116 @@ def main() -> int:
             raise AssertionError("camelCase candidate path traversal was accepted")
         except ValueError:
             pass
+        path_workspace = temp / "candidate-path-workspace"
+        (path_workspace / "src").mkdir(parents=True)
+        (path_workspace / "vendor").mkdir()
+        source_candidate = path_workspace / "src" / "source.md"
+        target_candidate = path_workspace / "src" / "target.md"
+        protected_candidate = path_workspace / "vendor" / "protected.md"
+        outside_candidate = temp / "outside-target.md"
+        for path in (source_candidate, target_candidate, protected_candidate, outside_candidate):
+            path.write_text("fixture\n", encoding="utf-8")
+        candidate_request = request(
+            "graphify", "document-extraction", path_workspace, temp / "candidate-path-artifacts"
+        )
+        candidate_request["scope"] = {"include": ["src"], "exclude": [], "no_touch": ["vendor"]}
+        checked_candidate_request = base.validate_request(candidate_request, "graphify")
+        runner._validate_candidate_paths(
+            {"candidate_edges": [{"source_file": str(source_candidate), "target_file": str(target_candidate)}]},
+            checked_candidate_request,
+        )
+        nested_scope_request = request(
+            "graphify", "document-extraction", path_workspace, temp / "nested-candidate-path-artifacts"
+        )
+        nested_scope_request["scope"] = {"include": [], "exclude": [], "no_touch": ["vendor"]}
+        checked_nested_scope_request = base.validate_request(nested_scope_request, "graphify")
+        for reference in (
+            {"workspace_relative_path": "../outside-target.md", "locator": "L1"},
+            {"workspace_relative_path": "vendor/protected.md", "locator": "L1"},
+            {"workspaceRelativePath": "../outside-target.md", "locator": "L1"},
+        ):
+            try:
+                runner._validate_candidate_paths(
+                    {"candidate_nodes": [{"source_file": str(source_candidate), "source_reference": reference}]},
+                    checked_nested_scope_request,
+                )
+                raise AssertionError("unsafe nested source_reference path was accepted")
+            except (ValueError, runner.ProviderRunError):
+                pass
+        for bad_target, label in (
+            (str(outside_candidate), "outside-workspace"),
+            (str(protected_candidate), "no_touch"),
+        ):
+            try:
+                runner._validate_candidate_paths(
+                    {"candidate_edges": [{"source_file": str(source_candidate), "target_file": bad_target}]},
+                    checked_candidate_request,
+                )
+                raise AssertionError(f"{label} Graphify target_file was accepted")
+            except (ValueError, runner.ProviderRunError):
+                pass
+        linked_target = path_workspace / "src" / "linked-target.md"
+        try:
+            os.symlink(outside_candidate, linked_target)
+        except OSError:
+            pass
+        else:
+            try:
+                runner._validate_candidate_paths(
+                    {"candidate_edges": [{"source_file": str(source_candidate), "target_file": str(linked_target)}]},
+                    checked_candidate_request,
+                )
+                raise AssertionError("indirect Graphify target_file was accepted")
+            except (ValueError, runner.ProviderRunError):
+                pass
+        path_bounded_bundle = {
+            "candidate_nodes": [],
+            "candidate_edges": [{
+                "source_file": str(source_candidate),
+                "target_file": str(target_candidate),
+                "source_reference": {"workspace_relative_path": "src/source.md", "locator": "L1"},
+            }],
+            "candidate_impacts": [],
+            "candidate_test_gaps": [],
+            "candidate_communities": [],
+            "candidate_code_business_links": [],
+            "evidence_observations": [],
+        }
+        path_truncated, _ = runner._bound_candidate_bundle(
+            path_bounded_bundle, {"max_files": 1, "max_nodes": 100}, path_workspace
+        )
+        assert path_truncated and path_bounded_bundle["truncation"]["source_files"] == {
+            "shown": 1,
+            "total": 2,
+            "truncated": True,
+        }
+        try:
+            runner._validate_candidate_paths(
+                {"candidate_nodes": [{"target_file": {"path": "src/target.md"}}]},
+                checked_candidate_request,
+            )
+            raise AssertionError("non-string candidate path field was accepted")
+        except ValueError:
+            pass
+        document_bridge = load(
+            HUB / "adapters" / "graphify_document_bridge.py", "test_graphify_document_input_budget"
+        )
+        oversized_document = path_workspace / "src" / "oversized.md"
+        original_document_limit = document_bridge.MAX_DOCUMENT_INPUT_BYTES
+        document_bridge.MAX_DOCUMENT_INPUT_BYTES = 64
+        try:
+            oversized_document.write_bytes(b"x" * 65)
+            try:
+                list(document_bridge._iter_documents(checked_candidate_request))
+                raise AssertionError("oversized Markdown input reached Graphify parsing")
+            except ValueError as exc:
+                assert "byte limit=64" in str(exc)
+            oversized_document.write_bytes(b"x" * 64)
+            assert oversized_document.resolve(strict=True) in list(
+                document_bridge._iter_documents(checked_candidate_request)
+            )
+        finally:
+            document_bridge.MAX_DOCUMENT_INPUT_BYTES = original_document_limit
         (temp / "src" / "second.py").write_text("x = 1\n", encoding="utf-8")
         bounded = request("graphify", "code-extraction", temp, temp / "bounded-input")
         bounded["limits"]["max_files"] = 1
@@ -541,6 +906,47 @@ def main() -> int:
     assert links[0]["status"] == "review_required"
     selector = load(HUB / "provider_selector.py", "test_selector")
     assert selector.select("diff-impact", {"code-review-graph": {}, "codegraph": {}})["secondary"] == "codegraph"
+    assert selector.select("document-extraction", {"graphify": {}})["primary"] == "graphify"
+    assert selector.select("document-extraction", {})["status"] == "unavailable"
+    graphify_adapter = load(HUB / "adapters" / "graphify_adapter.py", "test_graphify_capability_profile")
+    provider_catalog = json.loads((REPO / "external-projects" / "provider-catalog.json").read_text(encoding="utf-8"))
+    graphify_catalog = next(row for row in provider_catalog["providers"] if row["id"] == "graphify")
+    graphify_contract = graphify_catalog["capability_contract"]
+    assert set(graphify_contract["required_offline"]) == graphify_adapter.REQUIRED_OFFLINE_CAPABILITIES
+    assert {
+        row["id"] for row in graphify_contract["optional_separately_authorized"]
+    } == graphify_adapter.OPTIONAL_SEPARATELY_AUTHORIZED_CAPABILITIES
+    provider_e2e = load(REPO / "scripts" / "provider_e2e.py", "test_provider_e2e_installed_hub")
+    with tempfile.TemporaryDirectory() as installed_raw:
+        installed_root = Path(installed_raw)
+        installed_hub = installed_root / "wuyong-task-wizard" / "internal-runtime" / "provider-hub"
+        (installed_hub / "adapters").mkdir(parents=True)
+        (installed_hub / "provider_resolver.py").write_text("ORIGIN = 'installed'\n", encoding="utf-8")
+        (installed_hub / "provider_runner.py").write_text("ORIGIN = 'installed'\n", encoding="utf-8")
+        (installed_hub / "adapters" / "graphify_adapter.py").write_text("# installed fixture\n", encoding="utf-8")
+        (installed_hub / "adapters" / "graphify_document_bridge.py").write_text("# installed fixture\n", encoding="utf-8")
+        assert provider_e2e._installed_hub(installed_root) == installed_hub.resolve(strict=True)
+        installed_module = provider_e2e._load(
+            installed_hub, "provider_resolver.py", "test_installed_resolver_origin"
+        )
+        assert installed_module.ORIGIN == "installed"
+        missing_install = installed_root / "missing-install"
+        try:
+            provider_e2e._installed_hub(missing_install)
+            raise AssertionError("Provider E2E fell back to the repository Hub")
+        except RuntimeError:
+            pass
+        indirect_install = installed_root / "indirect-install"
+        try:
+            os.symlink(installed_root, indirect_install, target_is_directory=True)
+        except OSError:
+            pass
+        else:
+            try:
+                provider_e2e._installed_hub(indirect_install)
+                raise AssertionError("Provider E2E accepted an indirect installed Skill root")
+            except RuntimeError:
+                pass
     composite = load(PROJECT_INTELLIGENCE / "composite_projection.py", "test_composite")
     ir = composite._load_ir()
     code_graph = ir.GraphDocument(graph_id="code", namespace="code", graph_kind="code").to_dict()
@@ -628,7 +1034,7 @@ def main() -> int:
         assert outside.stat().st_size == 0
     finally:
         shutil.rmtree(lock_root)
-    print(json.dumps({"status": "pass", "checks": 120}, sort_keys=True))
+    print(json.dumps({"status": "pass", "checks": 137}, sort_keys=True))
     return 0
 
 

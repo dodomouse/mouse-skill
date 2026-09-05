@@ -17,7 +17,7 @@ Graphify、code-review-graph 和 CodeGraph 默认不把源码复制进本仓库�
 
 - 标准根安装先准备、核对并握手全部必需 Provider，再安装公开 Skills。
 - 任一必需 Provider 失败时不得开始更新公开 Skills。
-- 离线缓存必须同时包含固定 Provider 产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。
+- 四个代码智能 Provider 的离线缓存必须同时包含固定产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。Graphify 和 code-review-graph 的 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成，并由离线 `uv export --frozen --no-header` 漂移检查逐字核对，缓存不能用自造 requirements 缩小依赖集合。CLI-Anything 和 Ralph Loop 不进入该缓存：CLI-Anything 继续是必须预先安装并核对的兼容依赖，Ralph Loop 继续保持可选。
 - 普通 Wizard 任务不联网安装、检查更新或升级 Provider。
 - Catalog 和 Lock 不得包含 `install_command`、`shell`、`pre_install_script`、`post_install_script` 或 `arbitrary_argv` 等任意命令字段。
 - 下载、安装、身份确认和参数构造只能由仓库内受审查的 Provider-specific adapter（特定 Provider 适配器）完成。
@@ -30,6 +30,7 @@ py -3 external-projects\validate_provider_metadata.py
 py -3 external-projects\validate_provider_metadata.py --selftest
 py -3 external-projects\validate_registry.py
 py -3 scripts\provider_manager_selftest.py
+py -3 -B scripts\provider_side_effect_probe.py selftest
 py -3 scripts\provider_routing_selftest.py
 py -3 wuyong-task-wizard\internal-runtime\provider-hub\selftests\test_provider_hub.py
 py -3 -X utf8 -B wuyong-code-review\selftests\code_review_selftest.py
@@ -53,4 +54,6 @@ $env:WUYONG_EXTERNAL_PROVIDER_E2E = "1"
 py -3 scripts\provider_e2e.py <已完成标准安装的Skill根>
 ```
 
-该命令实际执行 Graphify 代码提取、code-review-graph 建图和差异影响、CodeGraph 索引和符号查询，以及 Archify 的 Typed IR（带类型的图形中间表示）校验与交付。Markdown 和 PDF 会进入混合输入测试目录，但离线代码提取不会把文档发送给外部模型。
+三平台端到端工作流还会在根安装前后运行 `provider_side_effect_probe.py`，独立比较全局包、PATH、配置、Git Hook 与 Provider 相关残留进程；比较结果与 Provider Manager 自身回执分开保存。
+
+该命令实际执行 Graphify 代码提取及固定本地 Markdown/PDF 提取器，核对中文、章节或页码定位和候选边界；同时执行 code-review-graph 建图与差异影响、CodeGraph 索引与符号查询，以及 Archify 的 Typed IR（带类型的图形中间表示）校验与交付。离线路径不请求模型后端，模型辅助语义增强另行授权。

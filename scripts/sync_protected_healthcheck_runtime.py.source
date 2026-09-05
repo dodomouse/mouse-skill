@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Materialize or verify fixed SafeNet-protected healthcheck projections.
 
-This maintenance command owns only the ten fixed source-to-runtime mappings
+This maintenance command owns only the eleven fixed source-to-runtime mappings
 below. It accepts no caller-supplied paths. Check mode is read-only; write mode
 is an explicit maintainer action and restores every touched target if any
 projection cannot be verified.
@@ -11,16 +11,16 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import errno
 import hashlib
 import importlib.machinery
 import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import stat
+import sys
 import tempfile
+import time
 from typing import Any, Iterable
 
 
@@ -65,6 +65,10 @@ PROJECTIONS: tuple[tuple[str, str], ...] = (
     (
         "scripts/audit_skill_cluster.py.source",
         "scripts/audit_skill_cluster.py",
+    ),
+    (
+        "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py.source",
+        "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py",
     ),
 )
 EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
@@ -157,9 +161,31 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
             "9f9e0a4fae0e9b3dc78bebcd2c43f2c0130a440529968ef4cac9424e3e0dfc8b",
             "460269b7aaf6d4b1cbb30e60678b9805f025ad4e4da3e33825a0d6433a6bcd61",
             "49a5608a68a685637bbf469adceb3fa7a20172ba4e6fa9e9b6f8f59526b4fac7",
+            "93e6dd6747bcd63b1ecca5170403fed94714005010468c6a5cd27804a3d32d71",
+        }
+    ),
+    "wuyong-workflow-runtime/selftests/test_runtime_schema_projection.py": frozenset(
+        {
+            # Reviewed historical projection at HEAD (c0ad2306...), with
+            # repository LF and Windows CRLF checkout forms.
+            "36c073967fb981c3bdcffb501db4d69a175f26e60d23a0bc9293e5dd52ce5b64",
+            "83fe7e99e406d3aba054bf05ff0e8d6b173e5eaebb2f8065a204fc79a4f79a03",
+            # Canonical source (04008d3a...), with repository LF and current
+            # Windows CRLF forms.  These reviewed identities also make a
+            # partially synchronized checkout diagnosable without accepting
+            # arbitrary target bytes.
+            "25c32d16e2e514c1a2e71f7d7ca80074e6e1c538be079e91027f60f8dc78aa18",
+            "2c8a744dc3cf19eb8eb4598cb65926cbdd8431fae7871bc0f65c652cb07dda0e",
         }
     ),
 }
+
+# Fixed healthcheck sources are small Python modules.  The higher bound keeps
+# handle-based reads finite while leaving ample room for future projections.
+# On Windows, workspace protection can expose a physical ``st_size`` while the
+# same opened handle returns the logical UTF-8 stream, so byte-count equality
+# with ``st_size`` is not a valid completeness check.
+MAX_PROTECTED_FILE_BYTES = 64 * 1024 * 1024
 
 
 def stable_json(value: Any) -> str:
@@ -268,10 +294,40 @@ def _projection_rows(
             problems.extend(row_problems)
             continue
         try:
+            source_observed_before = source.stat()
+            target_observed_before = target.stat()
+            target_parent_observed_before = target.parent.stat()
             source_bytes, source_text = _logical_source(source, f"wizard_sync_source_{index}")
             target_bytes, target_text = _logical_source(target, f"wizard_sync_target_{index}")
+            source_observed_after = source.stat()
+            target_observed_after = target.stat()
+            target_parent_observed_after = target.parent.stat()
         except (OSError, ValueError, SyntaxError) as exc:
             problems.append(str(exc))
+            continue
+        if _identity(source_observed_before) != _identity(source_observed_after):
+            problems.append(f"source identity changed while being read: {source_relative}")
+            continue
+        if _identity(target_observed_before) != _identity(target_observed_after):
+            problems.append(f"target identity changed while being read: {target_relative}")
+            continue
+        if (
+            int(target_parent_observed_before.st_dev),
+            int(target_parent_observed_before.st_ino),
+        ) != (
+            int(target_parent_observed_after.st_dev),
+            int(target_parent_observed_after.st_ino),
+        ):
+            problems.append(
+                f"target parent identity changed while being read: {target_relative}"
+            )
+            continue
+        target_observed = target_observed_after
+        target_parent_observed = target_parent_observed_after
+        if int(target_observed.st_nlink) != 1:
+            problems.append(
+                f"target has more than one filesystem name: {target_relative}"
+            )
             continue
         rows.append(
             {
@@ -285,14 +341,18 @@ def _projection_rows(
                 "target_bytes": target_bytes,
                 "target_text": target_text,
                 "target_sha256": hashlib.sha256(target_bytes).hexdigest(),
-                "target_mode": stat.S_IMODE(target.stat().st_mode),
+                "target_mode": stat.S_IMODE(target_observed.st_mode),
                 "target_file_attributes": int(
-                    getattr(target.stat(), "st_file_attributes", 0)
+                    getattr(target_observed, "st_file_attributes", 0)
                 ),
                 "target_identity": (
-                    int(target.stat().st_dev),
-                    int(target.stat().st_ino),
-                    int(target.stat().st_nlink),
+                    int(target_observed.st_dev),
+                    int(target_observed.st_ino),
+                    int(target_observed.st_nlink),
+                ),
+                "target_parent_identity": (
+                    int(target_parent_observed.st_dev),
+                    int(target_parent_observed.st_ino),
                 ),
                 "in_sync": source_bytes == target_bytes,
             }
@@ -300,26 +360,322 @@ def _projection_rows(
     return rows, problems
 
 
-def _replace_staged(temporary: Path, target: Path) -> str:
-    if os.name == "nt":
-        # Keep the SafeNet-owned target object and its security metadata. A
-        # partial in-place write is detected immediately and restored before
-        # the exclusive write lock is released.
-        shutil.copyfile(temporary, target)
-        return "safenet-in-place-copy"
+def _identity(observed: os.stat_result) -> tuple[int, int, int]:
+    return (
+        int(observed.st_dev),
+        int(observed.st_ino),
+        int(observed.st_nlink),
+    )
+
+
+def _write_descriptor_exact(descriptor: int, payload: bytes) -> None:
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    written = 0
+    view = memoryview(payload)
+    while written < len(view):
+        count = os.write(descriptor, view[written:])
+        if count <= 0:
+            raise OSError("protected target write made no progress")
+        written += count
+    os.ftruncate(descriptor, len(payload))
+    os.fsync(descriptor)
+
+
+def _read_descriptor_exact(descriptor: int) -> bytes:
+    before = os.fstat(descriptor)
+    if not stat.S_ISREG(before.st_mode) or int(before.st_nlink) != 1:
+        raise OSError("protected target opened identity is not a single regular file")
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = os.read(descriptor, 1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_PROTECTED_FILE_BYTES:
+            raise OSError("protected target exceeds the bounded read limit")
+        chunks.append(chunk)
+    after = os.fstat(descriptor)
+    if _identity(before) != _identity(after):
+        raise OSError("protected target opened identity changed while being read")
+    return b"".join(chunks)
+
+
+def _windows_open_target_exact(target: Path, row: dict[str, Any]) -> int:
+    """Open the reviewed target while denying concurrent writes and renames."""
+
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    handle = kernel32.CreateFileW(
+        str(target),
+        0x80000000 | 0x40000000,  # GENERIC_READ | GENERIC_WRITE
+        0x00000001,  # FILE_SHARE_READ; deny writers, delete, and rename
+        None,
+        3,  # OPEN_EXISTING
+        0x00200000,  # FILE_FLAG_OPEN_REPARSE_POINT
+        None,
+    )
+    invalid = ctypes.c_void_p(-1).value
+    if handle in (None, invalid):
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        os.replace(temporary, target)
-        return "atomic-replace"
-    except OSError as exc:
-        cross_device = exc.errno == errno.EXDEV or getattr(exc, "winerror", None) == 17
-        if os.name != "nt" or not cross_device:
+        descriptor = msvcrt.open_osfhandle(
+            int(handle),
+            os.O_RDWR | getattr(os, "O_BINARY", 0),
+        )
+    except Exception:
+        kernel32.CloseHandle(handle)
+        raise
+    try:
+        opened = os.fstat(descriptor)
+        # Windows path and handle stat can expose st_dev differently.  The
+        # file index and link count identify the opened object, while the
+        # deny-delete handle keeps that object bound to the reviewed name.
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or int(opened.st_ino) != row["target_identity"][1]
+            or int(opened.st_nlink) != row["target_identity"][2]
+        ):
+            raise ValueError("protected target opened-object identity changed")
+        observed = target.stat()
+        if (
+            _is_link_or_reparse(target)
+            or int(observed.st_ino) != int(opened.st_ino)
+            or int(observed.st_nlink) != int(opened.st_nlink)
+        ):
+            raise ValueError("protected target name no longer identifies the opened object")
+    except Exception:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def _rewrite_windows_target_exact(
+    target: Path,
+    row: dict[str, Any],
+    payload: bytes,
+    *,
+    expected_bytes: bytes | None,
+) -> None:
+    descriptor = _windows_open_target_exact(target, row)
+    original = b""
+    try:
+        original = _read_descriptor_exact(descriptor)
+        if expected_bytes is not None and original != expected_bytes:
+            raise ValueError("protected target bytes changed before opened-object write")
+        try:
+            _write_descriptor_exact(descriptor, payload)
+            if _read_descriptor_exact(descriptor) != payload:
+                raise ValueError("protected target opened-object verification failed")
+        except Exception:
+            _write_descriptor_exact(descriptor, original)
+            if _read_descriptor_exact(descriptor) != original:
+                raise ValueError("protected target opened-object rollback failed")
             raise
-        # SafeNet can expose a protected .py target as a different virtual
-        # volume even when the staged file is in the same lexical directory.
-        # The repository's established protected-runtime sync uses copyfile;
-        # keep this fallback Windows/EXDEV-only and verify it immediately.
-        shutil.copyfile(temporary, target)
-        return "safenet-copyfile"
+    finally:
+        os.close(descriptor)
+
+
+def _open_posix_parent_exact(target: Path, row: dict[str, Any]) -> int:
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(target.parent, flags)
+    try:
+        observed = os.fstat(descriptor)
+        if (
+            not stat.S_ISDIR(observed.st_mode)
+            or (int(observed.st_dev), int(observed.st_ino))
+            != row["target_parent_identity"]
+        ):
+            raise ValueError("protected target parent identity changed")
+    except Exception:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def _posix_exchange_paths(parent_descriptor: int, left: str, right: str) -> None:
+    """Atomically exchange two direct children on Linux or macOS."""
+
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    left_bytes = os.fsencode(left)
+    right_bytes = os.fsencode(right)
+    if sys.platform == "darwin":
+        renameatx_np = getattr(libc, "renameatx_np", None)
+        if renameatx_np is None:
+            raise OSError("atomic path exchange is unavailable on this macOS runtime")
+        renameatx_np.argtypes = (
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        )
+        renameatx_np.restype = ctypes.c_int
+        result = renameatx_np(
+            parent_descriptor,
+            left_bytes,
+            parent_descriptor,
+            right_bytes,
+            0x00000002,  # RENAME_SWAP
+        )
+    else:
+        renameat2 = getattr(libc, "renameat2", None)
+        if renameat2 is None:
+            raise OSError("atomic path exchange is unavailable on this POSIX runtime")
+        renameat2.argtypes = (
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        )
+        renameat2.restype = ctypes.c_int
+        result = renameat2(
+            parent_descriptor,
+            left_bytes,
+            parent_descriptor,
+            right_bytes,
+            0x00000002,  # RENAME_EXCHANGE
+        )
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), f"{left}<->{right}")
+
+
+def _posix_child_identity(parent_descriptor: int, name: str) -> tuple[int, int, int]:
+    observed = os.stat(name, dir_fd=parent_descriptor, follow_symlinks=False)
+    if not stat.S_ISREG(observed.st_mode):
+        raise ValueError(f"protected projection child is not a direct regular file: {name}")
+    return _identity(observed)
+
+
+def _create_posix_candidate_exact(
+    parent_descriptor: int,
+    name: str,
+    payload: bytes,
+    mode: int,
+) -> tuple[int, int, int]:
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(name, flags, mode, dir_fd=parent_descriptor)
+    identity = _identity(os.fstat(descriptor))
+    try:
+        try:
+            _write_descriptor_exact(descriptor, payload)
+            os.fchmod(descriptor, mode)
+            os.fsync(descriptor)
+        except Exception:
+            if _identity(os.fstat(descriptor)) != identity:
+                raise ValueError("protected projection candidate handle identity changed")
+            _unlink_posix_candidate_exact(parent_descriptor, name, identity)
+            raise
+    finally:
+        os.close(descriptor)
+    return identity
+
+
+def _unlink_posix_candidate_exact(
+    parent_descriptor: int,
+    name: str,
+    expected_identity: tuple[int, int, int],
+) -> None:
+    if _posix_child_identity(parent_descriptor, name) != expected_identity:
+        raise ValueError("protected projection candidate identity changed before cleanup")
+    os.unlink(name, dir_fd=parent_descriptor)
+
+
+def _replace_posix_target_exact(
+    target: Path,
+    row: dict[str, Any],
+    entry: dict[str, Any],
+    payload: bytes,
+) -> None:
+    parent_descriptor = _open_posix_parent_exact(target, row)
+    candidate = entry["candidate"]
+    candidate_identity: tuple[int, int, int] | None = None
+    exchanged = False
+    try:
+        candidate_identity = _create_posix_candidate_exact(
+            parent_descriptor,
+            candidate,
+            payload,
+            row["target_mode"],
+        )
+        _posix_exchange_paths(parent_descriptor, candidate, target.name)
+        exchanged = True
+        displaced_identity = _posix_child_identity(parent_descriptor, candidate)
+        installed_identity = _posix_child_identity(parent_descriptor, target.name)
+        if (
+            displaced_identity != row["target_identity"]
+            or installed_identity != candidate_identity
+        ):
+            _posix_exchange_paths(parent_descriptor, candidate, target.name)
+            exchanged = False
+            if (
+                _posix_child_identity(parent_descriptor, candidate) != candidate_identity
+                or _posix_child_identity(parent_descriptor, target.name)
+                != displaced_identity
+            ):
+                raise ValueError("protected projection exchange rollback verification failed")
+            _unlink_posix_candidate_exact(
+                parent_descriptor,
+                candidate,
+                candidate_identity,
+            )
+            candidate_identity = None
+            raise ValueError("protected target identity changed before atomic exchange")
+        row["installed_target_identity"] = installed_identity
+        row["published"] = True
+    except Exception:
+        if candidate_identity is not None and not exchanged:
+            try:
+                _unlink_posix_candidate_exact(
+                    parent_descriptor,
+                    candidate,
+                    candidate_identity,
+                )
+            except (FileNotFoundError, OSError, ValueError):
+                pass
+        raise
+    finally:
+        os.close(parent_descriptor)
+
+
+def _replace_staged(
+    temporary: Path,
+    target: Path,
+    row: dict[str, Any],
+    entry: dict[str, Any],
+) -> str:
+    staged_bytes = temporary.read_bytes()
+    if staged_bytes != row["source_bytes"]:
+        raise ValueError("protected projection stage changed before publication")
+    if os.name == "nt":
+        _rewrite_windows_target_exact(
+            target,
+            row,
+            staged_bytes,
+            expected_bytes=row["target_bytes"],
+        )
+        row["published"] = True
+        return "windows-opened-object-rewrite"
+    _replace_posix_target_exact(target, row, entry, staged_bytes)
+    return "posix-atomic-exchange"
 
 
 def _cleanup_staged(temporary: Path) -> str:
@@ -332,6 +688,8 @@ def _cleanup_staged(temporary: Path) -> str:
 
 def _target_metadata_matches(row: dict[str, Any], target: Path) -> bool:
     observed = target.stat()
+    if _is_link_or_reparse(target) or not stat.S_ISREG(observed.st_mode):
+        return False
     if stat.S_IMODE(observed.st_mode) != row["target_mode"]:
         return False
     if int(getattr(observed, "st_file_attributes", 0)) != row[
@@ -341,6 +699,9 @@ def _target_metadata_matches(row: dict[str, Any], target: Path) -> bool:
     if os.name == "nt":
         identity = (int(observed.st_dev), int(observed.st_ino), int(observed.st_nlink))
         if identity != row["target_identity"]:
+            return False
+    elif "installed_target_identity" in row:
+        if _identity(observed) != row["installed_target_identity"]:
             return False
     return True
 
@@ -618,45 +979,423 @@ def _journal_path(transaction: Path) -> Path:
     return transaction / "journal.json"
 
 
+def _regular_file_cleanup_identity(path: Path) -> dict[str, Any]:
+    if _is_link_or_reparse(path) or not path.is_file():
+        raise ValueError(f"cleanup target is not a direct regular file: {path}")
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        observed = os.fstat(descriptor)
+        if not stat.S_ISREG(observed.st_mode) or int(observed.st_nlink) != 1:
+            raise ValueError(f"cleanup target identity is unsafe: {path}")
+        payload_bytes = _read_descriptor_exact(descriptor)
+    finally:
+        os.close(descriptor)
+    current = path.lstat()
+    handle_identity = _identity(observed)
+    current_identity = _identity(current)
+    identity_matches = (
+        current_identity[1:] == handle_identity[1:]
+        if os.name == "nt"
+        else current_identity == handle_identity
+    )
+    if not identity_matches:
+        raise ValueError(f"cleanup target name changed while it was inspected: {path}")
+    return {
+        "bytes": len(payload_bytes),
+        "sha256": hashlib.sha256(payload_bytes).hexdigest(),
+        "identity": list(current_identity),
+    }
+
+
+def _add_cleanup_content_variant(
+    identity: dict[str, Any],
+    payload: bytes,
+) -> dict[str, Any]:
+    """Bind a second known SafeNet representation of one owned file."""
+
+    variant = {
+        "bytes": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+    }
+    primary = {
+        "bytes": int(identity.get("bytes", -1)),
+        "sha256": str(identity.get("sha256") or ""),
+    }
+    if variant != primary:
+        identity = dict(identity)
+        identity["alternate_content"] = variant
+    return identity
+
+
+def _cleanup_content_matches(
+    observed_bytes: int,
+    observed_sha256: str,
+    expected: dict[str, Any],
+) -> bool:
+    variants = [
+        {
+            "bytes": expected.get("bytes"),
+            "sha256": expected.get("sha256"),
+        }
+    ]
+    alternate = expected.get("alternate_content")
+    if alternate is not None:
+        if not isinstance(alternate, dict) or set(alternate) != {"bytes", "sha256"}:
+            return False
+        variants.append(alternate)
+    return any(
+        observed_bytes == item.get("bytes")
+        and observed_sha256 == item.get("sha256")
+        for item in variants
+    )
+
+
+def _cleanup_file_matches(path: Path, expected: dict[str, Any]) -> bool:
+    try:
+        observed = _regular_file_cleanup_identity(path)
+    except (OSError, ValueError):
+        return False
+    return (
+        observed.get("identity") == expected.get("identity")
+        and _cleanup_content_matches(
+            int(observed.get("bytes", -1)),
+            str(observed.get("sha256") or ""),
+            expected,
+        )
+    )
+
+
+def _claim_transaction_root_no_replace(
+    transaction: Path,
+    claimed: Path,
+    expected_identity: tuple[int, int, int],
+) -> None:
+    """Move the reviewed transaction root to an absent private cleanup name."""
+
+    if transaction.parent != claimed.parent or os.path.lexists(claimed):
+        raise ValueError("transaction cleanup claim target is not absent under its fixed parent")
+    observed = transaction.lstat()
+    if (
+        _is_link_or_reparse(transaction)
+        or not stat.S_ISDIR(observed.st_mode)
+        or _identity(observed) != expected_identity
+    ):
+        raise ValueError("transaction cleanup source identity changed before claim")
+    if os.name == "nt":
+        # Windows os.rename is no-replace.  A concurrent source replacement is
+        # detected from the claimed object's identity before any child is read
+        # or removed; the unknown directory is then preserved at `claimed`.
+        os.rename(transaction, claimed)
+    else:
+        import ctypes
+
+        parent_descriptor = os.open(
+            transaction.parent,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            if sys.platform == "darwin":
+                renameatx_np = getattr(libc, "renameatx_np", None)
+                if renameatx_np is None:
+                    raise OSError("atomic no-replace directory claim is unavailable on macOS")
+                renameatx_np.argtypes = (
+                    ctypes.c_int,
+                    ctypes.c_char_p,
+                    ctypes.c_int,
+                    ctypes.c_char_p,
+                    ctypes.c_uint,
+                )
+                renameatx_np.restype = ctypes.c_int
+                result = renameatx_np(
+                    parent_descriptor,
+                    os.fsencode(transaction.name),
+                    parent_descriptor,
+                    os.fsencode(claimed.name),
+                    0x00000004,  # RENAME_EXCL
+                )
+            else:
+                renameat2 = getattr(libc, "renameat2", None)
+                if renameat2 is None:
+                    raise OSError("atomic no-replace directory claim is unavailable on this POSIX runtime")
+                renameat2.argtypes = (
+                    ctypes.c_int,
+                    ctypes.c_char_p,
+                    ctypes.c_int,
+                    ctypes.c_char_p,
+                    ctypes.c_uint,
+                )
+                renameat2.restype = ctypes.c_int
+                result = renameat2(
+                    parent_descriptor,
+                    os.fsencode(transaction.name),
+                    parent_descriptor,
+                    os.fsencode(claimed.name),
+                    0x00000001,  # RENAME_NOREPLACE
+                )
+            if result != 0:
+                error = ctypes.get_errno()
+                raise OSError(error, os.strerror(error), str(transaction))
+            os.fsync(parent_descriptor)
+        finally:
+            os.close(parent_descriptor)
+    claimed_observed = claimed.lstat()
+    if (
+        _is_link_or_reparse(claimed)
+        or not stat.S_ISDIR(claimed_observed.st_mode)
+        or _identity(claimed_observed) != expected_identity
+    ):
+        raise ValueError(
+            "transaction cleanup claimed an unexpected directory; preserved without deleting children"
+        )
+
+
+def _delete_transaction_file_exact(path: Path, expected: dict[str, Any]) -> bool:
+    """Delete only an opened, content-bound transaction file."""
+
+    expected_identity = tuple(expected.get("identity", ()))
+    if len(expected_identity) != 3:
+        return False
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = (
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.LPVOID,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        )
+        create_file.restype = wintypes.HANDLE
+        logical_handle = create_file(
+            str(path),
+            0x80000000,  # GENERIC_READ: obtain the logical SafeNet view
+            0x00000001 | 0x00000004,  # share read/delete for the pinning handle
+            None,
+            3,
+            0x00200000,
+            None,
+        )
+        if logical_handle == wintypes.HANDLE(-1).value:
+            return False
+        try:
+            logical_descriptor = msvcrt.open_osfhandle(
+                int(logical_handle), os.O_RDONLY | getattr(os, "O_BINARY", 0)
+            )
+        except Exception:
+            kernel32.CloseHandle(logical_handle)
+            raise
+        handle = create_file(
+            str(path),
+            0x80000000 | 0x00010000,  # GENERIC_READ | DELETE
+            0x00000001,  # share read; deny writers, delete, and rename
+            None,
+            3,
+            0x00200000,
+            None,
+        )
+        if handle == wintypes.HANDLE(-1).value:
+            os.close(logical_descriptor)
+            return False
+        descriptor: int | None = None
+        try:
+            descriptor = msvcrt.open_osfhandle(
+                int(handle), os.O_RDONLY | getattr(os, "O_BINARY", 0)
+            )
+            handle = None
+            observed = os.fstat(descriptor)
+            logical_observed = os.fstat(logical_descriptor)
+            current = path.lstat()
+            payload_bytes = _read_descriptor_exact(logical_descriptor)
+            if (
+                int(observed.st_ino) != int(expected_identity[1])
+                or int(observed.st_nlink) != int(expected_identity[2])
+                or int(logical_observed.st_ino) != int(observed.st_ino)
+                or int(logical_observed.st_nlink) != int(observed.st_nlink)
+                or int(current.st_ino) != int(observed.st_ino)
+                or int(current.st_nlink) != int(observed.st_nlink)
+                or _is_link_or_reparse(path)
+                or not _cleanup_content_matches(
+                    len(payload_bytes),
+                    hashlib.sha256(payload_bytes).hexdigest(),
+                    expected,
+                )
+            ):
+                return False
+
+            class FileDispositionInformation(ctypes.Structure):
+                _fields_ = [("DeleteFile", wintypes.BOOL)]
+
+            set_information = kernel32.SetFileInformationByHandle
+            set_information.argtypes = (
+                wintypes.HANDLE,
+                ctypes.c_int,
+                wintypes.LPVOID,
+                wintypes.DWORD,
+            )
+            set_information.restype = wintypes.BOOL
+            native = wintypes.HANDLE(msvcrt.get_osfhandle(descriptor))
+            disposition = FileDispositionInformation(True)
+            return bool(
+                set_information(
+                    native,
+                    4,
+                    ctypes.byref(disposition),
+                    ctypes.sizeof(disposition),
+                )
+            )
+        finally:
+            try:
+                if descriptor is not None:
+                    os.close(descriptor)
+                elif handle is not None:
+                    kernel32.CloseHandle(handle)
+            finally:
+                os.close(logical_descriptor)
+
+    parent_descriptor = os.open(
+        path.parent,
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    descriptor: int | None = None
+    quarantine = (
+        ".wuyong-sync-delete-"
+        + str(expected.get("sha256") or "")
+        + "-"
+        + hashlib.sha256(os.fsencode(path.name)).hexdigest()[:16]
+    )
+    try:
+        descriptor = os.open(
+            path.name,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            dir_fd=parent_descriptor,
+        )
+        observed = os.fstat(descriptor)
+        payload_bytes = _read_descriptor_exact(descriptor)
+        if (
+            _identity(observed) != expected_identity
+            or not _cleanup_content_matches(
+                len(payload_bytes),
+                hashlib.sha256(payload_bytes).hexdigest(),
+                expected,
+            )
+        ):
+            return False
+        os.link(
+            path.name,
+            quarantine,
+            src_dir_fd=parent_descriptor,
+            dst_dir_fd=parent_descriptor,
+            follow_symlinks=False,
+        )
+        linked = os.stat(quarantine, dir_fd=parent_descriptor, follow_symlinks=False)
+        if (int(linked.st_dev), int(linked.st_ino)) != (
+            int(observed.st_dev),
+            int(observed.st_ino),
+        ):
+            return False
+        current = os.stat(path.name, dir_fd=parent_descriptor, follow_symlinks=False)
+        if (int(current.st_dev), int(current.st_ino)) != (
+            int(observed.st_dev),
+            int(observed.st_ino),
+        ):
+            return False
+        os.unlink(path.name, dir_fd=parent_descriptor)
+        os.unlink(quarantine, dir_fd=parent_descriptor)
+        os.fsync(parent_descriptor)
+        return True
+    except OSError:
+        return False
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        os.close(parent_descriptor)
+
+
+def _delete_transaction_file_exact_bounded(
+    path: Path,
+    expected: dict[str, Any],
+) -> bool:
+    """Retry only transient Windows sharing failures with full revalidation."""
+
+    attempts = 4 if os.name == "nt" else 1
+    for attempt in range(attempts):
+        if _delete_transaction_file_exact(path, expected):
+            return True
+        if attempt + 1 < attempts:
+            time.sleep(0.025)
+    return False
+
+
 def _write_journal(transaction: Path, payload: dict[str, Any]) -> None:
     journal = _journal_path(transaction)
     temporary = transaction / "journal.json.tmp"
+    payload.pop("_live_journal_cleanup_identity", None)
     data = stable_json(payload).encode("utf-8")
     descriptor = os.open(
         temporary,
         os.O_WRONLY | os.O_CREAT | os.O_EXCL,
         0o600,
     )
+    temporary_identity: dict[str, Any] | None = None
     try:
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+        temporary_identity = _regular_file_cleanup_identity(temporary)
         os.replace(temporary, journal)
+        payload["_live_journal_cleanup_identity"] = _regular_file_cleanup_identity(journal)
     finally:
-        temporary.unlink(missing_ok=True)
+        if os.path.lexists(temporary):
+            if temporary_identity is None or not _delete_transaction_file_exact_bounded(
+                temporary, temporary_identity
+            ):
+                raise ValueError(
+                    "transaction journal temporary changed; preserved without deletion"
+                )
 
 
 def _prepare_transaction(root: Path, rows: list[dict[str, Any]]) -> tuple[Path, dict[str, Any]]:
     transaction = _transaction_directory(root)
     transaction.mkdir(mode=0o700)
+    transaction_observed = transaction.lstat()
+    if _is_link_or_reparse(transaction) or not stat.S_ISDIR(transaction_observed.st_mode):
+        raise ValueError("protected healthcheck transaction root is not a direct directory")
+    transaction_identity = _identity(transaction_observed)
+    transaction_id = secrets.token_hex(12)
     entries = []
     for index, row in enumerate(rows):
-        backup_name = f"backup-{index}.py"
+        # Backup and staging objects are opaque bytes, not importable Python
+        # projections.  A ``.py`` suffix makes Windows workspace protection
+        # treat these private transaction files as protected runtime copies,
+        # which can change their observable read path.  Keep them outside that
+        # namespace until the fixed target publication step.
+        backup_name = f"backup-{index}.blob"
         entries.append(
             {
                 "backup": backup_name,
                 "backup_sha256": hashlib.sha256(row["target_bytes"]).hexdigest(),
-                "stage": f"stage-{index}.py",
+                "stage": f"stage-{index}.blob",
+                "candidate": f".wuyong-projection-{transaction_id}-{index}.tmp",
                 "target": row["target_relative"],
                 "target_mode": row["target_mode"],
                 "target_file_attributes": row["target_file_attributes"],
                 "target_identity": list(row["target_identity"]),
+                "target_parent_identity": list(row["target_parent_identity"]),
             }
         )
     payload: dict[str, Any] = {
         "schema_version": "wuyong-protected-healthcheck-sync-transaction/v1",
         "repository_root": str(root),
+        "transaction_id": transaction_id,
+        "transaction_root_identity": list(transaction_identity),
         "state": "preparing",
         "entries": entries,
     }
@@ -673,6 +1412,10 @@ def _prepare_transaction(root: Path, rows: list[dict[str, Any]]) -> tuple[Path, 
                 stream.write(row["target_bytes"])
                 stream.flush()
                 os.fsync(stream.fileno())
+            entry["backup_cleanup_identity"] = _add_cleanup_content_variant(
+                _regular_file_cleanup_identity(backup),
+                row["target_bytes"],
+            )
             backup_bytes, _ = _logical_source(
                 backup,
                 f"healthcheck_backup_{entry['backup']}",
@@ -713,6 +1456,10 @@ def _stage_transaction_projection(
     stage_bytes, _ = _logical_source(stage, f"healthcheck_stage_{entry['stage']}")
     if stage_bytes != row["source_bytes"]:
         raise ValueError(f"transaction stage digest mismatch: {entry['target']}")
+    entry["stage_cleanup_identity"] = _add_cleanup_content_variant(
+        _regular_file_cleanup_identity(stage),
+        row["source_bytes"],
+    )
     return stage
 
 
@@ -731,8 +1478,15 @@ def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
         or payload.get("schema_version")
         != "wuyong-protected-healthcheck-sync-transaction/v1"
         or payload.get("repository_root") != str(root)
+        or not isinstance(payload.get("transaction_id"), str)
+        or len(payload["transaction_id"]) != 24
+        or any(character not in "0123456789abcdef" for character in payload["transaction_id"])
         or payload.get("state")
         not in {"preparing", "prepared", "writing", "verified"}
+        or not isinstance(payload.get("transaction_root_identity"), list)
+        or len(payload["transaction_root_identity"]) != 3
+        or not all(isinstance(item, int) for item in payload["transaction_root_identity"])
+        or _identity(transaction.lstat()) != tuple(payload["transaction_root_identity"])
     ):
         raise ValueError("protected healthcheck transaction journal is invalid")
     entries = payload.get("entries")
@@ -744,20 +1498,26 @@ def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
     ):
         raise ValueError("protected healthcheck transaction targets are invalid")
     for index, entry in enumerate(entries):
-        expected_backup = f"backup-{index}.py"
-        if (
-            set(entry)
-            != {
+        expected_backup = f"backup-{index}.blob"
+        required_keys = {
                 "backup",
                 "backup_sha256",
                 "stage",
+                "candidate",
                 "target",
                 "target_mode",
                 "target_file_attributes",
                 "target_identity",
-            }
+                "target_parent_identity",
+        }
+        optional_keys = {"backup_cleanup_identity", "stage_cleanup_identity"}
+        if (
+            not required_keys.issubset(entry)
+            or not set(entry).issubset(required_keys | optional_keys)
             or entry["backup"] != expected_backup
-            or entry["stage"] != f"stage-{index}.py"
+            or entry["stage"] != f"stage-{index}.blob"
+            or entry["candidate"]
+            != f".wuyong-projection-{payload['transaction_id']}-{index}.tmp"
             or not isinstance(entry["backup_sha256"], str)
             or len(entry["backup_sha256"]) != 64
             or not isinstance(entry["target_mode"], int)
@@ -765,6 +1525,11 @@ def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
             or not isinstance(entry["target_identity"], list)
             or len(entry["target_identity"]) != 3
             or not all(isinstance(item, int) for item in entry["target_identity"])
+            or not isinstance(entry["target_parent_identity"], list)
+            or len(entry["target_parent_identity"]) != 2
+            or not all(
+                isinstance(item, int) for item in entry["target_parent_identity"]
+            )
         ):
             raise ValueError("protected healthcheck transaction entry is invalid")
         backup = transaction / expected_backup
@@ -775,6 +1540,26 @@ def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
         backup_bytes, _ = _logical_source(backup, f"healthcheck_recovery_{index}")
         if hashlib.sha256(backup_bytes).hexdigest() != entry["backup_sha256"]:
             raise ValueError(f"protected healthcheck transaction backup drift: {expected_backup}")
+        backup_cleanup = entry.get("backup_cleanup_identity")
+        if not isinstance(backup_cleanup, dict) or not _cleanup_file_matches(
+            backup, backup_cleanup
+        ):
+            raise ValueError(
+                f"protected healthcheck transaction backup identity drift: {expected_backup}"
+            )
+        stage_cleanup = entry.get("stage_cleanup_identity")
+        stage = transaction / entry["stage"]
+        if payload["state"] in {"writing", "verified"}:
+            if not isinstance(stage_cleanup, dict) or not _cleanup_file_matches(
+                stage, stage_cleanup
+            ):
+                raise ValueError(
+                    f"protected healthcheck transaction stage identity drift: {entry['stage']}"
+                )
+        elif stage_cleanup is not None or os.path.lexists(stage):
+            raise ValueError(
+                f"protected healthcheck transaction has an unexpected stage: {entry['stage']}"
+            )
     return transaction, payload
 
 
@@ -784,7 +1569,10 @@ def _cleanup_uncommitted_transaction(root: Path) -> list[str] | None:
         return None
     if _is_link_or_reparse(transaction) or not transaction.is_dir():
         return ["uncommitted transaction path is not a direct directory"]
-    allowed = {"journal.json.tmp", *[f"backup-{index}.py" for index in range(len(PROJECTIONS))]}
+    allowed = {
+        "journal.json.tmp",
+        *[f"backup-{index}.blob" for index in range(len(PROJECTIONS))],
+    }
     try:
         names = {path.name for path in transaction.iterdir()}
     except OSError as exc:
@@ -798,50 +1586,136 @@ def _cleanup_uncommitted_transaction(root: Path) -> list[str] | None:
             "uncommitted transaction has backups without a journal; "
             f"manual recovery is required: {ambiguous_backups}"
         ]
-    problems: list[str] = []
-    for name in sorted(names):
-        path = transaction / name
-        try:
-            if _is_link_or_reparse(path) or not path.is_file():
-                raise ValueError("entry is not a direct regular file")
-            path.unlink()
-        except (OSError, ValueError) as exc:
-            problems.append(f"uncommitted transaction cleanup failed: {name}: {exc}")
-    if problems:
-        return problems
-    try:
-        transaction.rmdir()
-    except OSError as exc:
-        problems.append(f"uncommitted transaction directory cleanup failed: {exc}")
-    return problems
+    # Without a complete journal there is no durable file or directory
+    # identity that authorizes deletion.  The deterministic transaction path
+    # blocks the next write and is preserved for explicit inspection.
+    return [
+        "uncommitted transaction has no durable cleanup identity; manual recovery is required"
+    ]
 
 
 def _cleanup_transaction(transaction: Path, payload: dict[str, Any]) -> list[str]:
     problems: list[str] = []
+    raw_root_identity = payload.get("transaction_root_identity")
+    if (
+        not isinstance(raw_root_identity, list)
+        or len(raw_root_identity) != 3
+        or not all(isinstance(item, int) for item in raw_root_identity)
+    ):
+        return ["transaction cleanup root has no durable identity"]
+    root_identity = tuple(raw_root_identity)
+    expected_files: dict[str, dict[str, Any]] = {}
+    for entry in payload.get("entries", []):
+        if not isinstance(entry, dict):
+            return ["transaction cleanup entry is malformed"]
+        for field, identity_field in (
+            ("backup", "backup_cleanup_identity"),
+            ("stage", "stage_cleanup_identity"),
+        ):
+            name = str(entry.get(field) or "")
+            identity = entry.get(identity_field)
+            if identity is None:
+                continue
+            if Path(name).name != name or not isinstance(identity, dict) or name in expected_files:
+                return [f"transaction {field} cleanup identity is malformed"]
+            expected_files[name] = identity
+    journal_identity = payload.get("_live_journal_cleanup_identity")
+    if not isinstance(journal_identity, dict):
+        return ["transaction journal has no live durable cleanup identity"]
+    expected_files["journal.json"] = journal_identity
+    try:
+        observed_names = {child.name for child in transaction.iterdir()}
+    except OSError as exc:
+        return [f"transaction cleanup inspection failed: {exc}"]
+    if observed_names != set(expected_files):
+        return [
+            "transaction cleanup file set differs from its durable identities: "
+            + ", ".join(sorted(observed_names ^ set(expected_files)))
+        ]
+    for name, identity in sorted(expected_files.items()):
+        if not _cleanup_file_matches(transaction / name, identity):
+            return [f"transaction cleanup file changed before claim: {name}"]
+
     tombstone = transaction.with_name(
         transaction.name + f".complete-{os.getpid()}-{secrets.token_hex(6)}"
     )
     try:
-        os.replace(transaction, tombstone)
-    except OSError as exc:
-        return [f"transaction completion rename failed: {exc}"]
-    entries = payload.get("entries", [])
-    for entry in entries:
-        for field in ("backup", "stage"):
-            try:
-                (tombstone / entry[field]).unlink(missing_ok=True)
-            except OSError as exc:
-                problems.append(
-                    f"transaction {field} cleanup failed: {entry[field]}: {exc}"
-                )
-    for name in ("journal.json.tmp", "journal.json"):
-        try:
-            (tombstone / name).unlink(missing_ok=True)
-        except OSError as exc:
-            problems.append(f"transaction journal cleanup failed: {name}: {exc}")
+        _claim_transaction_root_no_replace(transaction, tombstone, root_identity)
+    except (OSError, ValueError) as exc:
+        return [f"transaction completion claim failed safely: {exc}"]
     try:
-        tombstone.rmdir()
+        claimed_names = {child.name for child in tombstone.iterdir()}
     except OSError as exc:
+        return [f"claimed transaction inspection failed: {exc}"]
+    if claimed_names != set(expected_files):
+        return [
+            "claimed transaction file set changed; preserved: "
+            + ", ".join(sorted(claimed_names ^ set(expected_files)))
+        ]
+    for name, identity in sorted(expected_files.items()):
+        path = tombstone / name
+        if not _cleanup_file_matches(path, identity):
+            return [f"claimed transaction file changed; preserved: {name}"]
+    if os.name != "nt":
+        try:
+            root = _validated_root(Path(payload["repository_root"]))
+            for entry in payload.get("entries", []):
+                target = _resolve_fixed_path(root, entry["target"])
+                row = {
+                    "target_parent_identity": tuple(entry["target_parent_identity"]),
+                }
+                parent_descriptor = _open_posix_parent_exact(target, row)
+                try:
+                    try:
+                        observed_identity = _posix_child_identity(
+                            parent_descriptor,
+                            entry["candidate"],
+                        )
+                    except FileNotFoundError:
+                        continue
+                    expected_identity = tuple(entry["target_identity"])
+                    if observed_identity != expected_identity:
+                        raise ValueError(
+                            "protected projection candidate is not the reviewed old target: "
+                            + entry["candidate"]
+                        )
+                    backup_identity = entry.get("backup_cleanup_identity")
+                    if not isinstance(backup_identity, dict):
+                        raise ValueError("protected projection candidate has no durable content identity")
+                    candidate_path = target.with_name(entry["candidate"])
+                    candidate_cleanup = {
+                        "bytes": int(backup_identity.get("bytes", -1)),
+                        "sha256": str(entry.get("backup_sha256") or ""),
+                        "identity": list(expected_identity),
+                    }
+                    if not _delete_transaction_file_exact_bounded(
+                        candidate_path, candidate_cleanup
+                    ):
+                        raise ValueError(
+                            "protected projection candidate changed before exact cleanup: "
+                            + entry["candidate"]
+                        )
+                finally:
+                    os.close(parent_descriptor)
+        except (KeyError, OSError, ValueError) as exc:
+            return [f"transaction publication cleanup failed: {exc}"]
+    for name, identity in sorted(expected_files.items()):
+        if not _delete_transaction_file_exact_bounded(tombstone / name, identity):
+            problems.append(f"transaction exact file cleanup failed: {name}")
+            break
+    if problems:
+        return problems
+    try:
+        current_root = tombstone.lstat()
+        if (
+            _is_link_or_reparse(tombstone)
+            or not stat.S_ISDIR(current_root.st_mode)
+            or _identity(current_root) != root_identity
+            or any(tombstone.iterdir())
+        ):
+            raise ValueError("completed transaction root identity changed")
+        tombstone.rmdir()
+    except (OSError, ValueError) as exc:
         problems.append(
             f"completed transaction cleanup retained at {tombstone.name}: {exc}"
         )
@@ -851,41 +1725,90 @@ def _cleanup_transaction(transaction: Path, payload: dict[str, Any]) -> list[str
 def _restore_backup_in_place(
     target: Path,
     backup_bytes: bytes,
+    row: dict[str, Any],
     entry: dict[str, Any],
 ) -> None:
-    path_observed = target.stat()
-    path_identity = [
-        int(path_observed.st_dev),
-        int(path_observed.st_ino),
-        int(path_observed.st_nlink),
-    ]
-    if os.name == "nt" and path_identity != entry["target_identity"]:
-        raise ValueError("protected target path identity changed before restore")
-    flags = os.O_WRONLY | getattr(os, "O_BINARY", 0)
-    descriptor = os.open(target, flags)
+    if os.name == "nt":
+        _rewrite_windows_target_exact(
+            target,
+            row,
+            backup_bytes,
+            expected_bytes=None,
+        )
+        row["published"] = False
+        return
+
+    parent_descriptor = _open_posix_parent_exact(target, row)
+    candidate = entry["candidate"]
     try:
-        observed = os.fstat(descriptor)
-        # On Windows CPython, path stat and handle fstat may expose the volume
-        # identifier through different st_dev representations. File index and
-        # link count remain comparable and prove that the opened handle is the
-        # same protected object checked immediately above.
-        if os.name == "nt" and (
-            int(observed.st_ino) != entry["target_identity"][1]
-            or int(observed.st_nlink) != entry["target_identity"][2]
-        ):
-            raise ValueError("protected target handle identity changed before restore")
-        os.lseek(descriptor, 0, os.SEEK_SET)
-        written = 0
-        view = memoryview(backup_bytes)
-        while written < len(view):
-            count = os.write(descriptor, view[written:])
-            if count <= 0:
-                raise OSError("protected target restore made no write progress")
-            written += count
-        os.ftruncate(descriptor, len(backup_bytes))
-        os.fsync(descriptor)
+        try:
+            candidate_identity = _posix_child_identity(parent_descriptor, candidate)
+        except FileNotFoundError:
+            candidate_identity = None
+        expected_original = tuple(entry["target_identity"])
+        expected_current = tuple(
+            row.get("installed_target_identity", row["target_identity"])
+        )
+        if candidate_identity == expected_original:
+            if _posix_child_identity(parent_descriptor, target.name) != expected_current:
+                raise ValueError("protected target identity changed before atomic rollback")
+            _posix_exchange_paths(parent_descriptor, candidate, target.name)
+            if (
+                _posix_child_identity(parent_descriptor, target.name) != expected_original
+                or _posix_child_identity(parent_descriptor, candidate) != expected_current
+            ):
+                raise ValueError("protected target atomic rollback verification failed")
+            _unlink_posix_candidate_exact(
+                parent_descriptor,
+                candidate,
+                expected_current,
+            )
+            row.pop("installed_target_identity", None)
+            row["published"] = False
+            return
+        if candidate_identity is not None:
+            raise ValueError("protected rollback candidate identity is not owned")
+
+        rollback_candidate = candidate
+        rollback_identity = _create_posix_candidate_exact(
+            parent_descriptor,
+            rollback_candidate,
+            backup_bytes,
+            row["target_mode"],
+        )
+        exchanged = False
+        try:
+            _posix_exchange_paths(parent_descriptor, rollback_candidate, target.name)
+            exchanged = True
+            if (
+                _posix_child_identity(parent_descriptor, rollback_candidate)
+                != expected_current
+                or _posix_child_identity(parent_descriptor, target.name)
+                != rollback_identity
+            ):
+                _posix_exchange_paths(parent_descriptor, rollback_candidate, target.name)
+                exchanged = False
+                raise ValueError("protected target changed during atomic rollback")
+            _unlink_posix_candidate_exact(
+                parent_descriptor,
+                rollback_candidate,
+                expected_current,
+            )
+            row.pop("installed_target_identity", None)
+            row["published"] = False
+        except Exception:
+            if not exchanged:
+                try:
+                    _unlink_posix_candidate_exact(
+                        parent_descriptor,
+                        rollback_candidate,
+                        rollback_identity,
+                    )
+                except (FileNotFoundError, OSError, ValueError):
+                    pass
+            raise
     finally:
-        os.close(descriptor)
+        os.close(parent_descriptor)
 
 
 def _recover_interrupted_transaction(root: Path) -> dict[str, Any]:
@@ -915,12 +1838,50 @@ def _restore_active_transaction(
 
     restored: list[str] = []
     problems: list[str] = []
-    for row in rows:
+    # Validate the whole restore set before changing any target.  A concurrent
+    # same-name replacement therefore cannot turn rollback into a partial
+    # overwrite of an object that this invocation never reviewed.
+    restore_pairs = [
+        (row, entry)
+        for row, entry in zip(rows, payload["entries"], strict=True)
+        if row.get("published") is True
+    ]
+    for row, entry in restore_pairs:
         target = _resolve_fixed_path(root, row["target_relative"])
-        entry = {
-            "target_identity": list(row["target_identity"]),
-        }
-        _restore_backup_in_place(target, row["target_bytes"], entry)
+        observed = target.stat()
+        if _is_link_or_reparse(target) or not stat.S_ISREG(observed.st_mode):
+            raise ValueError("protected target is not a direct regular file before rollback")
+        expected_current = tuple(
+            row.get("installed_target_identity", row["target_identity"])
+        )
+        observed_identity = _identity(observed)
+        if os.name == "nt":
+            if (
+                observed_identity[1] != expected_current[1]
+                or observed_identity[2] != expected_current[2]
+            ):
+                raise ValueError("protected target identity changed before rollback")
+            continue
+        parent_descriptor = _open_posix_parent_exact(target, row)
+        try:
+            try:
+                candidate_identity = _posix_child_identity(
+                    parent_descriptor,
+                    entry["candidate"],
+                )
+            except FileNotFoundError:
+                candidate_identity = None
+            if candidate_identity is not None and candidate_identity != tuple(
+                entry["target_identity"]
+            ):
+                raise ValueError("protected rollback candidate identity is not owned")
+            if observed_identity != expected_current:
+                raise ValueError("protected target identity changed before rollback")
+        finally:
+            os.close(parent_descriptor)
+    for row, entry in restore_pairs:
+        target = _resolve_fixed_path(root, row["target_relative"])
+        _restore_backup_in_place(target, row["target_bytes"], row, entry)
         os.chmod(target, row["target_mode"])
         observed_bytes, _ = _logical_source(
             target,
@@ -1001,7 +1962,7 @@ def _synchronize_unlocked(
     write_methods: dict[str, str] = {}
     restored: list[str] = []
     damaged: list[str] = []
-    staged: list[tuple[dict[str, Any], Path]] = []
+    staged: list[tuple[dict[str, Any], dict[str, Any], Path]] = []
     transaction: Path | None = None
     transaction_payload: dict[str, Any] | None = None
     recovery_failed = False
@@ -1030,6 +1991,7 @@ def _synchronize_unlocked(
                     staged.append(
                         (
                             row,
+                            entry,
                             _stage_transaction_projection(
                                 transaction,
                                 entry,
@@ -1039,7 +2001,7 @@ def _synchronize_unlocked(
                     )
             transaction_payload["state"] = "writing"
             _write_journal(transaction, transaction_payload)
-            for row, temporary in staged:
+            for row, entry, temporary in staged:
                 source = _resolve_fixed_path(root, row["source_relative"])
                 target = _resolve_fixed_path(root, row["target_relative"])
                 if source != row["source"] or target != row["target"]:
@@ -1054,7 +2016,12 @@ def _synchronize_unlocked(
                 )
                 if current_target_bytes != row["target_bytes"]:
                     raise ValueError(f"target changed before replace: {row['target_relative']}")
-                write_methods[row["target_relative"]] = _replace_staged(temporary, target)
+                write_methods[row["target_relative"]] = _replace_staged(
+                    temporary,
+                    target,
+                    row,
+                    entry,
+                )
                 changed.append(row["target_relative"])
                 materialized_bytes, _ = _logical_source(
                     target,
@@ -1117,7 +2084,7 @@ def _synchronize_unlocked(
                     f"interrupted transaction cleanup failed: {recovery_exc}"
                 )
         finally:
-            for _, temporary in staged:
+            for _, _, temporary in staged:
                 cleanup_problem = _cleanup_staged(temporary)
                 if cleanup_problem:
                     problems.append(cleanup_problem)
