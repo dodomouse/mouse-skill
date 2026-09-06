@@ -653,7 +653,7 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
     provider_temp = run_dir / "tmp"
     provider_temp.mkdir()
     _assert_direct_path(provider_temp, artifact_root, kind="directory")
-    env.update({"PYTHONUTF8": "1", "PYTHONPYCACHEPREFIX": str(provider_temp / "pycache"), "NO_COLOR": "1", "HOME": str(provider_home), "USERPROFILE": str(provider_home), "TEMP": str(provider_temp), "TMP": str(provider_temp), "TMPDIR": str(provider_temp)})
+    env.update({"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(provider_temp / "pycache"), "NO_COLOR": "1", "HOME": str(provider_home), "USERPROFILE": str(provider_home), "TEMP": str(provider_temp), "TMP": str(provider_temp), "TMPDIR": str(provider_temp)})
     if checked["network_policy"] == "offline":
         env.update({"WUYONG_PROVIDER_NETWORK": "offline", "ARCHIFY_UPDATE_CHECK_DISABLED": "1"})
     if adapter.PROVIDER_ID == "graphify":
@@ -667,7 +667,9 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
         codegraph_install = provider_state_root / "managed-sdk-fallback"
         codegraph_install.mkdir(parents=True, exist_ok=True)
         _assert_direct_path(codegraph_install, artifact_root, kind="directory")
-        env.update({"CODEGRAPH_DIR": ".codegraph-wuyong", "CODEGRAPH_INSTALL_DIR": str(codegraph_install), "CODEGRAPH_NO_DAEMON": "1", "CODEGRAPH_NO_WATCH": "1", "CODEGRAPH_NO_PROMPT_HOOK": "1", "CODEGRAPH_NO_DOWNLOAD": "1", "CODEGRAPH_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CODEGRAPH_BROWSER": "none"})
+        # The upstream CLI and workers explicitly enable Node compilation caches.
+        # Disable that optional output without widening Provider artifact bounds.
+        env.update({"CODEGRAPH_DIR": ".codegraph-wuyong", "CODEGRAPH_INSTALL_DIR": str(codegraph_install), "CODEGRAPH_NO_DAEMON": "1", "CODEGRAPH_NO_WATCH": "1", "CODEGRAPH_NO_PROMPT_HOOK": "1", "CODEGRAPH_NO_DOWNLOAD": "1", "CODEGRAPH_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CODEGRAPH_BROWSER": "none", "NODE_DISABLE_COMPILE_CACHE": "1"})
     requested_head = str((checked.get("revision") or {}).get("head") or "")
     before_revision, before_tree_state, before_freshness = _observe_git_revision(checked["workspace_root"], requested_head)
     before_fingerprint = _workspace_fingerprint(checked) if state_capability else ""

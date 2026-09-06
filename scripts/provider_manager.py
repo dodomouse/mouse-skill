@@ -159,6 +159,14 @@ class _ProviderVerificationAbandoned(ProviderError):
         self.report = report
 
 
+class _LegacyProviderEnsureFailure(ProviderError):
+    """Carry observed attempts when private-stage cleanup also fails."""
+
+    def __init__(self, message: str, provider_results: list[dict[str, Any]]) -> None:
+        super().__init__(message)
+        self.provider_results = [dict(row) for row in provider_results]
+
+
 class _CacheOperationUnavailable(ProviderError):
     def __init__(self, operation: str, phase: str, reason: str) -> None:
         super().__init__(reason)
@@ -920,10 +928,17 @@ class _LegacyCoordinatorMethods:
         except (OSError, TimeoutError, ValueError, ProviderError) as exc:
             rollback = self._restore_claimed_legacy_targets() if standalone else {"status": "deferred-to-outer-transaction"}
             cleanup = self._cleanup_success() if standalone else {"status": "deferred-to-outer-transaction"}
+            observed = {
+                row["provider_id"]: row
+                for row in exc.provider_results
+            } if isinstance(exc, _LegacyProviderEnsureFailure) else {}
             providers = []
             for provider_id in selected:
-                result = self._base_result(provider_id)
-                result.update({"status": "install-lease-unavailable", "install_attempted": False, "error": str(exc)})
+                if provider_id in observed:
+                    result = dict(observed[provider_id])
+                else:
+                    result = self._base_result(provider_id)
+                    result.update({"status": "install-lease-unavailable", "install_attempted": False, "error": _bounded_failure_diagnostic(exc)})
                 providers.append(result)
             return {"status": "failed", "mode": "ensure", "providers": providers, "exit_code": 1, "upgrade_policy": "never", "installation_id": self.installation_id, "transaction_rollback": rollback, "transaction_cleanup": cleanup}
         finally:
@@ -1003,25 +1018,42 @@ class _LegacyCoordinatorMethods:
                 },
             )
             plan = self.plan_install(provider_id, staging_root=staging_root)
+            error = ""
+
+            def failed_attempt(message: str) -> _LegacyProviderEnsureFailure:
+                attempt = dict(detected)
+                attempt.update({"status": "install-failed", "install_attempted": True, "error": _bounded_verification_diagnostic(message, 4096)})
+                if self._last_install_rollback_status not in {"", "not-recorded"}:
+                    attempt["rollback_status"] = self._last_install_rollback_status
+                return _LegacyProviderEnsureFailure(attempt["error"], [*results, attempt])
+
             try:
-                ok, error = self._execute_plan(provider_id, plan)
+                try:
+                    ok, error = self._execute_plan(provider_id, plan)
+                except Exception as install_error:
+                    error = _bounded_failure_diagnostic(install_error)
+                    raise failed_attempt(error) from install_error
             finally:
-                if _lexists(staging_root):
-                    cleanup_identity = _tree_cleanup_identity(staging_root)
-                    self._journal_state(
-                        self._journal_state_name,
-                        legacy_stage_active={
-                            "provider_id": provider_id,
-                            "path": str(staging_root),
-                            "cleanup_identity": cleanup_identity,
-                        },
-                    )
-                    _remove_tree_exact_manifest(
-                        staging_root,
-                        cleanup_identity,
-                        f"legacy Provider private staging {provider_id}",
-                    )
-                    self._journal_state(self._journal_state_name, legacy_stage_active=None)
+                try:
+                    if _lexists(staging_root):
+                        cleanup_identity = _tree_cleanup_identity(staging_root)
+                        self._journal_state(
+                            self._journal_state_name,
+                            legacy_stage_active={
+                                "provider_id": provider_id,
+                                "path": str(staging_root),
+                                "cleanup_identity": cleanup_identity,
+                            },
+                        )
+                        _remove_tree_exact_manifest(
+                            staging_root,
+                            cleanup_identity,
+                            f"legacy Provider private staging {provider_id}",
+                        )
+                        self._journal_state(self._journal_state_name, legacy_stage_active=None)
+                except Exception as cleanup_error:
+                    diagnostic = "private staging cleanup failed: " + _bounded_failure_diagnostic(cleanup_error)
+                    raise failed_attempt("; ".join(part for part in (error, diagnostic) if part)) from cleanup_error
             if not ok:
                 detected.update({"status": "install-failed", "install_attempted": True, "error": error})
                 if self._last_install_rollback_status not in {"", "not-recorded"}:
@@ -2517,7 +2549,11 @@ def _run_bounded(
                     pass
                 except PermissionError:
                     background_processes_started = True
-            if any(thread.is_alive() for thread in threads):
+            # A contained tree can be empty before its pipe-reader threads
+            # finish delivering EOF. Keep their completion check below separate.
+            if not isinstance(containment_background, bool) and any(
+                thread.is_alive() for thread in threads
+            ):
                 background_processes_started = True
         try:
             process.terminate_tree()
@@ -2853,6 +2889,17 @@ def _preflight_windows_path_budget(
                 (spec.provider_id, stage_length, "stage"),
             ]
         )
+        if spec.provider_id == "graphify" and prepared_root is None:
+            # Locked Graphify 0.9.53 uses schema-2 SHA-256 AST cache names;
+            # CPython mkstemp adds an eight-character atomic-write nonce.
+            verification_cache = (
+                stage_root.parent / "verification-state" / "capability-fixture"
+                / "state" / "graphify-out" / "cache" / "ast" / f"v{spec.version}-s2"
+            )
+            candidates.extend([
+                (spec.provider_id, len(str(verification_cache / ("0" * 64 + ".json"))), "stage"),
+                (spec.provider_id, len(str(verification_cache / ("0" * 64 + "." + "0" * 8 + ".tmp"))), "stage"),
+            ])
     provider_id, longest, phase = max(candidates, key=lambda row: row[1])
     if longest > WINDOWS_PROVIDER_PATH_BUDGET:
         raise ProviderError(
@@ -3071,6 +3118,8 @@ def _archive_provider(
             install_paths["uv_cache"],
             "pip",
             "install",
+            "--link-mode",
+            "copy",
             "--python",
             environment_python,
             "--require-hashes",
@@ -3094,6 +3143,8 @@ def _archive_provider(
                 install_paths["uv_cache"],
                 "pip",
                 "install",
+                "--link-mode",
+                "copy",
                 "--python",
                 environment_python,
                 "--no-deps",
@@ -3369,6 +3420,18 @@ def _bounded_verification_diagnostic(value: str, maximum_bytes: int = 1024) -> s
     head = allowance // 2
     tail = allowance - head
     return (encoded[:head] + marker + encoded[-tail:]).decode("utf-8", errors="replace")
+
+
+def _bounded_failure_diagnostic(error: BaseException) -> str:
+    """Preserve both failures when diagnostic publication itself raises."""
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen and len(parts) < 8:
+        seen.add(id(current))
+        parts.append(_bounded_verification_diagnostic(str(current), 2048))
+        current = current.__cause__ or current.__context__
+    return _bounded_verification_diagnostic("; caused by: ".join(parts), 4096)
 
 
 def _abandoned_verification_failure_payload(
@@ -3904,6 +3967,10 @@ def _verify_provider(
         "npm_config_offline": "true",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
+    if staged.spec.provider_id == "codegraph":
+        # CodeGraph enables Node's optional compile cache itself.  Keep that
+        # cache out of the bounded verification output, including workers.
+        environment["NODE_DISABLE_COMPILE_CACHE"] = "1"
     prepared_fixture = (staged.payload_root / "provider-package.json").is_file()
     for action in ("version", "smoke"):
         result = _run_verification_command(
@@ -5915,6 +5982,11 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 updated_claims.append(updated)
             if not matched:
                 raise ProviderError(f"{staged.spec.provider_id}: Provider claim is missing before publication")
+            retained_stage_cleanup_identity = _cleanup_identity_with_file(
+                prior_stage_cleanup,
+                "payload/" + staged_provider_receipt.name,
+                file_identity=receipt_identity,
+            )
             self._journal_state("provider-ready-to-move", provider_claims=updated_claims)
             try:
                 _provider_cache.claim_path_no_replace(
@@ -5923,6 +5995,18 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                     expected_source_identity=tuple(staged_cleanup_identity["root_identity"]),
                 )
             except (OSError, _provider_cache.CacheError) as exc:
+                # The move-ready journal describes the stage after publication.
+                # If publication never happened, retain the original known stage
+                # plus our identity-bound receipt for the ordinary rollback.
+                if (
+                    not _lexists(target)
+                    and _lexists(staged.payload_root)
+                    and _tree_cleanup_identity(staged.payload_root.parent) == retained_stage_cleanup_identity
+                ):
+                    for claim in updated_claims:
+                        if claim.get("provider_id") == staged.spec.provider_id:
+                            claim["stage_cleanup_identity"] = retained_stage_cleanup_identity
+                    self._journal_state("provider-ready-to-move", provider_claims=updated_claims)
                 raise ProviderError(f"{staged.spec.provider_id}: Provider target atomic publication failed: {exc}") from exc
             if _tree_cleanup_identity(target) != staged_cleanup_identity:
                 raise ProviderError(f"{staged.spec.provider_id}: Provider target changed during publication")
@@ -6297,12 +6381,19 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                         None,
                     )
                     if isinstance(first_failed, dict):
+                        failed_receipt = first_failed.get("receipt")
+                        receipt_diagnostic = {
+                            name: failed_receipt[name]
+                            for name in ("status", "exit_code", "timed_out", "truncated", "warnings")
+                            if name in failed_receipt
+                        } if isinstance(failed_receipt, dict) else {}
                         detail = _bounded_verification_diagnostic(
                             json.dumps(
                                 {
                                     "provider_id": first_failed.get("provider_id"),
                                     "detail": first_failed.get("detail"),
                                     "health": first_failed.get("health"),
+                                    "receipt": receipt_diagnostic,
                                 },
                                 ensure_ascii=False,
                                 sort_keys=True,
@@ -7495,7 +7586,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 "installation_id": self.transaction_id,
                 "status": "not-applicable-after-commit",
                 "target_root": str(self.target_root.resolve(strict=False)),
-                "error": str(error),
+                "error": _bounded_failure_diagnostic(error),
                 "legacy_provider_rollback": {
                     "status": "not-applicable-after-commit",
                     "attempt_count": 0,
@@ -7518,7 +7609,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 "installation_id": self.transaction_id,
                 "status": "rollback-incomplete",
                 "target_root": str(self.target_root.resolve(strict=False)),
-                "error": str(error),
+                "error": _bounded_failure_diagnostic(error),
                 "legacy_provider_rollback": {
                     "status": "not-started",
                     "attempt_count": 0,
@@ -7543,6 +7634,9 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 "providers": [],
                 "problems": [str(exc)],
             }
+        # Keep the actual legacy attempt available if a later rollback step
+        # itself raises before the outer failure receipt can be constructed.
+        self._rollback_result = legacy_rollback
         stable_previous = self.managed_root / PREVIOUS_INSTALL
         old_previous = self.backup_root / "previous-install-generation"
         if self.previous_snapshot_promoted or self.old_previous_snapshot_present:
@@ -7665,7 +7759,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             "installation_id": self.transaction_id,
             "status": "rolled-back" if not problems else "rollback-incomplete",
             "target_root": str(self.target_root.resolve(strict=True)),
-            "error": str(error),
+            "error": _bounded_failure_diagnostic(error),
             "legacy_provider_rollback": legacy_rollback,
             "rollback_problems": list(problems),
             "failed_at": _utc_now(),
@@ -7682,8 +7776,9 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             )
         except Exception as exc:
             problems.append(f"durable failure receipt could not be written or retained: {exc}")
-        failure["status"] = "rolled-back" if not problems else "rollback-incomplete"
-        failure["rollback_problems"] = list(problems)
+        # Both immutable receipts describe the same completed restoration
+        # attempt.  Late publication/cleanup failures are appended through the
+        # existing cleanup-warning record, never by rewriting either receipt.
         transaction_receipt = self.transaction_root / "failure-receipt.json"
         failure_receipt_identity: dict[str, Any] | None = None
         try:
@@ -7739,6 +7834,8 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                     "cache-view",
                     "cache-view-stage",
                     "failed-new",
+                    "runtime-candidate.json",
+                    "receipt-candidate.json",
                     "failure-receipt.json",
                     "legacy-receipt-candidate.json",
                     "identity-metadata",
@@ -7765,6 +7862,31 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 problems.append(f"Provider transaction directory cleanup failed: {exc}")
         failure["status"] = "rolled-back" if not problems else "rollback-incomplete"
         failure["rollback_problems"] = list(problems)
+        if problems:
+            _cleanup_root, cleanup_intent, cleanup_result = _transaction_cleanup_paths(
+                self.managed_root, self.transaction_id,
+            )
+            warning_path = _transaction_cleanup_warning_path(self.managed_root, self.transaction_id)
+            warning = {
+                "schema_version": "wuyong-provider-transaction-cleanup-warning/v1",
+                "transaction_id": self.transaction_id,
+                "target_root": str(self.target_root.resolve(strict=False)),
+                "status": "deferred",
+                "warnings": [
+                    "original installation failure: " + failure["error"],
+                    *[_bounded_verification_diagnostic(problem, 2048) for problem in problems],
+                ],
+                "cleanup_intent": str(cleanup_intent),
+                "cleanup_result": str(cleanup_result),
+                "recorded_at": _utc_now(),
+            }
+            try:
+                _write_json_atomic_new(warning_path, warning)
+            except Exception as diagnostic_error:
+                failure["rollback_problems"].append(
+                    "durable rollback diagnostic publication failed: "
+                    + _bounded_failure_diagnostic(diagnostic_error)
+                )
         return failure
 
 
@@ -8272,8 +8394,17 @@ def _validate_transaction_cache_stage(
             file_identities[relative] = (int(values[0]), int(values[1]))
     stage_exists = _lexists(stage)
     view_exists = _lexists(view)
+    cleanup_in_progress = allow_cleanup_progress and state_name == "cleanup-started"
+    # Cleanup states do not imply that a private cache view was published.
+    # Final-view identities are durably added only after materialization returns.
+    unpublished_materialization = state_name == "cache-materialization-started" or (
+        state_name in {"rollback-cleanup-ready", "recovery-cleanup-ready", "cleanup-started"}
+        and not view_exists
+        and "directory_identities" not in record
+        and "file_identities" not in record
+    )
     if not stage_exists and not view_exists:
-        if state_name != "cache-materialization-started":
+        if not unpublished_materialization and not cleanup_in_progress:
             raise ProviderError("Provider transaction cache materialization is missing its final view")
         return {"record": record, "expected_files": {}, "directory_identities": directory_identities}
     try:
@@ -8330,7 +8461,7 @@ def _validate_transaction_cache_stage(
                 or _path_identity(file_path) != expected_identity
             ):
                 raise ProviderError("Provider transaction cache file identity changed")
-    if state_name == "cache-materialization-started":
+    if unpublished_materialization:
         candidate = stage / expected_fixed["nonce"]
         if view_exists and _lexists(candidate):
             raise ProviderError("Provider transaction has simultaneous staged and final cache views")
@@ -10089,6 +10220,137 @@ def _migrate_pre_verification_output_diagnostic(
     )
 
 
+def _released_unclaimed_provider_stage_is_diagnostic(
+    transaction_root: Path,
+    managed_root: Path,
+    marker: dict[str, Any],
+    specs: list[ProviderSpec],
+) -> bool:
+    """Preserve failed private staging without learning its output ownership.
+
+    An unclaimed stage, or a first-install verification whose process has
+    closed before any visible commit, can remain after exact cleanup stops.
+    The immutable failure pair and released lock prove an ended attempt.
+    No output is accepted as a Provider or granted cleanup authority here.
+    """
+    if (
+        marker.get("state") not in {"rollback-cleanup-ready", "cleanup-started"}
+        or marker.get("operation_kind") is not None
+        or marker.get("legacy_claims") != []
+        or marker.get("skill_claims", []) != []
+        or marker.get("backup_claims", []) != []
+    ):
+        return False
+    claims = marker.get("provider_claims")
+    intent = marker.get("provider_verification_intent")
+    staged_claims: dict[str, dict[str, Any]] = {}
+    if claims != [] or intent is not None:
+        # Staged claims are not visible commit claims.  Preserve only the
+        # first-install boundary with an independently ended verifier.
+        if (
+            marker.get("initial_installation_present") is not False
+            or not isinstance(claims, list) or len(claims) != len(specs)
+            or any(not isinstance(row, dict) for row in claims)
+            or not isinstance(intent, dict)
+            or intent.get("phase") != "process-closed"
+            or intent.get("process_tree_closed") is not True
+            or any(marker.get(name) is not None for name in (
+                "runtime_target_identity", "receipt_target_identity",
+                "metadata_target_cleanup_identity", "backup_root_identity",
+            ))
+        ):
+            return False
+        by_id = {str(row.get("provider_id") or ""): row for row in claims}
+        if len(by_id) != len(claims) or set(by_id) != {spec.provider_id for spec in specs}:
+            return False
+        for spec in specs:
+            row = by_id[spec.provider_id]
+            if (
+                row.get("stage_directory") != spec.stage_directory
+                or row.get("target") != str(_provider_target(managed_root, spec))
+                or not isinstance(row.get("stage_cleanup_identity"), dict)
+            ):
+                return False
+            staged_claims[spec.stage_directory] = row
+        if (
+            intent.get("provider_id") not in by_id
+            or intent.get("stage_directory") != by_id[intent["provider_id"]].get("stage_directory")
+        ):
+            return False
+        process = intent.get("active_process")
+        if (
+            not isinstance(process, dict)
+            or process.get("tree_closed") is not True
+            or not isinstance(process.get("pid"), int) or process["pid"] <= 0
+            or not isinstance(process.get("process_start_identity"), str)
+            or not process["process_start_identity"]
+        ):
+            return False
+        process_status, observed_identity = _inspect_process_start_identity(process["pid"])
+        if process_status == "unavailable" or (
+            process_status == "present" and observed_identity == process["process_start_identity"]
+        ):
+            return False
+    stage_root = transaction_root / "s"
+    raw_identity = marker.get("provider_stage_root_identity")
+    if (
+        not isinstance(raw_identity, list) or len(raw_identity) != 2
+        or _is_indirect(stage_root) or not stage_root.is_dir()
+        or _path_identity(stage_root) != tuple(raw_identity)
+    ):
+        return False
+    children = list(stage_root.iterdir())
+    if not children or any(
+        child.name not in {spec.stage_directory for spec in specs}
+        or _is_indirect(child) or not child.is_dir()
+        for child in children
+    ):
+        return False
+    for child in children:
+        if staged_claims:
+            identity = staged_claims[child.name]["stage_cleanup_identity"].get("root_identity")
+            if not isinstance(identity, list) or len(identity) != 2 or _path_identity(child) != tuple(identity):
+                return False
+    transaction_id = str(marker.get("transaction_id") or "")
+    local = transaction_root / "failure-receipt.json"
+    durable = managed_root / f"provider-install-failure-{transaction_id}.json"
+    expected = marker.get("failure_receipt_identity")
+    if (
+        not isinstance(expected, dict)
+        or _is_indirect(local) or not local.is_file()
+        or _provider_cache.regular_file_cleanup_identity(local) != expected
+        or _is_indirect(durable) or not durable.is_file()
+        or local.stat().st_size > MAX_FAILURE_RECEIPT_BYTES
+        or durable.stat().st_size != local.stat().st_size
+        or local.read_bytes() != durable.read_bytes()
+    ):
+        return False
+    failure = _load_json(local, "released unclaimed Provider stage failure")
+    if (
+        failure.get("schema_version") != "wuyong-provider-install-failure/v1"
+        or failure.get("installation_id") != transaction_id
+        or failure.get("target_root") != str(managed_root.parent.resolve(strict=True))
+        or failure.get("status") != "rolled-back"
+        or failure.get("rollback_problems") != []
+    ):
+        return False
+    released = transaction_root / "released-install-lock"
+    _released_lock_owner(
+        released,
+        transaction_id=transaction_id,
+        lock_nonce=str(marker.get("lock_nonce") or ""),
+        transaction_root=transaction_root,
+    )
+    raw_lock_identity = marker.get("lock_root_identity")
+    if (
+        not isinstance(raw_lock_identity, list)
+        or len(raw_lock_identity) != 2
+        or _path_identity(released) != (int(raw_lock_identity[0]), int(raw_lock_identity[1]))
+    ):
+        raise ProviderError("Provider transaction released lock directory changed; preserved")
+    return True
+
+
 def _cleanup_abandoned_prelock_artifacts(
     target_root: Path,
     *,
@@ -10201,6 +10463,10 @@ def _cleanup_abandoned_prelock_artifacts(
                 lock_nonce=str(marker.get("lock_nonce") or ""),
                 transaction_root=transaction_root,
             )
+            continue
+        if _released_unclaimed_provider_stage_is_diagnostic(
+            transaction_root, managed_root, marker, specs,
+        ):
             continue
         owner_pid = marker.get("owner_pid")
         owner_identity = marker.get("owner_process_start_identity")
@@ -10463,6 +10729,8 @@ def _restore_interrupted_installation(
         "cache-view-stage",
         "failed-new",
         "failure-receipt.json",
+        "runtime-candidate.json",
+        "receipt-candidate.json",
         "legacy-receipt-candidate.json",
         "identity-metadata",
         "legacy-stage",
@@ -10504,6 +10772,21 @@ def _restore_interrupted_installation(
     state_name = str(marker.get("state") or "")
     if state_name not in _TRANSACTION_STATES:
         raise ProviderError("Provider transaction journal state is unsupported")
+    # These publication candidates are excluded from the payload tree digest.
+    # Prove their registered identities before any recovery branch can publish
+    # a journal or preserve an abandoned verification transaction.
+    for candidate_name, identity_field in (
+        ("runtime-candidate.json", "runtime_target_identity"),
+        ("receipt-candidate.json", "receipt_target_identity"),
+    ):
+        candidate = transaction_root / candidate_name
+        if _lexists(candidate):
+            expected_identity = marker.get(identity_field)
+            if (
+                not isinstance(expected_identity, dict)
+                or _provider_cache.regular_file_cleanup_identity(candidate) != expected_identity
+            ):
+                raise ProviderError(f"Provider transaction {candidate_name} changed before recovery")
     cleanup_in_progress = state_name == "cleanup-started"
     _validate_transaction_cache_stage(
         transaction_root,
@@ -11404,7 +11687,24 @@ def _execute_install_transaction(
     except _ProviderVerificationAbandoned as exc:
         raise ProviderError(json.dumps(exc.report, ensure_ascii=False)) from exc
     except Exception as exc:
-        failure = transaction.rollback(exc)
+        try:
+            failure = transaction.rollback(exc)
+        except Exception as rollback_error:
+            # A failed journal read or rollback must not replace the original
+            # Provider error with an unstructured secondary exception.
+            failure = {
+                "schema_version": "wuyong-provider-install-failure/v1",
+                "installation_id": transaction.transaction_id,
+                "status": "rollback-incomplete",
+                "target_root": str(transaction.target_root.resolve(strict=False)),
+                "error": _bounded_failure_diagnostic(exc),
+                "legacy_provider_rollback": dict(
+                    getattr(transaction, "_rollback_result", None)
+                    or {"status": "not-started", "attempt_count": 0, "providers": [], "problems": []}
+                ),
+                "rollback_problems": [_bounded_failure_diagnostic(rollback_error)],
+                "failed_at": _utc_now(),
+            }
         raise ProviderError(json.dumps(failure, ensure_ascii=False)) from exc
 
 

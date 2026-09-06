@@ -348,6 +348,37 @@ def _trusted_orchestrator_write_state(
     return loop
 
 
+def _atomic_replace_parent_fixture(module: types.ModuleType, case: unittest.TestCase) -> None:
+    """Inject the parent swap after staging, independent of pathlib stat counts."""
+    target = case.runtime / "atomic" / "state.json"
+    target.parent.mkdir(parents=True)
+    original_stat = Path.stat
+    parent_samples = 0
+    injected_after_stage = 0
+
+    def changed_parent(path: Path, *args: Any, **kwargs: Any) -> Any:
+        nonlocal parent_samples, injected_after_stage
+        observed = original_stat(path, *args, **kwargs)
+        if path == target.parent and "follow_symlinks" not in kwargs:
+            parent_samples += 1
+            with os.scandir(target.parent) as entries:
+                staged = any(entry.name.startswith(f"{target.name}.tmp-") for entry in entries)
+            if staged:
+                injected_after_stage += 1
+                return types.SimpleNamespace(st_dev=observed.st_dev, st_ino=observed.st_ino + 1)
+        return observed
+
+    with mock.patch.object(Path, "stat", changed_parent):
+        with mock.patch.object(module.ORCH.os, "replace", wraps=module.ORCH.os.replace) as replace:
+            with case.assertRaisesRegex(ValueError, "state parent changed before replace"):
+                module.ORCH.write_json_atomic(target, {"safe": True})
+            replace.assert_not_called()
+    case.assertFalse(target.exists())
+    case.assertEqual(list(target.parent.glob("*.tmp-*")), [])
+    case.assertGreaterEqual(parent_samples, 2)
+    case.assertEqual(injected_after_stage, 1)
+
+
 class _FixtureTransformer(ast.NodeTransformer):
     def __init__(self, suite: str) -> None:
         self.suite = suite
@@ -405,6 +436,22 @@ class _FixtureTransformer(ast.NodeTransformer):
                 )
             ]
             self.replacements.append("write_canonical_bounded_state")
+            result = node
+        elif (
+            self.suite == "orchestrator"
+            and self.current_class == "OrchestratorContractTests"
+            and node.name == "test_atomic_replace_revalidates_parent_identity"
+        ):
+            node.body = [
+                ast.Expr(
+                    value=ast.Call(
+                        func=ast.Name("_compat_atomic_replace_fixture", ast.Load()),
+                        args=[ast.Name("self", ast.Load())],
+                        keywords=[],
+                    )
+                )
+            ]
+            self.replacements.append("test_atomic_replace_revalidates_parent_identity")
             result = node
         else:
             result = self.generic_visit(node)
@@ -467,7 +514,10 @@ def _adapted_module(suite: str) -> types.ModuleType:
             )
         ),
         "host-runner": ["bound_running_state"],
-        "orchestrator": ["write_canonical_bounded_state"],
+        "orchestrator": [
+            "test_atomic_replace_revalidates_parent_identity",
+            "write_canonical_bounded_state",
+        ],
     }[suite]
     if sorted(transformer.replacements) != expected_replacements:
         raise RuntimeError(f"{suite} compatibility fixture shape drifted")
@@ -483,6 +533,9 @@ def _adapted_module(suite: str) -> types.ModuleType:
     )
     module.__dict__["_compat_orchestrator_fixture"] = lambda case, path, **kwargs: (
         _trusted_orchestrator_write_state(module, case, path, **kwargs)
+    )
+    module.__dict__["_compat_atomic_replace_fixture"] = lambda case: (
+        _atomic_replace_parent_fixture(module, case)
     )
     sys.modules[name] = module
     exec(compile(tree, str(path), "exec"), module.__dict__)

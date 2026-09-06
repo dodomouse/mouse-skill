@@ -954,7 +954,9 @@ CAPABILITY_REGISTRY_CHECK = (
 EXTERNAL_PROJECT_REGISTRY_SELFTEST = CheckSpec(
     "external-project-registry-selftest",
     [sys.executable, "external-projects/validate_registry.py", "--selftest"],
-    timeout_seconds=300,
+    # This aggregate includes the complete, serialized Provider transaction suite.
+    # Give it its own budget; ordinary checks retain their existing defaults.
+    timeout_seconds=3000,
     parallel_safe=False,
     resource_class=("filesystem_global", "process_registry"),
 )

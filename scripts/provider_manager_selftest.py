@@ -112,6 +112,507 @@ def rollback_args(target: Path, fail_at: str = "") -> object:
     ])
 
 
+def check_failure_recovery_edges(root: Path) -> int:
+    """Exercise pre-claim staging recovery and truthful legacy attempt counts."""
+    catalog, lock, compatibility, specs = manager.load_contracts()
+    target = root / "unclaimed-stage-retry"
+    tx = manager.InstallTransaction(target, catalog, lock, compatibility, specs, [])
+    tx.begin()
+    args = manager.build_parser().parse_args([
+        "install", "--target-root", str(target), "--skip-legacy-providers",
+    ])
+
+    def failed_download(spec: object, work_root: Path, offline_cache: object) -> Path:
+        (work_root / "partial-download.bin").write_bytes(b"retain-unclaimed-private-output")
+        raise manager.ProviderError("original Graphify stage download failure")
+
+    with mock.patch.object(manager, "_obtain_artifact", side_effect=failed_download):
+        try:
+            manager._execute_install_transaction(tx, args, prepared=None, offline_cache=None, node=Path(sys.executable), path_budget={})
+        except manager.ProviderError as exc:
+            failure = json.loads(str(exc))
+        else:
+            raise AssertionError("partial Provider staging unexpectedly succeeded")
+    check(failure["status"] == "rollback-incomplete", "unowned partial stage was claimed as cleaned")
+    marker = manager._load_json(tx.transaction_root / manager.TRANSACTION_MARKER, "partial stage test")
+    check(marker["provider_claims"] == [] and not (tx.managed_root / manager.INSTALL_LOCK).exists(), "partial stage claimed a Provider or retained a released lock")
+    check(manager._released_unclaimed_provider_stage_is_diagnostic(tx.transaction_root, tx.managed_root, marker, specs), "identity-bound partial stage was not recognized as diagnostic")
+    before = manager._tree_cleanup_identity(tx.transaction_root)
+    check(manager._cleanup_abandoned_prelock_artifacts(target, catalog=catalog, lock=lock, compatibility=compatibility, specs=specs, skills=[]) == [], "partial stage was deleted during retry")
+    check(manager._tree_cleanup_identity(tx.transaction_root) == before, "partial stage retry learned or changed private output")
+    manager._preflight_target(target)
+    next_tx = manager.InstallTransaction(target, catalog, lock, compatibility, specs, [])
+    next_tx.begin()
+    check(next_tx.rollback(manager.ProviderError("expected retry abort"))["status"] == "rolled-back", "diagnostic blocked a later canonical transaction")
+    check(manager._tree_cleanup_identity(tx.transaction_root) == before, "later transaction changed retained private output")
+    durable = tx.managed_root / f"provider-install-failure-{tx.transaction_id}.json"
+    original = durable.read_bytes()
+    durable.write_bytes(b"changed receipt")
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(tx.transaction_root, tx.managed_root, marker, specs), "changed failure pair was accepted as diagnostic")
+    durable.write_bytes(original)
+    claimed = dict(marker, provider_claims=[{"provider_id": "graphify"}])
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(tx.transaction_root, tx.managed_root, claimed, specs), "claimed Provider transaction was treated as unclaimed staging")
+    released = tx.transaction_root / "released-install-lock"
+    original_released = root / "original-released-lock"
+    released.rename(original_released)
+    released.mkdir()
+    shutil.copy2(original_released / manager.TRANSACTION_OWNER, released / manager.TRANSACTION_OWNER)
+    try:
+        try:
+            manager._released_unclaimed_provider_stage_is_diagnostic(tx.transaction_root, tx.managed_root, marker, specs)
+        except manager.ProviderError as exc:
+            check("released lock directory changed" in str(exc), "same-payload lock replacement failed for the wrong reason")
+        else:
+            raise AssertionError("copied owner payload bypassed the released lock directory identity")
+    finally:
+        (released / manager.TRANSACTION_OWNER).unlink()
+        released.rmdir()
+        original_released.rename(released)
+    check(manager._tree_cleanup_identity(tx.transaction_root) == before, "released-lock counterexample changed the original diagnostic")
+
+    for late in (False, True):
+        counted = manager.InstallTransaction(root / f"legacy-attempt-{late}", {}, {}, {}, [], [])
+        counted.begin()
+        real_load = manager._load_json
+        real_diagnostic = manager._bounded_failure_diagnostic
+        injected = False
+
+        def fail_journal(path: Path, label: str) -> object:
+            if label == "Provider transaction rollback journal":
+                raise OSError("injected initial rollback journal failure")
+            return real_load(path, label)
+
+        def fail_after_legacy(error: BaseException) -> str:
+            nonlocal injected
+            if not injected:
+                injected = True
+                raise OSError("injected failure after legacy rollback")
+            return real_diagnostic(error)
+
+        injection = mock.patch.object(manager, "_bounded_failure_diagnostic", side_effect=fail_after_legacy) if late else mock.patch.object(manager, "_load_json", side_effect=fail_journal)
+        with mock.patch.object(counted, "capture_previous_installation", side_effect=manager.ProviderError("original installation failure")), mock.patch.object(counted, "_restore_claimed_legacy_targets", wraps=counted._restore_claimed_legacy_targets) as attempts, injection:
+            try:
+                manager._execute_install_transaction(counted, args, prepared=None, offline_cache=None, node=Path(sys.executable), path_budget={})
+            except manager.ProviderError as exc:
+                report = json.loads(str(exc))
+            else:
+                raise AssertionError("rollback failure unexpectedly succeeded")
+        expected_attempts = 1 if late else 0
+        check(attempts.call_count == expected_attempts, "legacy rollback fixture did not reach its intended boundary")
+        check(report["legacy_provider_rollback"]["attempt_count"] == expected_attempts, "fallback receipt invented a legacy rollback attempt")
+        check(report["legacy_provider_rollback"]["status"] == ("completed" if late else "not-started"), "fallback receipt lost the real legacy rollback status")
+        check(report["status"] == "rollback-incomplete" and "original installation failure" in report["error"] and report["rollback_problems"], "fallback receipt lost either failure")
+    return 3
+
+
+def check_staged_verification_diagnostic(root: Path) -> int:
+    """Preserve over-bound output after a closed precommit verification."""
+    catalog, lock, compatibility, specs = manager.load_contracts()
+    target = root / "staged-verification-retry"
+    prepared = root / "staged-verification-prepared"
+    prepared.mkdir()
+    make_prepared(prepared)
+    args = manager.build_parser().parse_args([
+        "install", "--target-root", str(target),
+        "--prepared-provider-root", str(prepared), "--skip-legacy-providers",
+    ])
+    original_verify = manager._verify_provider
+
+    def verify_with_optional_cache(staged: object, **kwargs: object) -> object:
+        result = original_verify(staged, **kwargs)
+        if staged.spec.provider_id == "codegraph":
+            cache = staged.payload_root.parent / "verification-state" / "provider-temp" / "node-compile-cache"
+            cache.mkdir()
+            for index in range(manager.MAX_VERIFICATION_FILES + 1):
+                (cache / f"cache-{index}").write_bytes(b"unclaimed optional cache")
+        return result
+
+    with mock.patch.object(manager, "_verify_provider", side_effect=verify_with_optional_cache):
+        try:
+            manager.install(args)
+        except manager.ProviderError as exc:
+            failure = json.loads(str(exc))
+        else:
+            raise AssertionError("over-bound verification output unexpectedly passed")
+    check(failure["status"] == "rollback-incomplete" and "independent bounds" in failure["error"], "cache fault did not exercise the real output bound")
+    managed = target / manager.MANAGED_DIRECTORY
+    transaction = next(managed.glob(".transaction-*"))
+    marker = manager._load_json(transaction / manager.TRANSACTION_MARKER, "staged verification failure")
+    check(len(marker["provider_claims"]) == len(specs) and marker["provider_verification_intent"]["process_tree_closed"] is True, "staged retry fixture did not close a real verifier")
+    check(not (managed / manager.INSTALL_LOCK).exists() and not (managed / manager.RUNTIME_MANIFEST).exists(), "failed first install retained an active installation")
+    check(manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, marker, specs), "ended staged verification was not recognized as diagnostic")
+    before = manager._tree_cleanup_identity(transaction)
+    for field in ("runtime_target_identity", "receipt_target_identity", "metadata_target_cleanup_identity", "backup_root_identity"):
+        committed = dict(marker, **{field: {"unexpected": True}})
+        check(not manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, committed, specs), "commit identity was admitted as a precommit diagnostic")
+    active = copy.deepcopy(marker)
+    active["provider_verification_intent"]["active_process"].update({
+        "pid": os.getpid(), "process_start_identity": manager._process_start_identity(os.getpid()),
+    })
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, active, specs), "a still-running verifier was admitted as diagnostic")
+    unclosed = copy.deepcopy(marker)
+    unclosed["provider_verification_intent"]["process_tree_closed"] = False
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, unclosed, specs), "unclosed verifier tree was admitted as diagnostic")
+    replaced = copy.deepcopy(marker)
+    next(row for row in replaced["provider_claims"] if row["provider_id"] == "codegraph")["stage_cleanup_identity"]["root_identity"] = [0, 0]
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, replaced, specs), "replaced stage directory was admitted as diagnostic")
+    durable = managed / f"provider-install-failure-{marker['transaction_id']}.json"
+    raw = durable.read_bytes()
+    durable.write_bytes(b"changed failure receipt")
+    check(not manager._released_unclaimed_provider_stage_is_diagnostic(transaction, managed, marker, specs), "changed staged failure pair was admitted as diagnostic")
+    durable.write_bytes(raw)
+    retry = manager.install(args)
+    check(retry["status"] == "success", "retained staged verification blocked a complete same-root retry")
+    repeated = manager.install(args)
+    check(repeated.get("operation") == "same-lock-no-op", "retained diagnostic blocked repeated installation after success")
+    check(manager._tree_cleanup_identity(transaction) == before, "same-root retry changed the preserved diagnostic")
+    return 1
+
+
+def check_legacy_cleanup_failure(root: Path) -> int:
+    """Returned/raised install errors survive a second private-stage failure."""
+    for raised in (False, True):
+        fixture = root / f"legacy-double-failure-{raised}"
+        with mock.patch.dict(os.environ, {"HOME": str(fixture / "home"), "USERPROFILE": str(fixture / "home"), "CODEX_HOME": str(fixture / "codex")}):
+            transaction = manager.InstallTransaction(fixture / "skills", {}, {}, {}, [], [])
+        transaction.begin()
+        calls: list[str] = []
+        original_cleanup = manager._remove_tree_exact_manifest
+
+        def failed_install(provider_id: str, plan: dict[str, object]) -> tuple[bool, str]:
+            calls.append(provider_id)
+            (Path(plan["staging_root"]) / "partial-clone.log").write_text("private clone evidence", encoding="utf-8")
+            if raised:
+                raise OSError("original clone checkout error")
+            return False, "original clone checkout error"
+
+        def failed_cleanup(path: Path, identity: dict[str, object], label: str) -> None:
+            if label == "legacy Provider private staging cli-anything":
+                raise OSError("secondary private stage cleanup error")
+            original_cleanup(path, identity, label)
+
+        with mock.patch.object(transaction, "detect", side_effect=lambda provider_id, offline=False: transaction._base_result(provider_id)), mock.patch.object(transaction, "plan_install", side_effect=lambda provider_id, staging_root=None: {"staging_root": str(staging_root)}), mock.patch.object(transaction, "_execute_plan", side_effect=failed_install), mock.patch.object(manager, "_remove_tree_exact_manifest", side_effect=failed_cleanup):
+            report = transaction.ensure(["cli-anything"])
+        attempted = report["providers"][0]
+        check(calls == ["cli-anything"] and report["exit_code"] == 1 and report["status"] == "failed", "legacy double failure did not report a real failed attempt")
+        check(attempted["provider_id"] == "cli-anything" and attempted["status"] == "install-failed" and attempted["install_attempted"] is True, "legacy cleanup failure erased the attempted Provider identity")
+        check("original clone checkout error" in attempted["error"] and "secondary private stage cleanup error" in attempted["error"], "legacy cleanup failure replaced the original installation error")
+        check(len(attempted["error"].encode("utf-8")) <= 4096, "legacy failure diagnostic is unbounded")
+        failure = transaction.rollback(manager.ProviderError(json.dumps(report)))
+        check(failure["status"] == "rolled-back", "legacy double-failure fixture could not restore its known state")
+        receipt = json.loads((transaction.managed_root / f"provider-install-failure-{transaction.transaction_id}.json").read_text(encoding="utf-8"))
+        check("original clone checkout error" in receipt["error"] and "secondary private stage cleanup error" in receipt["error"], "durable outer failure receipt lost either legacy failure")
+    fixture = root / "legacy-lease-before-attempt"
+    with mock.patch.dict(os.environ, {"HOME": str(fixture / "home"), "USERPROFILE": str(fixture / "home"), "CODEX_HOME": str(fixture / "codex")}):
+        transaction = manager.InstallTransaction(fixture / "skills", {}, {}, {}, [], [])
+    transaction.begin()
+    with mock.patch.object(manager._ProviderInstallLease, "acquire", side_effect=OSError("lease unavailable before install")), mock.patch.object(transaction, "_execute_plan") as not_called:
+        report = transaction.ensure(["cli-anything"])
+    check(not_called.call_count == 0 and report["providers"][0]["install_attempted"] is False, "pre-install lease failure invented an installation attempt")
+    check(transaction.rollback(manager.ProviderError("expected lease failure"))["status"] == "rolled-back", "lease failure fixture cleanup failed")
+    return 3
+
+
+def check_python_archive_copy_commands(root: Path) -> int:
+    """Both frozen dependencies and the main wheel must own their copies."""
+    _catalog, _lock, _compatibility, specs = manager.load_contracts()
+    for spec in [row for row in specs if row.provider_id in {"graphify", "code-review-graph"}]:
+        work = root / f"copy-command-{spec.provider_id}"
+        work.mkdir()
+        artifact = work / "fixture.zip"
+        with zipfile.ZipFile(artifact, "w") as archive:
+            archive.writestr("fixture/README.txt", "bounded archive fixture")
+        payload = work / "payload"
+        captured: list[list[str]] = []
+
+        def create_venv(environment_root: Path, *, cwd: Path) -> None:
+            python = environment_root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            python.parent.mkdir(parents=True)
+            python.write_bytes(b"non-executed interpreter fixture")
+
+        def run_archive_command(argv: object, **kwargs: object) -> manager.CommandResult:
+            command = [str(value) for value in argv]
+            if "export" in command:
+                requirements = Path(command[command.index("--output-file") + 1])
+                requirements.write_bytes((manager.ROOT / "external-projects" / "locks" / spec.provider_id / "requirements.locked.txt").read_bytes())
+            elif "pip" in command and "install" in command:
+                captured.append(command)
+                check(command.count("--link-mode") == 1 and command[command.index("--link-mode") + 1] == "copy", "Python Provider installation did not fix copy mode for every uv install")
+                check("--no-deps" in command, "copy mode changed the frozen no-dependency-resolution contract")
+                if "-r" in command:
+                    check("--require-hashes" in command, "dependency copy command dropped hash verification")
+                else:
+                    check(str(artifact) in command, "wheel copy command changed its fixed artifact")
+                    name = "graphify" if spec.provider_id == "graphify" else "code-review-graph"
+                    console = payload / "venv" / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}")
+                    console.write_bytes(b"non-executed console fixture")
+            return manager.CommandResult(0, "", "", False, False, False)
+
+        with mock.patch.object(manager.shutil, "which", return_value=sys.executable), mock.patch.object(manager, "_create_copy_venv", side_effect=create_venv), mock.patch.object(manager, "_run_bounded", side_effect=run_archive_command), mock.patch.dict(os.environ, {"UV_LINK_MODE": "hardlink"}):
+            executable, interpreter, detail = manager._archive_provider(spec, artifact, work, payload, Path(sys.executable), None)
+        check(len(captured) == 2 and "-r" in captured[0] and "-r" not in captured[1], "archive probe did not cover both dependency and main-wheel installation")
+        check(executable.is_file() and interpreter is not None and interpreter.is_file() and detail["installer_cache_policy"] == "transaction-private", "copy command probe did not complete the real archive branch")
+    return 2
+
+
+def check_cache_manifest_preparation_time(root: Path, flat_cache: Path, cache_lock: dict[str, object]) -> int:
+    """Private preparation time must never relax candidate/slot validation."""
+    cache = manager._provider_cache
+
+    def pending(label: str) -> tuple[Path, dict[str, object], dict[str, object], str]:
+        directory = root / f"time-contract-{label}"
+        cache.prepare_from_flat(directory, flat_cache, cache_lock)
+        cache.load_and_verify(directory, cache_lock)
+        manifest = cache._load_cache_state_json(directory, cache.MANIFEST_NAME, "time fixture manifest")
+        owner = cache._cache_owner(directory, create=False)
+        prepared_at = cache._utc_now()
+        owner = cache._prepare_manifest_generation(directory, owner, manifest, prepared_at=prepared_at)
+        return directory, manifest, owner, prepared_at
+
+    def rejected(directory: Path, operation: object, expected: str) -> None:
+        before = manager._tree_cleanup_identity(directory)
+        try:
+            operation()
+        except cache.CacheError as exc:
+            check(str(exc) == expected, "pending manifest time failed at an unrelated boundary")
+        else:
+            raise AssertionError("invalid pending manifest time/identity was accepted")
+        check(manager._tree_cleanup_identity(directory) == before, "rejected pending manifest mutated its cache or intent")
+
+    for label, value in (("null", None), ("invalid-date", "2026-02-30T00:00:00Z")):
+        directory, manifest, owner, prepared_at = pending(label)
+        owner["manifest_publish_intent"]["prepared_at"] = value
+        cache._atomic_json(directory / cache.CACHE_OWNER_NAME, owner)
+        rejected(directory, lambda: cache.prepare_from_flat(directory, flat_cache, cache_lock), "controlled cache manifest preparation time is malformed")
+    directory, manifest, owner, prepared_at = pending("legacy-unpublished")
+    owner["manifest_publish_intent"].pop("prepared_at")
+    cache._atomic_json(directory / cache.CACHE_OWNER_NAME, owner)
+    rejected(directory, lambda: cache.prepare_from_flat(directory, flat_cache, cache_lock), "controlled cache unpublished legacy manifest intent has no stable preparation time; preserved")
+    directory, manifest, owner, prepared_at = pending("other-candidate")
+    changed = copy.deepcopy(manifest)
+    changed["objects"][0]["bytes"] += 1
+    changed["manifest_digest"] = cache._canonical_digest({key: value for key, value in changed.items() if key != "manifest_digest"})
+    rejected(directory, lambda: cache._prepare_manifest_generation(directory, owner, changed, prepared_at=prepared_at), "controlled cache has an unfinished manifest publication for another generation")
+    wrong_slot = copy.deepcopy(owner)
+    wrong_slot["manifest_publish_intent"]["slot_identity"][1] += 1
+    rejected(directory, lambda: cache._reconcile_manifest_publish_intent(directory, wrong_slot), "controlled cache manifest publication intent is malformed")
+    directory, manifest, owner, prepared_at = pending("changed-object")
+    digest = manifest["objects"][0]["object_sha256"]
+    object_path = cache._object_path(directory, digest)
+    original_object = object_path.read_bytes()
+    object_path.write_bytes(b"wrong cached object")
+    rejected(directory, lambda: cache.prepare_from_flat(directory, flat_cache, cache_lock), "existing controlled cache object content cannot be proven")
+    object_path.write_bytes(original_object)
+    check(cache.prepare_from_flat(directory, flat_cache, cache_lock)["status"] == "prepared", "restored exact object did not recover its pending candidate")
+    directory, manifest, owner, prepared_at = pending("legacy-published")
+    cache._atomic_json(directory / cache.MANIFEST_NAME, manifest)
+    owner["manifest_publish_intent"].pop("prepared_at")
+    cache._atomic_json(directory / cache.CACHE_OWNER_NAME, owner)
+    slot = directory / owner["manifest_publish_intent"]["slot_name"]
+    original_slot = slot.read_bytes()
+    corrupted = json.loads(original_slot)
+    corrupted["objects"][0]["bytes"] += 1
+    corrupted["manifest_digest"] = cache._canonical_digest({key: value for key, value in corrupted.items() if key not in {"manifest_digest", "cache_state_generation"}})
+    slot.write_text(json.dumps(corrupted), encoding="utf-8")
+    rejected(directory, lambda: cache.prepare_from_flat(directory, flat_cache, cache_lock), "controlled cache manifest slot differs from its durable publication intent")
+    slot.write_bytes(original_slot)
+    check(cache.prepare_from_flat(directory, flat_cache, cache_lock)["status"] == "prepared", "exact published legacy intent did not reconcile without the new private field")
+    cache.load_and_verify(directory, cache_lock)
+    check(cache._cache_owner(directory, create=False)["manifest_publish_intent"] is None, "published legacy intent was not finalized")
+    return 1
+
+
+def check_finished_cache_view_cleanup(root: Path, cache_root: Path, cache_lock: dict[str, object]) -> int:
+    """Deleting owned cache views must not bypass full transaction ownership."""
+    target = root / "finished-cache-view-cleanup"
+    with mock.patch.dict(os.environ, {"HOME": str(target / "home"), "USERPROFILE": str(target / "home"), "CODEX_HOME": str(target / "codex")}):
+        transaction = manager.InstallTransaction(target, {}, cache_lock, {}, [], [])
+    transaction.begin()
+    transaction.stage_providers(None, cache_root, Path(sys.executable))
+    marker = manager._load_json(transaction.transaction_root / manager.TRANSACTION_MARKER, "final cache cleanup fixture")
+    record = marker["cache_materialization"]
+    expected_files = manager._provider_cache.materialization_expected_files(manager._provider_cache.load_and_verify(cache_root, cache_lock))
+    removed = manager._provider_cache.remove_materialization_view_if_exact(
+        transaction.transaction_root / "cache-view", expected_files,
+        {name: tuple(value) for name, value in record["directory_identities"].items()},
+        {name: tuple(value) for name, value in record["file_identities"].items()},
+    )
+    check(removed and not (transaction.transaction_root / "cache-view").exists() and not (transaction.transaction_root / "cache-view-stage").exists(), "cache cleanup fixture did not remove only its exact views")
+    transaction._journal_state("cleanup-started")
+    marker = manager._load_json(transaction.transaction_root / manager.TRANSACTION_MARKER, "views removed cleanup journal")
+    result = manager._validate_transaction_cache_stage(transaction.transaction_root, marker, cache_lock, allow_cleanup_progress=True)
+    check(result["expected_files"] == {}, "completed view deletion was not recognized as cleanup progress")
+    try:
+        manager._validate_transaction_cache_stage(transaction.transaction_root, dict(marker, state="cache-materialized"), cache_lock)
+    except manager.ProviderError as exc:
+        check("missing its final view" in str(exc), "normal completed state without cache views failed for the wrong reason")
+    else:
+        raise AssertionError("normal completed state accepted absent cache views")
+    unknown = transaction.transaction_root / "unknown-after-cache-cleanup.bin"
+    unknown.write_bytes(b"preserve unknown transaction content")
+    deferred = transaction._cleanup_success()
+    check(deferred["status"] == "deferred" and unknown.read_bytes() == b"preserve unknown transaction content", "missing cache views bypassed full transaction payload ownership")
+    unknown.unlink()
+    completed = transaction._cleanup_success()
+    check(completed["status"] == "completed" and not transaction.transaction_root.exists(), "owned transaction cleanup did not finish after its cache views were removed")
+    return 1
+
+
+def check_bounded_drain_authority(root: Path) -> int:
+    """Pipe scheduling cannot override a known containment observation."""
+    for authority, remains_alive, expected_background in (
+        (False, False, False), (True, False, True), (None, False, True),
+        (False, True, None),
+    ):
+        threads = []
+        closed_records = []
+
+        class Process:
+            pid = os.getpid()
+            background_processes_started = authority
+
+            def __init__(self) -> None:
+                self.stdout = io.BytesIO(b"bounded fixture output\n")
+                self.stderr = io.BytesIO(b"")
+                self.waits = []
+                self.terminations = 0
+
+            def wait(self, *, timeout: float) -> int:
+                self.waits.append(timeout)
+                return 0
+
+            def terminate_tree(self) -> None:
+                self.terminations += 1
+
+        process = Process()
+
+        class Loader:
+            def create_module(self, spec: object) -> object:
+                return None
+
+            def exec_module(self, module: object) -> None:
+                module.spawn_contained = lambda *_args, **_kwargs: process
+
+        class DelayedDrain:
+            def __init__(self, *, target: object, args: object, daemon: bool) -> None:
+                self.target = target
+                self.args = args
+                self.alive = True
+                self.joins = []
+                threads.append(self)
+
+            def start(self) -> None:
+                self.target(*self.args)
+
+            def join(self, *, timeout: float) -> None:
+                self.joins.append(timeout)
+                if timeout == 2 and not remains_alive:
+                    self.alive = False
+
+            def is_alive(self) -> bool:
+                return self.alive
+
+        spec = importlib.util.spec_from_loader("_bounded_containment_fixture", Loader())
+        with mock.patch.object(manager.importlib.util, "spec_from_file_location", return_value=spec), mock.patch.object(manager.threading, "Thread", DelayedDrain), mock.patch.object(manager.os, "killpg", side_effect=ProcessLookupError, create=True):
+            if remains_alive:
+                try:
+                    manager._run_bounded([Path(sys.executable)], cwd=root, timeout=7, process_closed=closed_records.append)
+                except manager.ProviderError as exc:
+                    check(str(exc) == "contained Provider output pipes remained open after tree termination", "persistent drain failed for an unrelated reason")
+                else:
+                    raise AssertionError("authoritative empty tree hid a persistently hanging drain")
+                check(not closed_records and process.stdout.closed and process.stderr.closed, "persistent drain emitted a successful closure or skipped pipe close")
+            else:
+                result = manager._run_bounded([Path(sys.executable)], cwd=root, timeout=7, process_closed=closed_records.append)
+                check(result.returncode == 0 and result.stdout == "bounded fixture output\n" and not result.timed_out and not result.truncated, "drain classification changed output or timeout behavior")
+                check(result.background_processes_started is expected_background, "drain scheduling overrode authoritative containment or lost the conservative fallback")
+                check(len(closed_records) == 1 and closed_records[0]["background_processes_started"] is expected_background, "closed-process record lost its containment observation")
+        check(process.waits == [7] and process.terminations == 1, "drain classification changed process wait/termination semantics")
+        check(all(thread.joins == ([0.25, 2, 1] if remains_alive else [0.25, 2]) for thread in threads), "drain classification changed the existing bounded drain waits")
+    return 4
+
+
+def check_recovery_publication_candidates(root: Path) -> int:
+    """Recovery admits only the two durably registered publication candidates."""
+    cases = 0
+    for kind, field in (
+        ("runtime", "runtime_target_identity"),
+        ("receipt", "receipt_target_identity"),
+    ):
+        for fault in ("none", "unregistered", "sha256", "bytes", "device", "inode", "nonce", "early-abandon"):
+            target = root / f"recovery-{kind}-candidate-{fault}"
+            transaction = manager.InstallTransaction(target, {}, {}, {}, [], [])
+            transaction.begin()
+            candidate = transaction.transaction_root / f"{kind}-candidate.json"
+            manager._write_json_atomic_new(candidate, {"providers": []})
+            identity = manager._provider_cache.regular_file_cleanup_identity(candidate)
+            changes = {}
+            if fault not in {"unregistered", "early-abandon"}:
+                expected = dict(identity)
+                if fault == "sha256":
+                    expected["sha256"] = "0" * 64
+                elif fault in {"bytes", "device", "inode"}:
+                    expected[fault] += 1
+                changes[field] = expected
+            if fault == "early-abandon":
+                changes["provider_verification_intent"] = {"phase": "ready"}
+                transaction._journal_state("providers-staged", **changes)
+            else:
+                transaction._journal_state(f"{kind}-candidate-ready", **changes)
+            if fault == "nonce":
+                owner_path = transaction.managed_root / manager.INSTALL_LOCK / manager.TRANSACTION_OWNER
+                owner = json.loads(owner_path.read_text(encoding="utf-8"))
+                owner["lock_nonce"] = "0" * 32
+                owner_path.write_text(json.dumps(owner) + "\n", encoding="utf-8")
+            before = manager._tree_identity(target)
+            with mock.patch.object(manager, "_inspect_process_start_identity", return_value=("absent", None)), mock.patch.object(
+                manager, "_close_interrupted_provider_verification_process", side_effect=AssertionError("candidate validation must precede abandonment")
+            ) as close_verification:
+                try:
+                    recovered = manager._restore_interrupted_installation(target, catalog={}, lock={}, compatibility={}, specs=[], skills=[])
+                except manager.ProviderError as exc:
+                    expected_error = "owner and transaction journals disagree" if fault == "nonce" else f"{kind}-candidate.json changed before recovery"
+                    check(fault != "none" and expected_error in str(exc), f"{kind}/{fault} failed at an unrelated boundary: {exc}")
+                    check(manager._tree_identity(target) == before, f"{kind}/{fault} rejection changed the original transaction")
+                    check(candidate.is_file(), f"{kind}/{fault} rejection deleted the candidate")
+                else:
+                    check(fault == "none" and recovered is not None and recovered["status"] == "recovered", f"{kind}/{fault} was not recovered/rejected correctly")
+                    check(not transaction.transaction_root.exists() and not (transaction.managed_root / manager.INSTALL_LOCK).exists(), f"{kind} candidate recovery left owned transaction resources")
+                close_verification.assert_not_called()
+            cases += 1
+    # Exercise finish's actual durable receipt-candidate publication boundary.
+    # There is no product pause hook before receipt claim; the child exits only
+    # when the existing exact-claim API receives this fixed source and target.
+    receipt_target = root / "recovery-receipt-candidate-child"
+    receipt_driver = "\n".join((
+        "import os,sys",
+        "from pathlib import Path",
+        f"sys.path.insert(0, {str(manager.ROOT / 'scripts')!r})",
+        "import provider_manager as manager",
+        f"target = Path({str(receipt_target)!r})",
+        "transaction = manager.InstallTransaction(target, {}, {}, {}, [], [])",
+        "transaction.begin()",
+        "original_claim = manager._provider_cache.claim_path_no_replace",
+        "def stop_before_receipt_claim(source, destination, *, expected_source_identity=None):",
+        "    if Path(source) == transaction.transaction_root / 'receipt-candidate.json' and Path(destination) == transaction.managed_root / manager.INSTALL_RECEIPT:",
+        "        os._exit(73)",
+        "    return original_claim(source, destination, expected_source_identity=expected_source_identity)",
+        "manager._provider_cache.claim_path_no_replace = stop_before_receipt_claim",
+        "transaction.finish({'providers': []}, {'status': 'pass'}, {})",
+    ))
+    child = subprocess.run([sys.executable, "-X", "utf8", "-B", "-c", receipt_driver], capture_output=True, text=True, encoding="utf-8", timeout=30, check=False)
+    check(child.returncode == 73, f"receipt candidate child missed the actual claim: {child.returncode}; {child.stdout}; {child.stderr}")
+    managed = receipt_target / manager.MANAGED_DIRECTORY
+    transaction_root = next(managed.glob(".transaction-*"))
+    marker = manager._load_json(transaction_root / manager.TRANSACTION_MARKER, "interrupted receipt candidate journal")
+    check(marker["state"] == "receipt-candidate-ready", "receipt candidate child did not persist the expected state")
+    check(marker["receipt_target_identity"] == manager._provider_cache.regular_file_cleanup_identity(transaction_root / "receipt-candidate.json"), "receipt candidate child did not durably bind the actual file")
+    recovered = manager._restore_interrupted_installation(receipt_target, catalog={}, lock={}, compatibility={}, specs=[], skills=[])
+    check(recovered is not None and recovered["status"] == "recovered", "interrupted actual receipt candidate was not recovered")
+    check(not transaction_root.exists() and not (managed / manager.INSTALL_LOCK).exists() and not (managed / manager.INSTALL_RECEIPT).exists(), "receipt candidate recovery left a false commit or owned transaction resources")
+    return cases + 1
+
+
 def main() -> int:
     cases = 0
     catalog, lock, compatibility, specs = manager.load_contracts()
@@ -469,6 +970,48 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="provider-manager-selftest-") as directory, test_environment():
         root = Path(directory)
+        cases += check_failure_recovery_edges(root)
+        cases += check_staged_verification_diagnostic(root)
+        cases += check_legacy_cleanup_failure(root)
+        cases += check_python_archive_copy_commands(root)
+        cases += check_bounded_drain_authority(root)
+        cases += check_recovery_publication_candidates(root)
+        if os.name == "nt":
+            readonly_cleanup = root / "readonly-exact-cleanup.idx"
+            readonly_bytes = b"owned readonly Git-pack cleanup fixture\n"
+            readonly_cleanup.write_bytes(readonly_bytes)
+            os.chmod(readonly_cleanup, 0o444)
+            readonly_identity = manager._provider_cache.regular_file_cleanup_identity(readonly_cleanup)
+            readonly_attributes = readonly_cleanup.lstat().st_file_attributes
+            check(readonly_attributes & 1, "readonly cleanup fixture is not read-only")
+            exact_delete_args = {
+                "expected_bytes": readonly_identity["bytes"],
+                "expected_sha256": readonly_identity["sha256"],
+                "expected_identity": (readonly_identity["device"], readonly_identity["inode"]),
+            }
+            for bad_field, bad_value in (
+                ("expected_bytes", readonly_identity["bytes"] + 1),
+                ("expected_sha256", "0" * 64),
+                ("expected_identity", (readonly_identity["device"], readonly_identity["inode"] + 1)),
+            ):
+                changed_args = {**exact_delete_args, bad_field: bad_value}
+                check(
+                    manager._provider_cache.delete_regular_file_if_exact(readonly_cleanup, **changed_args) is False,
+                    f"readonly cleanup accepted changed {bad_field}",
+                )
+                check(
+                    readonly_cleanup.read_bytes() == readonly_bytes
+                    and manager._provider_cache.regular_file_cleanup_identity(readonly_cleanup) == readonly_identity
+                    and readonly_cleanup.lstat().st_file_attributes == readonly_attributes,
+                    f"rejected readonly cleanup changed file or attributes: {bad_field}",
+                )
+            check(
+                manager._provider_cache.delete_regular_file_if_exact(readonly_cleanup, **exact_delete_args) is True
+                and not readonly_cleanup.exists(),
+                "exact readonly Git-pack cleanup did not remove the verified file",
+            )
+            cases += 1
+
         repository_lock_path = manager.LOCK_PATH
         repository_compatibility_path = manager.COMPATIBILITY_PATH
         repository_contract_transaction_root = manager.CONTRACT_TRANSACTION_ROOT
@@ -629,11 +1172,16 @@ def main() -> int:
             cwd: Path,
             timeout: int = manager.DEFAULT_TIMEOUT_SECONDS,
             env: dict[str, str] | None = None,
+            process_started: object | None = None,
+            process_closed: object | None = None,
         ) -> manager.CommandResult:
             del timeout
+            check(process_started is None and process_closed is None, "native command fixture unexpectedly received process callbacks")
             command = [str(value) for value in argv]
             native_commands[active_provider].append(command)
             environment = env or {}
+            if active_provider == "codegraph":
+                check(environment.get("NODE_DISABLE_COMPILE_CACHE") == "1", "CodeGraph verification command did not disable the optional Node compile cache")
             stdout = "{}\n"
             if active_provider == "graphify":
                 output_root = Path(command[command.index("--out") + 1]) / "graphify-out"
@@ -645,6 +1193,8 @@ def main() -> int:
             elif active_provider == "code-review-graph":
                 state = Path(command[command.index("--data-dir") + 1])
                 (state / "fixture-graph.db").write_bytes(b"readonly-graph\n")
+            elif active_provider == "codegraph" and "--version" in command:
+                stdout = spec.version + "\n"
             elif active_provider == "codegraph" and any(
                 Path(value).name == "codegraph_index_bridge.cjs" for value in command
             ):
@@ -695,13 +1245,27 @@ def main() -> int:
                     {"detail": staged_detail},
                 )
                 native_environment = dict(os.environ)
-                checks = manager._verify_capability_fixture(
-                    staged_native,
-                    fixture_root=native_probe / spec.provider_id / "fixture",
-                    environment=native_environment,
-                    results=[],
-                    prepared_fixture=False,
-                )
+                if spec.provider_id == "codegraph":
+                    # Exercise the real environment owner, including version
+                    # and smoke, rather than only its capability helper.
+                    with mock.patch.dict(os.environ, {"NODE_DISABLE_COMPILE_CACHE": "0"}):
+                        verification = manager._verify_provider(
+                            staged_native,
+                            fail_at="",
+                            state_root=native_probe / spec.provider_id / "fixture",
+                            publish_provisional=False,
+                        )
+                        check(os.environ["NODE_DISABLE_COMPILE_CACHE"] == "0", "CodeGraph verification changed its caller environment")
+                    check([row["action"] for row in verification["verification"]] == ["version", "smoke", "fixture-index-query"], "CodeGraph environment probe did not cover version, smoke and index/query")
+                    checks = verification["capability_fixture"]
+                else:
+                    checks = manager._verify_capability_fixture(
+                        staged_native,
+                        fixture_root=native_probe / spec.provider_id / "fixture",
+                        environment=native_environment,
+                        results=[],
+                        prepared_fixture=False,
+                    )
                 check(checks["capabilities"], f"native fixture checks are empty: {spec.provider_id}")
         check(
             any("extract" in command and "--code-only" in command for command in native_commands["graphify"]),
@@ -1764,16 +2328,72 @@ def main() -> int:
         receipt_failure_prepared = root / "failure-receipt-write-prepared"
         receipt_failure_prepared.mkdir()
         make_prepared(receipt_failure_prepared)
-        original_path_write_text = Path.write_text
+        original_receipt_write = manager._write_json_atomic_new
 
-        def reject_durable_failure_receipt(path: Path, *args: object, **kwargs: object) -> int:
+        def reject_durable_failure_receipt(path: Path, *args: object, **kwargs: object) -> object:
             if path.name.startswith("provider-install-failure-") and path.parent.name == manager.MANAGED_DIRECTORY:
                 raise OSError("injected durable receipt write failure")
-            return original_path_write_text(path, *args, **kwargs)
+            return original_receipt_write(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "write_text", reject_durable_failure_receipt):
+        with mock.patch.object(manager, "_write_json_atomic_new", reject_durable_failure_receipt):
             message = expect_failure(receipt_failure_target, receipt_failure_prepared, "stage:graphify")
         check("rollback-incomplete" in message, "durable receipt write failure still claimed rolled-back")
+        check("graphify" in message and "injected durable receipt write failure" in message, "receipt write failure lost the original or secondary error")
+        cases += 1
+
+        # Immutable rollback receipts retain the same restoration result; the
+        # existing append-only cleanup warning records every later failure.
+        for failure_kind in ("retention", "local-receipt", "lock-release", "diagnostic"):
+            failure_transaction = manager.InstallTransaction(
+                root / f"double-failure-{failure_kind}", {}, {}, {}, [], [],
+            )
+            failure_transaction.begin()
+            immutable_payloads: dict[str, bytes] = {}
+            original_atomic_failure_write = manager._write_json_atomic_new
+
+            def failing_receipt_write(path: Path, payload: dict[str, object]) -> object:
+                if failure_kind == "local-receipt" and path.name == "failure-receipt.json":
+                    raise OSError("injected local failure receipt publication failure")
+                if failure_kind == "diagnostic" and path.name.endswith(".warning.json"):
+                    raise OSError("injected cleanup diagnostic publication failure")
+                identity = original_atomic_failure_write(path, payload)
+                if path.name == "failure-receipt.json" or path.name.startswith("provider-install-failure-"):
+                    immutable_payloads[str(path)] = path.read_bytes()
+                return identity
+
+            problem_context = (
+                mock.patch.object(manager, "_retain_owned_failure_receipts", side_effect=OSError("injected receipt retention failure"))
+                if failure_kind in {"retention", "diagnostic"}
+                else mock.patch.object(manager, "_release_install_lock_exact", side_effect=OSError("injected rollback lock release failure"))
+                if failure_kind == "lock-release"
+                else contextlib.nullcontext()
+            )
+            with mock.patch.object(manager, "_write_json_atomic_new", side_effect=failing_receipt_write), problem_context:
+                failed_receipt = failure_transaction.rollback(manager.ProviderError("original graphify stage failure"))
+            check(failed_receipt["status"] == "rollback-incomplete", f"double failure claimed complete rollback: {failure_kind}")
+            check(failed_receipt["error"] == "original graphify stage failure" and failed_receipt["rollback_problems"], f"double failure lost an error: {failure_kind}")
+            check((failure_transaction.managed_root / manager.INSTALL_LOCK).is_dir(), f"double failure released an unresolved lock: {failure_kind}")
+            for raw_path, original_bytes in immutable_payloads.items():
+                check(Path(raw_path).read_bytes() == original_bytes, "double failure rewrote an immutable receipt")
+            check(len(set(immutable_payloads.values())) == 1, "the same rollback published conflicting immutable receipts")
+            warning_path = manager._transaction_cleanup_warning_path(failure_transaction.managed_root, failure_transaction.transaction_id)
+            if failure_kind == "diagnostic":
+                check(not warning_path.exists() and "diagnostic publication failure" in json.dumps(failed_receipt), "failed diagnostic publication was hidden")
+            else:
+                diagnostic = json.loads(warning_path.read_text(encoding="utf-8"))
+                check(diagnostic["transaction_id"] == failed_receipt["installation_id"] and diagnostic["status"] == "deferred", "rollback diagnostic identity or status drifted")
+                check("original graphify stage failure" in json.dumps(diagnostic) and any("injected" in value for value in diagnostic["warnings"]), "durable rollback diagnostic lost an error")
+        cases += 1
+
+        try:
+            try:
+                raise manager.ProviderError("original graphify verification failure")
+            except manager.ProviderError:
+                raise OSError("secondary receipt publication failure")
+        except OSError as secondary_failure:
+            diagnostic = manager._bounded_failure_diagnostic(secondary_failure)
+        check("original graphify verification failure" in diagnostic and "secondary receipt publication failure" in diagnostic, "nested failure diagnostic replaced the original Provider error")
+        check(len(manager._bounded_failure_diagnostic(OSError("x" * 100000)).encode("utf-8")) <= 4096, "nested failure diagnostic is unbounded")
         cases += 1
 
         # Windows scanners can retain a bounded handle briefly after Skill
@@ -1830,9 +2450,10 @@ def main() -> int:
             for row in manager._parse_public_skills()
         }
         fail_skill = list(stable_skills)[len(stable_skills) // 2]
-        original_replace = manager.os.replace
+        original_skill_claim = manager._provider_cache.claim_path_no_replace
+        mid_skill_failures: list[str] = []
 
-        def fail_mid_skill_commit(source: object, destination: object) -> None:
+        def fail_mid_skill_commit(source: object, destination: object, *, expected_source_identity: tuple[int, int] | None = None) -> None:
             source_path = Path(source)
             destination_path = Path(destination)
             if (
@@ -1840,11 +2461,13 @@ def main() -> int:
                 and source_path.name == fail_skill
                 and destination_path == target / fail_skill
             ):
+                mid_skill_failures.append(str(destination_path))
                 raise OSError("injected mid-Skill commit failure")
-            original_replace(source, destination)
+            original_skill_claim(source, destination, expected_source_identity=expected_source_identity)
 
-        with mock.patch.object(manager.os, "replace", side_effect=fail_mid_skill_commit):
-            message = expect_failure(target, prepared, "")
+        with mock.patch.object(manager._provider_cache, "claim_path_no_replace", side_effect=fail_mid_skill_commit):
+            message = expect_failure(target, prepared, "force-transaction")
+        check(mid_skill_failures == [str(target / fail_skill)] and "injected mid-Skill commit failure" in message, "mid-Skill fault did not reach its exact claim boundary")
         check("rolled-back" in message, "mid-Skill commit failure was not rolled back")
         check(runtime_path.read_bytes() == stable_runtime, "Provider state changed after mid-Skill commit failure")
         for name, expected in stable_skills.items():
@@ -1900,6 +2523,10 @@ def main() -> int:
             else:
                 raise AssertionError("cross verification accepted exit-zero malformed Provider CLI JSON")
         cross_runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        # This is a cross-check of the installed transaction, not a new
+        # install attempt with the constructor's unrelated random identity.
+        cross_transaction.transaction_id = cross_runtime["installation_id"]
+        cross_runtime_by_id = {row["id"]: row for row in cross_runtime["providers"]}
         list_success = manager.CommandResult(
             0,
             json.dumps(
@@ -1913,7 +2540,7 @@ def main() -> int:
                             "source_revision": row["provider_source_revision"],
                             "health_status": "healthy",
                         }
-                        for row in cross_runtime["providers"]
+                        for row in [cross_runtime_by_id[provider_id] for provider_id in manager.PROVIDER_IDS]
                     ],
                 }
             ),
@@ -1922,6 +2549,27 @@ def main() -> int:
             False,
             False,
         )
+        doctor_success = manager.CommandResult(
+            0,
+            json.dumps({"status": "pass", "checks": [
+                {"provider_id": provider_id, "status": "pass", "resolution": "managed", "health": {"status": "healthy"}}
+                for provider_id in manager.PROVIDER_IDS
+            ]}), "", False, False, False,
+        )
+        resolve_success = [
+            manager.CommandResult(
+                0,
+                json.dumps({"status": "pass", "provider": {
+                    "id": provider_id, "resolution": "managed",
+                    **{name: cross_runtime_by_id[provider_id][name] for name in ("runtime_root", "executable", "install_receipt")},
+                }}), "", False, False, False,
+            )
+            for provider_id in manager.PROVIDER_IDS
+        ]
+        with mock.patch.object(manager, "_run_bounded", side_effect=[list_success, doctor_success, *resolve_success]) as cross_commands:
+            valid_cross = cross_transaction.cross_verify()
+        check(valid_cross["status"] == "pass" and cross_commands.call_count == 2 + len(manager.PROVIDER_IDS), "valid installed list/doctor/resolve sequence did not complete")
+        check([row["command"] for row in valid_cross["provider_cli_checks"]] == ["list", "doctor", *[f"resolve {provider_id}" for provider_id in manager.PROVIDER_IDS]], "cross-check protocol sequence lost a required Provider")
         doctor_failure = manager.CommandResult(
             1,
             json.dumps(
@@ -1932,6 +2580,14 @@ def main() -> int:
                             "provider_id": "graphify",
                             "status": "failed",
                             "detail": "targeted doctor identity mismatch",
+                            "receipt": {
+                                "status": "invalid-output",
+                                "exit_code": 0,
+                                "timed_out": False,
+                                "truncated": False,
+                                "warnings": ["provider project index exceeds max_output_bytes"],
+                                "stdout": "non-diagnostic-output-marker",
+                            },
                         },
                         *[
                             {"provider_id": provider_id, "status": "pass"}
@@ -1955,6 +2611,11 @@ def main() -> int:
                     and "exit=1" in str(exc),
                     "failed doctor diagnostic did not retain its first failed Provider",
                 )
+                doctor_detail = str(exc).split("detail=", 1)[1]
+                receipt_detail = json.loads(doctor_detail)["receipt"]
+                check(receipt_detail["status"] == "invalid-output" and receipt_detail["exit_code"] == 0, "doctor diagnostic lost the Provider's actual status or zero command exit")
+                check(receipt_detail["timed_out"] is False and receipt_detail["truncated"] is False and receipt_detail["warnings"] == ["provider project index exceeds max_output_bytes"], "doctor diagnostic lost the original receipt warning or process flags")
+                check("non-diagnostic-output-marker" not in str(exc) and len(doctor_detail.encode("utf-8")) <= 1024, "doctor diagnostic copied raw receipt output or exceeded its existing bound")
             else:
                 raise AssertionError("cross verification accepted a failed doctor result")
         cases += 1
@@ -1998,21 +2659,24 @@ def main() -> int:
 
         # A failure during the first atomic Provider replacement must restore
         # the complete pre-transaction Provider/Skill combination.
-        original_replace = manager.os.replace
+        original_provider_claim = manager._provider_cache.claim_path_no_replace
+        provider_claim_failures: list[str] = []
 
-        def fail_first_provider_replace(source: object, destination: object) -> None:
+        def fail_first_provider_replace(source: object, destination: object, *, expected_source_identity: tuple[int, int] | None = None) -> None:
             source_path = Path(source)
             destination_path = Path(destination)
             if (
                 "s" in source_path.parts
                 and specs[0].stage_directory in source_path.parts
-                and destination_path.name == specs[0].physical_directory
+                and destination_path == manager._provider_target(target / manager.MANAGED_DIRECTORY, specs[0])
             ):
+                provider_claim_failures.append(str(destination_path))
                 raise OSError("injected atomic Provider replacement failure")
-            original_replace(source, destination)
+            original_provider_claim(source, destination, expected_source_identity=expected_source_identity)
 
-        with mock.patch.object(manager.os, "replace", side_effect=fail_first_provider_replace):
-            message = expect_failure(target, prepared, "")
+        with mock.patch.object(manager._provider_cache, "claim_path_no_replace", side_effect=fail_first_provider_replace):
+            message = expect_failure(target, prepared, "force-transaction")
+        check(len(provider_claim_failures) == 1 and "injected atomic Provider replacement failure" in message, "Provider claim fault did not reach its intended boundary")
         check("rolled-back" in message, "Provider replacement failure was not rolled back")
         check(runtime_path.read_bytes() == stable_runtime, "runtime changed after Provider replacement failure")
         check((target / "wuyong-task-wizard" / "SKILL.md").read_bytes() == stable_skill, "Skills changed after Provider replacement failure")
@@ -2606,6 +3270,7 @@ def main() -> int:
 
         check(first_prepare["misses"] > 0 and second_prepare["misses"] == 0, "second cache preparation did not reuse content")
         check(second_prepare["hits"] == second_prepare["objects"], "cache reuse hit count is incomplete")
+        cases += check_cache_manifest_preparation_time(root, flat_cache, cache_lock)
         prepare_interrupt_lock = root / "cache-prepare-interrupt-lock.json"
         prepare_interrupt_lock.write_text(json.dumps(cache_lock), encoding="utf-8")
         prepare_interrupt_driver = root / "cache-prepare-interrupt.py"
@@ -2634,6 +3299,9 @@ def main() -> int:
                 cache_lock,
             )
             (interrupted_flat / retired_dependency.name).unlink()
+            if prepare_pause == "cache-prepare-manifest-intent-prepared":
+                (interrupted_flat / "new_candidate-1.0-py3-none-any.whl").write_bytes(b"new verified cache candidate")
+            baseline_manifest = manager._provider_cache.load_and_verify(interrupted_cache, cache_lock)
             ready_path = root / f"{prepare_pause}.ready.json"
             child_environment = dict(os.environ)
             child_environment.update(
@@ -2667,13 +3335,24 @@ def main() -> int:
                 ready_path.is_file() and child.poll() is None,
                 f"cache prepare child did not reach {prepare_pause}",
             )
+            pending_before_retry = manager._provider_cache._cache_owner(interrupted_cache, create=False).get("manifest_publish_intent")
             child.kill()
             child.communicate(timeout=30)
-            retried = manager._provider_cache.prepare_from_flat(
-                interrupted_cache,
-                interrupted_flat,
-                cache_lock,
-            )
+            # Deterministically cross the clock boundary; the production bug
+            # used to pass only when kill/retry happened in the same UTC second.
+            with mock.patch.object(manager._provider_cache, "_utc_now", return_value="2099-12-31T23:59:59Z"):
+                retried = manager._provider_cache.prepare_from_flat(
+                    interrupted_cache,
+                    interrupted_flat,
+                    cache_lock,
+                )
+            if prepare_pause == "cache-prepare-manifest-intent-prepared":
+                recovered_manifest = manager._provider_cache.load_and_verify(interrupted_cache, cache_lock)
+                prepared_at = pending_before_retry["prepared_at"]
+                new_row = next(row for row in recovered_manifest["objects"] if row["logical_path"].endswith("new_candidate-1.0-py3-none-any.whl"))
+                check(new_row["verified_at"] == prepared_at and all(row["retired_at"] == prepared_at for row in recovered_manifest["retired_objects"]), "retry regenerated the bound verification/retirement time")
+                previous_rows = {row["logical_path"]: row for row in baseline_manifest["objects"]}
+                check(all(row["verified_at"] == previous_rows[row["logical_path"]]["verified_at"] for row in recovered_manifest["objects"] if row["logical_path"] in previous_rows), "pending preparation changed a published row's verification time")
             check(
                 retried["status"] == "prepared"
                 and manager._provider_cache._cache_owner(interrupted_cache, create=False)["prune_intents"][0]["state"]
@@ -2903,11 +3582,12 @@ def main() -> int:
             )
             child.kill()
             child.communicate(timeout=30)
-            recovered_prune = manager._provider_cache.prune(
-                prune_state_cache,
-                prune_state_active_lock,
-                [prune_state_inactive],
-            )
+            with mock.patch.object(manager._provider_cache, "_utc_now", return_value="2099-12-31T23:59:59Z"):
+                recovered_prune = manager._provider_cache.prune(
+                    prune_state_cache,
+                    prune_state_active_lock,
+                    [prune_state_inactive],
+                )
             recovered_manifest = manager._provider_cache.load_and_verify(
                 prune_state_cache,
                 prune_state_active_lock,
@@ -2975,33 +3655,45 @@ def main() -> int:
         flat_requirement.write_bytes(saved_flat_requirement)
         # A legacy/self-signed manifest without the prior durable deletion
         # inventory may reuse no deletion authority, even when its own digest
-        # is recomputed and every content object still exists.
+        # is recomputed and every content object still exists.  Slot generation
+        # is transport metadata, stripped by the real manifest loader before
+        # semantic digest validation; it must not mask this ownership test.
         migratable = json.loads(original_manifest)
         migratable.pop("owned_objects")
         migratable["manifest_digest"] = manager._provider_cache._canonical_digest(
-            {key: value for key, value in migratable.items() if key != "manifest_digest"}
+            {key: value for key, value in migratable.items() if key not in {"manifest_digest", "cache_state_generation"}}
         )
         manifest_path.write_text(json.dumps(migratable, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        rejected_cache_identity = manager._tree_cleanup_identity(controlled_cache)
         try:
-            manager._provider_cache.prepare_from_flat(controlled_cache, flat_cache, cache_lock)
-        except manager._provider_cache.CacheError as exc:
-            check("deletion authority" in str(exc), "legacy manifest without durable ownership failed for the wrong reason")
-        else:
-            raise AssertionError("legacy manifest without durable ownership granted cache deletion authority")
-        manifest_path.write_bytes(original_manifest)
+            try:
+                manager._provider_cache.prepare_from_flat(controlled_cache, flat_cache, cache_lock)
+            except manager._provider_cache.CacheError as exc:
+                check(str(exc) == "existing controlled cache deletion authority is malformed", "legacy manifest without durable ownership failed for the wrong reason")
+            else:
+                raise AssertionError("legacy manifest without durable ownership granted cache deletion authority")
+            check(manager._tree_cleanup_identity(controlled_cache) == rejected_cache_identity, "rejected legacy manifest changed cache objects, state or ownership")
+        finally:
+            manifest_path.write_bytes(original_manifest)
+        check(manager._provider_cache.load_and_verify(controlled_cache, cache_lock)["manifest_digest"] == json.loads(original_manifest)["manifest_digest"], "restoring legacy-manifest fixture did not recover the original usable cache")
         forged = json.loads(original_manifest)
         forged["owners"] = [{"kind": "provider-lock", "lock_digest": "sha256:" + "0" * 64}]
         forged["manifest_digest"] = manager._provider_cache._canonical_digest(
-            {key: value for key, value in forged.items() if key != "manifest_digest"}
+            {key: value for key, value in forged.items() if key not in {"manifest_digest", "cache_state_generation"}}
         )
         manifest_path.write_text(json.dumps(forged, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        rejected_owner_identity = manager._tree_cleanup_identity(controlled_cache)
         try:
-            manager._provider_cache.prepare_from_flat(controlled_cache, flat_cache, cache_lock)
-        except manager._provider_cache.CacheError as exc:
-            check("identity cannot be proven" in str(exc), "forged previous cache manifest failed for the wrong reason")
-        else:
-            raise AssertionError("forged previous cache manifest expanded deletion authority")
-        manifest_path.write_bytes(original_manifest)
+            try:
+                manager._provider_cache.prepare_from_flat(controlled_cache, flat_cache, cache_lock)
+            except manager._provider_cache.CacheError as exc:
+                check(str(exc) == "existing controlled cache manifest identity cannot be proven", "forged previous cache manifest failed for the wrong reason")
+            else:
+                raise AssertionError("forged previous cache manifest expanded deletion authority")
+            check(manager._tree_cleanup_identity(controlled_cache) == rejected_owner_identity, "rejected owner forgery changed cache objects, state or ownership")
+        finally:
+            manifest_path.write_bytes(original_manifest)
+        check(manager._provider_cache.load_and_verify(controlled_cache, cache_lock)["manifest_digest"] == json.loads(original_manifest)["manifest_digest"], "restoring owner-forgery fixture did not recover the original usable cache")
         dependency_hidden = dependency.with_suffix(".missing")
         os.replace(dependency, dependency_hidden)
         try:
@@ -3102,13 +3794,13 @@ def main() -> int:
         race_sentinel.write_bytes(b"outside-must-not-change\n")
         original_claim_directory = manager._provider_cache._claim_directory_no_replace
 
-        def claim_after_replacement(source: Path, destination: Path) -> None:
+        def claim_after_replacement(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
             try:
                 os.symlink(race_outside, destination, target_is_directory=True)
             except OSError:
                 destination.mkdir()
                 (destination / "attacker-owned.bin").write_bytes(b"preserve\n")
-            original_claim_directory(source, destination)
+            original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
 
         with mock.patch.object(
             manager._provider_cache,
@@ -3199,14 +3891,14 @@ def main() -> int:
             )
         incomplete_destination = root / "cache-view-incomplete"
 
-        def claim_after_file_loss(source: Path, destination: Path) -> None:
+        def claim_after_file_loss(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
             removable = next(
                 child
                 for child in source.rglob("*")
                 if child.is_file()
             )
             removable.unlink()
-            original_claim_directory(source, destination)
+            original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
 
         with mock.patch.object(
             manager._provider_cache,
@@ -3271,13 +3963,18 @@ def main() -> int:
         unknown_digest_path.write_bytes(unknown_content)
         owned_manifest["owned_objects"] = sorted(set(owned_manifest["owned_objects"]) | {unknown_digest})
         owned_manifest["manifest_digest"] = manager._provider_cache._canonical_digest(
-            {key: value for key, value in owned_manifest.items() if key != "manifest_digest"}
+            {key: value for key, value in owned_manifest.items() if key not in {"manifest_digest", "cache_state_generation"}}
         )
         owned_manifest_path.write_text(json.dumps(owned_manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-        malicious_prune = manager._provider_cache.prune(controlled_cache, cache_lock, [])
-        check(malicious_prune["removed_objects"] == 0, "bare owned digest granted cache deletion authority")
-        check(unknown_digest_path.read_bytes() == unknown_content, "malicious manifest deleted an unknown CAS object")
-        owned_manifest_path.write_bytes(owned_manifest_original)
+        malicious_cache_identity = manager._tree_cleanup_identity(controlled_cache)
+        try:
+            malicious_prune = manager._provider_cache.prune(controlled_cache, cache_lock, [])
+            check(malicious_prune["removed_objects"] == 0, "bare owned digest granted cache deletion authority")
+            check(unknown_digest_path.read_bytes() == unknown_content, "malicious manifest deleted an unknown CAS object")
+            check(manager._tree_cleanup_identity(controlled_cache) == malicious_cache_identity, "untrusted ownership metadata changed cache state during protected prune")
+        finally:
+            owned_manifest_path.write_bytes(owned_manifest_original)
+        check(manager._provider_cache.load_and_verify(controlled_cache, cache_lock)["manifest_digest"] == json.loads(owned_manifest_original)["manifest_digest"], "restoring bare-ownership fixture did not recover the original usable cache")
 
         # A later verified prepare is the only operation that can retire a
         # formerly referenced object and create the matching structured row
@@ -3316,7 +4013,6 @@ def main() -> int:
                     "schema_version": "wuyong-provider-install-receipt/v1",
                     "status": "success",
                     "installation_id": "cache-active-fixture",
-                    "lock_digest": manager._provider_cache.lock_digest(cache_lock),
                     "providers": [
                         {
                             "id": row["id"],
@@ -3331,6 +4027,24 @@ def main() -> int:
         protected_prune = manager._provider_cache.prune(controlled_cache, cache_lock, [active_root])
         check(protected_prune["active_reference"] and retired_object.is_file(), "active cache object was pruned")
         active_receipt_bytes = active_receipt.read_bytes()
+        canonical_active_receipt = json.loads(active_receipt_bytes)
+        check("lock_digest" not in canonical_active_receipt and protected_prune["status"] == "protected-active", "canonical v1 receipt without top-level Lock digest was not protected")
+        protected_cache_identity = manager._tree_cleanup_identity(controlled_cache)
+        consistent_digest_receipt = dict(canonical_active_receipt, lock_digest=manager._provider_cache.lock_digest(cache_lock))
+        active_receipt.write_text(json.dumps(consistent_digest_receipt), encoding="utf-8")
+        consistent_prune = manager._provider_cache.prune(controlled_cache, cache_lock, [active_root])
+        check(consistent_prune["status"] == "protected-active" and consistent_prune["active_reference"] is True, "consistent optional receipt digest was not protected")
+        for field, value in (
+            ("lock_digest", None), ("lock_digest", "sha256:" + "0" * 64),
+            ("schema_version", "unexpected/v1"), ("status", "failed"),
+            ("installation_id", "different-installation"),
+        ):
+            invalid_receipt = dict(canonical_active_receipt, **{field: value})
+            active_receipt.write_text(json.dumps(invalid_receipt), encoding="utf-8")
+            invalid_prune = manager._provider_cache.prune(controlled_cache, cache_lock, [active_root])
+            check(invalid_prune["status"] == "protected-ambiguous-active" and invalid_prune["active_reference"] is False, f"inconsistent active receipt {field} was accepted")
+            check(manager._tree_cleanup_identity(controlled_cache) == protected_cache_identity, "invalid active receipt changed cache objects or ownership")
+        active_receipt.write_bytes(active_receipt_bytes)
         malformed_active_receipt = json.loads(active_receipt_bytes)
         malformed_active_receipt["providers"].append(dict(malformed_active_receipt["providers"][0]))
         active_receipt.write_text(json.dumps(malformed_active_receipt), encoding="utf-8")
@@ -3465,8 +4179,25 @@ def main() -> int:
         )
         cache_transaction_root = cache_stage.parent
         cache_marker_path = cache_transaction_root / manager.TRANSACTION_MARKER
-        cache_marker_bytes = cache_marker_path.read_bytes()
-        cache_marker = json.loads(cache_marker_bytes.decode("utf-8"))
+        cache_marker = manager._load_json(cache_marker_path, "interrupted cache materialization journal")
+        staged_cache_identity = manager._tree_cleanup_identity(cache_transaction_root)
+        staged_cache_report = manager._validate_transaction_cache_stage(cache_transaction_root, cache_marker, cache_lock)
+        check(staged_cache_report["record"]["nonce"] == cache_marker["transaction_id"] and staged_cache_report["expected_files"], "canonical staged cache fixture did not establish valid ownership")
+        check(not (cache_transaction_root / "cache-view").exists(), "staged cache fixture unexpectedly published its final view")
+        for cleanup_state in ("rollback-cleanup-ready", "recovery-cleanup-ready", "cleanup-started"):
+            cleanup_marker = dict(cache_marker, state=cleanup_state)
+            cleanup_stage = manager._validate_transaction_cache_stage(cache_transaction_root, cleanup_marker, cache_lock, allow_cleanup_progress=cleanup_state == "cleanup-started")
+            check(cleanup_stage["expected_files"] == staged_cache_report["expected_files"], "cleanup state lost the exact unpublished cache stage")
+        for final_field in ("directory_identities", "file_identities"):
+            for final_value in (None, {}):
+                claimed_final = dict(cache_marker, state="cleanup-started")
+                claimed_final["cache_materialization"] = dict(cache_marker["cache_materialization"], **{final_field: final_value})
+                try:
+                    manager._validate_transaction_cache_stage(cache_transaction_root, claimed_final, cache_lock, allow_cleanup_progress=True)
+                except manager.ProviderError as exc:
+                    check(str(exc) == "Provider transaction cache materialization state does not match its final view", "explicit final-view identity failed at an unrelated boundary")
+                else:
+                    raise AssertionError("explicit null/empty final-view identity was treated as unpublished")
         unregistered_cache_marker = dict(cache_marker)
         unregistered_cache_marker.pop("cache_materialization", None)
         try:
@@ -3488,14 +4219,15 @@ def main() -> int:
                 cache_lock,
             )
         except manager.ProviderError as exc:
-            check("does not match" in str(exc), "cache-materialized state without final view failed for the wrong reason")
+            check(str(exc) == "Provider transaction cache materialization state does not match its final view", "cache-materialized state without final view failed for the wrong reason")
         else:
             raise AssertionError("cache-materialized state without a final exact view was accepted")
+        check(manager._tree_cleanup_identity(cache_transaction_root) == staged_cache_identity, "rejected cache state changed its stage, journal or unknown objects")
         check(
             manager._provider_cache.materialization_stage_is_owned(
                 cache_stage,
                 destination=cache_stage.parent / "cache-view",
-                nonce=cache_stage.parent.name.removeprefix(".transaction-") + "0" * 20,
+                nonce=cache_marker["transaction_id"][:-1] + ("0" if cache_marker["transaction_id"][-1] != "0" else "1"),
                 lock_digest_value=manager._canonical_digest(cache_lock),
                 expected_files=manager._provider_cache.materialization_expected_files(retired_manifest),
                 expected_staging_parent_identity=tuple(
@@ -3507,6 +4239,10 @@ def main() -> int:
                         "candidate_directory_identities"
                     ].items()
                 },
+                expected_file_identities={
+                    key: tuple(value)
+                    for key, value in cache_marker["cache_materialization"]["candidate_file_identities"].items()
+                },
             )
             is False,
             "cache stage accepted an intentionally wrong transaction nonce",
@@ -3514,6 +4250,7 @@ def main() -> int:
         cache_candidate = next(cache_stage.iterdir())
         cache_unknown_transaction_file = cache_transaction_root / "s" / "unknown-user-sentinel.bin"
         cache_unknown_transaction_file.write_bytes(b"preserve-unknown-transaction-content\n")
+        unknown_transaction_identity = manager._tree_cleanup_identity(cache_transaction_root)
         try:
             manager._restore_interrupted_installation(
                 cache_interrupt_target,
@@ -3524,13 +4261,14 @@ def main() -> int:
                 skills=[],
             )
         except manager.ProviderError as exc:
-            check("payload identity changed" in str(exc), "unknown nested transaction file failed for the wrong reason")
+            check(str(exc) == "Provider staging contains unknown residual entries; preserved", "unknown nested transaction file failed for the wrong reason")
         else:
             raise AssertionError("unknown nested transaction file was deleted during recovery")
         check(
             cache_unknown_transaction_file.read_bytes() == b"preserve-unknown-transaction-content\n",
             "unknown nested transaction file was not preserved",
         )
+        check(manager._tree_cleanup_identity(cache_transaction_root) == unknown_transaction_identity, "unknown Provider-stage rejection changed the transaction or cache stage")
         cache_unknown_transaction_file.unlink()
         cache_unknown_file = cache_candidate / "unknown-user-sentinel.bin"
         cache_unknown_file.write_bytes(b"preserve-unknown\n")
@@ -3584,6 +4322,20 @@ def main() -> int:
             raise AssertionError("tampered cache stage file was deleted during recovery")
         check(cache_known_file.read_bytes() == b"tampered-known-cache-file\n", "tampered cache stage file was not preserved")
         cache_known_file.write_bytes(cache_known_bytes)
+        held_cache_file = root / "held-known-cache-stage-file"
+        cache_known_file.rename(held_cache_file)
+        cache_known_file.write_bytes(cache_known_bytes)
+        try:
+            try:
+                manager._restore_interrupted_installation(cache_interrupt_target, catalog={}, lock=cache_lock, compatibility={}, specs=[], skills=[])
+            except manager.ProviderError as exc:
+                check("ownership cannot be proven" in str(exc), "same-content cache file replacement failed for the wrong reason")
+            else:
+                raise AssertionError("same-content replacement acquired the original cache file identity")
+            check(cache_known_file.read_bytes() == cache_known_bytes and held_cache_file.is_file(), "cache inode rejection changed either file")
+        finally:
+            cache_known_file.unlink()
+            held_cache_file.rename(cache_known_file)
         recovered_cache_stage = manager._restore_interrupted_installation(
             cache_interrupt_target,
             catalog={},
@@ -3602,6 +4354,7 @@ def main() -> int:
             and not list(cache_managed.glob(".transaction-*")),
             "interrupted cache materialization left owned transaction debris",
         )
+        cases += check_finished_cache_view_cleanup(root, controlled_cache, cache_lock)
         manager._provider_cache.REPOSITORY_ROOT = original_cache_repository_root
         cases += 1
 
@@ -3625,29 +4378,35 @@ def main() -> int:
                 defer_finalize=True,
             )
             legacy_target = codex_home / "skills" / "cli-anything"
+            prepared_source = transaction.target_root.parent / f"prepared-legacy-{transaction.transaction_id}"
+            prepared_source.mkdir()
+            (prepared_source / "sentinel.txt").write_text("owned\n", encoding="utf-8")
             ownership = transaction._claim_pending_path_install(
                 "cli-anything",
                 target=legacy_target,
                 expected_parent=codex_home / "skills",
+                prepared_source=prepared_source,
             )
-            (legacy_target / "sentinel.txt").write_text("owned\n", encoding="utf-8")
             return legacy_target, ownership.marker
 
         receipt_failure_root = root / "finish-receipt-failure"
         receipt_failure = manager.InstallTransaction(receipt_failure_root, {}, {}, {}, [], [])
         receipt_failure.begin()
         failed_legacy_target, _failed_marker = claimed_legacy(receipt_failure, "legacy-codex")
-        original_replace_for_receipt = manager.os.replace
+        original_claim_for_receipt = manager._provider_cache.claim_path_no_replace
+        final_receipt_failures: list[str] = []
 
-        def fail_final_receipt(source: object, destination: object) -> None:
+        def fail_final_receipt(source: object, destination: object, *, expected_source_identity: tuple[int, int] | None = None) -> None:
             if Path(destination) == receipt_failure.managed_root / manager.INSTALL_RECEIPT:
+                final_receipt_failures.append(str(destination))
                 raise OSError("injected final receipt write failure")
-            original_replace_for_receipt(source, destination)
+            original_claim_for_receipt(source, destination, expected_source_identity=expected_source_identity)
 
         try:
-            with mock.patch.object(manager.os, "replace", fail_final_receipt):
+            with mock.patch.object(manager._provider_cache, "claim_path_no_replace", fail_final_receipt):
                 receipt_failure.finish({"providers": []}, {"status": "pass"}, {})
-        except OSError as exc:
+        except manager.ProviderError as exc:
+            check(len(final_receipt_failures) == 1 and "injected final receipt write failure" in str(exc), "final receipt fault did not reach its intended boundary")
             failure_report = receipt_failure.rollback(exc)
         else:
             raise AssertionError("final receipt write failure unexpectedly committed")
@@ -3684,15 +4443,18 @@ def main() -> int:
         marker_transaction = manager.InstallTransaction(marker_root, {}, {}, {}, [], [])
         marker_transaction.begin()
         marker_legacy_target, marker_path = claimed_legacy(marker_transaction, "legacy-codex")
-        original_unlink = Path.unlink
+        original_exact_delete = manager._delete_file_from_durable_identity
+        marker_cleanup_failures: list[str] = []
 
         def fail_marker_cleanup(path: Path, *args: object, **kwargs: object) -> object:
             if path == marker_path:
+                marker_cleanup_failures.append(str(path))
                 raise OSError("injected marker cleanup failure")
-            return original_unlink(path, *args, **kwargs)
+            return original_exact_delete(path, *args, **kwargs)
 
-        with mock.patch.object(Path, "unlink", fail_marker_cleanup):
+        with mock.patch.object(manager, "_delete_file_from_durable_identity", fail_marker_cleanup):
             marker_receipt = marker_transaction.finish({"providers": []}, {"status": "pass"}, {})
+        check(marker_cleanup_failures == [str(marker_path)], "legacy marker cleanup fault missed its exact owned file")
         check(marker_receipt["status"] == "success" and marker_receipt["legacy_marker_cleanup"]["warnings"], "legacy marker cleanup failure was not reported")
         check(marker_legacy_target.is_dir() and marker_path.is_file(), "legacy marker cleanup failure removed the committed target or marker")
         check(marker_transaction.rollback(OSError("post-commit diagnostic"))["status"] == "not-applicable-after-commit", "marker cleanup failure enabled a false rollback")
@@ -3701,9 +4463,15 @@ def main() -> int:
         unknown_cleanup = manager.InstallTransaction(unknown_cleanup_root, {}, {}, {}, [], [])
         unknown_cleanup.begin()
         unknown_child = unknown_cleanup.transaction_root / "unknown-user-child"
-        unknown_child.mkdir()
-        (unknown_child / "sentinel.txt").write_text("preserve\n", encoding="utf-8")
-        unknown_receipt = unknown_cleanup.finish({"providers": []}, {"status": "pass"}, {})
+        original_unknown_cleanup = unknown_cleanup._cleanup_success
+
+        def cleanup_after_unknown_output() -> dict[str, object]:
+            unknown_child.mkdir()
+            (unknown_child / "sentinel.txt").write_text("preserve\n", encoding="utf-8")
+            return original_unknown_cleanup()
+
+        with mock.patch.object(unknown_cleanup, "_cleanup_success", side_effect=cleanup_after_unknown_output):
+            unknown_receipt = unknown_cleanup.finish({"providers": []}, {"status": "pass"}, {})
         check(unknown_receipt["transaction_cleanup"]["status"] == "deferred", "unknown live cleanup child was not reported")
         check((unknown_child / "sentinel.txt").read_text(encoding="utf-8") == "preserve\n", "unknown live cleanup child was deleted")
 
@@ -3980,7 +4748,12 @@ def main() -> int:
                 check(tampered_provider.read_text(encoding="utf-8") == "preserve\n", "tampered Provider payload was deleted")
                 tampered_provider.unlink()
             failed_code, failed_out, failed_error = interrupt_command(pause="", fail_at="cross")
-            check(failed_code != 0 and "rolled-back" in (failed_error + failed_out), f"post-reconcile rollback failed: {rollback_pause}")
+            check(
+                failed_code != 0 and "rolled-back" in (failed_error + failed_out),
+                f"post-reconcile rollback failed: {rollback_pause}; exit={failed_code}; "
+                f"stdout={manager._bounded_verification_diagnostic(failed_out, 2048)!r}; "
+                f"stderr={manager._bounded_verification_diagnostic(failed_error, 2048)!r}",
+            )
             check((managed_interrupt / manager.RUNTIME_MANIFEST).read_bytes() == baseline_runtime, f"runtime was not restored: {rollback_pause}")
             check((managed_interrupt / manager.INSTALL_RECEIPT).read_bytes() == baseline_receipt, f"receipt was not restored: {rollback_pause}")
             check(
@@ -4139,8 +4912,9 @@ def main() -> int:
             "    return {'provider_id':provider_id,'staging_root':str(staging_root or '')}\n"
             "def installed(self, provider_id, plan, claim_target):\n"
             "    target=(self.context.codex_home/'skills'/'cli-anything') if provider_id=='cli-anything' else pm._legacy_adapters._ralph_environment_paths(self.context.codex_home,self.context.platform)[0]; parent=target.parent\n"
-            "    claim_target(provider_id,target=target,expected_parent=parent)\n"
-            "    (target/'fake-provider.json').write_text(json.dumps({'schema_version':'test-fixed','provider_id':provider_id})+'\\n',encoding='utf-8')\n"
+            "    prepared=Path(plan['staging_root'])/'prepared-source'; prepared.mkdir()\n"
+            "    (prepared/'fake-provider.json').write_text(json.dumps({'schema_version':'test-fixed','provider_id':provider_id})+'\\n',encoding='utf-8')\n"
+            "    claim_target(provider_id,target=target,expected_parent=parent,prepared_source=prepared)\n"
             "    return True,''\n"
             "pm._legacy_adapters.LegacyProviderAdapter.detect=detected\n"
             "pm._legacy_adapters.LegacyProviderAdapter.plan_install=planned\n"
@@ -4378,45 +5152,52 @@ def main() -> int:
         existing_receipt_path = existing_managed / manager.LEGACY_INSTALL_RECEIPT
         existing_receipt_bytes = existing_receipt_path.read_bytes()
         existing_receipt = json.loads(existing_receipt_bytes)
-        check(
-            manager._published_legacy_installation_is_complete(
-                existing_codex,
-                transaction_id=existing_receipt["installation_id"],
-                lock_nonce=existing_receipt["lock_nonce"],
-                owner=existing_owner,
-                claims=[],
-            ),
-            "valid claim-free required legacy receipt was rejected",
-        )
-        tampered_receipt = copy.deepcopy(existing_receipt)
-        tampered_receipt["providers"][0]["required"] = False
-        tampered_receipt["legacy_report"]["providers"][0]["required"] = False
-        existing_receipt_path.write_text(json.dumps(tampered_receipt) + "\n", encoding="utf-8")
-        check(
-            not manager._published_legacy_installation_is_complete(
-                existing_codex,
-                transaction_id=existing_receipt["installation_id"],
-                lock_nonce=existing_receipt["lock_nonce"],
-                owner=existing_owner,
-                claims=[],
-            ),
-            "tampered required flag was accepted in a claim-free legacy receipt",
-        )
-        existing_receipt_path.write_bytes(existing_receipt_bytes)
-        existing_target = existing_codex / "skills" / "cli-anything"
-        hidden_target = existing_codex / "skills" / "cli-anything-hidden-for-test"
-        os.rename(existing_target, hidden_target)
-        check(
-            not manager._published_legacy_installation_is_complete(
-                existing_codex,
-                transaction_id=existing_receipt["installation_id"],
-                lock_nonce=existing_receipt["lock_nonce"],
-                owner=existing_owner,
-                claims=[],
-            ),
-            "disappeared pre-existing required Provider was accepted without a claim",
-        )
-        os.rename(hidden_target, existing_target)
+        # The child intentionally substitutes a fixed local Provider.  Use
+        # its same detector here while keeping all receipt/owner checks real.
+        fixture_detector_tree = ast.parse(legacy_driver.read_text(encoding="utf-8"))
+        fixture_detector = next(node for node in fixture_detector_tree.body if isinstance(node, ast.FunctionDef) and node.name == "detected")
+        fixture_namespace = {"pm": manager}
+        exec(compile(ast.Module(body=[fixture_detector], type_ignores=[]), str(legacy_driver), "exec"), fixture_namespace)
+        with mock.patch.object(manager._legacy_adapters.LegacyProviderAdapter, "detect", fixture_namespace["detected"]):
+            check(
+                manager._published_legacy_installation_is_complete(
+                    existing_codex,
+                    transaction_id=existing_receipt["installation_id"],
+                    lock_nonce=existing_receipt["lock_nonce"],
+                    owner=existing_owner,
+                    claims=[],
+                ),
+                "valid claim-free required legacy receipt was rejected",
+            )
+            tampered_receipt = copy.deepcopy(existing_receipt)
+            tampered_receipt["providers"][0]["required"] = False
+            tampered_receipt["legacy_report"]["providers"][0]["required"] = False
+            existing_receipt_path.write_text(json.dumps(tampered_receipt) + "\n", encoding="utf-8")
+            check(
+                not manager._published_legacy_installation_is_complete(
+                    existing_codex,
+                    transaction_id=existing_receipt["installation_id"],
+                    lock_nonce=existing_receipt["lock_nonce"],
+                    owner=existing_owner,
+                    claims=[],
+                ),
+                "tampered required flag was accepted in a claim-free legacy receipt",
+            )
+            existing_receipt_path.write_bytes(existing_receipt_bytes)
+            existing_target = existing_codex / "skills" / "cli-anything"
+            hidden_target = existing_codex / "skills" / "cli-anything-hidden-for-test"
+            os.rename(existing_target, hidden_target)
+            check(
+                not manager._published_legacy_installation_is_complete(
+                    existing_codex,
+                    transaction_id=existing_receipt["installation_id"],
+                    lock_nonce=existing_receipt["lock_nonce"],
+                    owner=existing_owner,
+                    claims=[],
+                ),
+                "disappeared pre-existing required Provider was accepted without a claim",
+            )
+            os.rename(hidden_target, existing_target)
         retry_code, retry_out, retry_error = legacy_interrupt_run(existing_codex, existing_home, "")
         check(retry_code == 0, f"claim-free required legacy recovery failed: {retry_error or retry_out}")
         cases += 1
@@ -4463,6 +5244,29 @@ def main() -> int:
         )
         extreme_root = root / ("extreme-" + "x" * 80) / ("y" * 80) / ("z" * 80)
         if os.name == "nt":
+            # Actual Graphify AST outputs are longer than its payload paths.
+            # These lexical candidates never create directories or downloads.
+            graphify_budget_prefix = Path(root.anchor) / "codex" / ("graphify-budget-" + root.name[-8:])
+            def graphify_budget_root(length: int) -> Path:
+                candidate = graphify_budget_prefix / ("r" * (length - len(str(graphify_budget_prefix)) - 1))
+                check(len(str(candidate)) == length and not candidate.exists(), "Graphify budget fixture root is not fresh or has the wrong length")
+                return candidate
+            for length in (80, 82):
+                real_budget = manager._preflight_windows_path_budget(graphify_budget_root(length), specs, prepared_root=None, cache_manifest=None)
+                check(real_budget["longest"] == length + 206 and real_budget["provider_id"] == "graphify" and real_budget["phase"] == "stage", "Graphify budget omitted its atomic verification-cache path")
+            for length in (83, 93):
+                rejected_root = graphify_budget_root(length)
+                rejected_args = manager.build_parser().parse_args(["install", "--target-root", str(rejected_root)])
+                with mock.patch.object(manager, "_preflight", return_value=(Path(sys.executable), None)), mock.patch.object(manager.InstallTransaction, "begin", side_effect=AssertionError("begin must follow path preflight")) as begin_probe:
+                    try:
+                        manager.install(rejected_args)
+                    except manager.ProviderError as exc:
+                        check("windows-path-budget-exceeded" in str(exc) and str(length + 206) in str(exc), "Graphify verification path failed for the wrong budget")
+                    else:
+                        raise AssertionError("over-budget Graphify verification root was admitted")
+                check(begin_probe.call_count == 0 and not rejected_root.exists(), "Graphify path rejection began an installation or wrote its root")
+            prepared_budget = manager._preflight_windows_path_budget(graphify_budget_root(93), specs, prepared_root=prepared, cache_manifest=None)
+            check(prepared_budget["status"] == "pass", "prepared fixture inherited the real Graphify AST cache layout")
             check(budget["status"] == "pass" and budget["longest"] <= manager.WINDOWS_PROVIDER_PATH_BUDGET, "realistic Windows path was rejected")
             extreme_args = install_args(extreme_root, prepared)
             try:

@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-09-05T14:25:43Z",
+  "generated_at": "2026-09-06T04:47:46Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -112,7 +112,7 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:d0f03f9a107178cef13699132b52adcfe1f6ac8fd836103c060b87d2168028b6",
+      "source_hash": "sha256:4732cd746931f8a6dfd84634e071012a5484b32f5993488c9c77295a6530e775",
       "sync_status": "PASS",
       "uses_git": true,
       "version": "4.24.0",
@@ -856,7 +856,7 @@
       "risk_level": "high",
       "role": "workflow-runtime",
       "runs_commands": true,
-      "source_hash": "sha256:152cb87fe126ed32431aad043985d0e8c25de6fe6febe9f8f6e545fa0b02d5a2",
+      "source_hash": "sha256:51b56f899d8f2b1ef750593c1bf9840a79e42500fd7c7736965ebc812a2ed7e4",
       "sync_status": "PASS",
       "uses_git": false,
       "version": "3.7.2",

@@ -545,9 +545,51 @@ def delete_regular_file_if_exact(
             set_information.restype = wintypes.BOOL
             disposition = _FileDispositionInformation(True)
             native_handle = wintypes.HANDLE(msvcrt.get_osfhandle(descriptor))
-            if not set_information(native_handle, 4, ctypes.byref(disposition), ctypes.sizeof(disposition)):
+            if set_information(native_handle, 4, ctypes.byref(disposition), ctypes.sizeof(disposition)):
+                return True
+
+            # Git pack files are normally read-only.  Only after the exact
+            # opened bytes and identity have passed may that attribute be
+            # ignored for deletion; no path-based chmod can touch a replacement.
+            class _FileAttributeTagInformation(ctypes.Structure):
+                _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
+
+            get_information = kernel32.GetFileInformationByHandleEx
+            get_information.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+            get_information.restype = wintypes.BOOL
+            attributes = _FileAttributeTagInformation()
+            if (
+                not get_information(native_handle, 9, ctypes.byref(attributes), ctypes.sizeof(attributes))
+                or not attributes.FileAttributes & 0x00000001
+                or attributes.FileAttributes & 0x00000400
+            ):
                 return False
-            return True
+            # ReOpenFile stays bound to the already verified object.  Ordinary
+            # writable files never request the additional WRITE_ATTRIBUTES right.
+            reopen_file = kernel32.ReOpenFile
+            reopen_file.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
+            reopen_file.restype = wintypes.HANDLE
+            readonly_handle = reopen_file(
+                native_handle,
+                0x80000000 | 0x00010000 | 0x00000100,
+                0x00000001 | 0x00000002 | 0x00000004,
+                0,
+            )
+            if readonly_handle == wintypes.HANDLE(-1).value:
+                return False
+            try:
+                if not _windows_handle_matches_path(readonly_handle, path):
+                    return False
+
+                class _FileDispositionInformationEx(ctypes.Structure):
+                    _fields_ = [("Flags", wintypes.DWORD)]
+
+                # DELETE | IGNORE_READONLY_ATTRIBUTE does not clear attributes;
+                # an unsuccessful deletion therefore leaves the file unchanged.
+                extended = _FileDispositionInformationEx(0x00000001 | 0x00000010)
+                return bool(set_information(readonly_handle, 21, ctypes.byref(extended), ctypes.sizeof(extended)))
+            finally:
+                close_handle(readonly_handle)
         except OSError:
             return False
         finally:
@@ -1516,14 +1558,29 @@ def _next_manifest_slot(cache_root: Path) -> tuple[str, tuple[int, int], int]:
     return next_name, (int(row[0]), int(row[1])), generation
 
 
+def _valid_manifest_prepared_at(value: Any) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value):
+        return False
+    try:
+        time.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return True
+
+
 def _prepare_manifest_generation(
     cache_root: Path,
     owner: dict[str, Any],
     manifest: dict[str, Any],
+    *,
+    prepared_at: str,
 ) -> dict[str, Any]:
+    if not _valid_manifest_prepared_at(prepared_at):
+        raise CacheError("controlled cache manifest preparation time is malformed")
     slot_name, slot_identity, generation = _next_manifest_slot(cache_root)
     intent = {
         "schema_version": "wuyong-provider-cache-manifest-publish-intent/v1",
+        "prepared_at": prepared_at,
         "slot_name": slot_name,
         "slot_identity": [int(slot_identity[0]), int(slot_identity[1])],
         "cache_state_generation": generation,
@@ -1547,6 +1604,14 @@ def _reconcile_manifest_publish_intent(cache_root: Path, owner: dict[str, Any]) 
     intent = owner.get("manifest_publish_intent")
     if intent is None:
         return owner
+    if isinstance(intent, dict) and "prepared_at" in intent and not _valid_manifest_prepared_at(intent["prepared_at"]):
+        raise CacheError("controlled cache manifest preparation time is malformed")
+
+    def unreconciled() -> dict[str, Any]:
+        if "prepared_at" not in intent:
+            raise CacheError("controlled cache unpublished legacy manifest intent has no stable preparation time; preserved")
+        return owner
+
     marker = _load_cache_state_marker(cache_root)
     if (
         not isinstance(intent, dict)
@@ -1570,12 +1635,12 @@ def _reconcile_manifest_publish_intent(cache_root: Path, owner: dict[str, Any]) 
     except Exception:
         # An interrupted rewrite of the pre-registered fixed slot is safe to
         # retry.  The previous complete slot remains authoritative.
-        return owner
+        return unreconciled()
     if not isinstance(payload, dict):
-        return owner
+        return unreconciled()
     observed_generation = payload.get("cache_state_generation")
     if observed_generation != intent["cache_state_generation"]:
-        return owner
+        return unreconciled()
     normalized = dict(payload)
     normalized.pop("cache_state_generation", None)
     if (
@@ -2298,7 +2363,7 @@ def prepare_from_flat(cache_root: Path, source_root: Path, lock: dict[str, Any])
             "provider_ids": sorted(set(providers)),
             "role": role,
             "source": str(source),
-            "verified_at": _utc_now(),
+            "verified_at": "",
         }
         # Preserve the stable source description for byte-identical repeated
         # imports from the same flat cache.
@@ -2307,6 +2372,20 @@ def prepare_from_flat(cache_root: Path, source_root: Path, lock: dict[str, Any])
             row["verified_at"] = str(previous_rows[logical].get("verified_at") or row["verified_at"])
         rows.append(row)
     rows.sort(key=lambda row: str(row["logical_path"]))
+    # Establish the whole batch's content, ownership and frozen completeness
+    # before sampling its verification-completion time. Old published rows
+    # keep their original verified_at; an exact pending retry reuses only the
+    # time already bound to its original, fully verified candidate.
+    _verify_frozen_dependency_set(
+        cache_root,
+        {str(row["logical_path"]): row for row in rows},
+        lock,
+    )
+    pending_manifest = cache_owner.get("manifest_publish_intent")
+    prepared_at = pending_manifest["prepared_at"] if isinstance(pending_manifest, dict) else _utc_now()
+    for row in rows:
+        if not row["verified_at"]:
+            row["verified_at"] = prepared_at
     active_digests = {str(row["object_sha256"]) for row in rows}
     retired_by_digest = {
         str(row["object_sha256"]): row
@@ -2340,7 +2419,7 @@ def prepare_from_flat(cache_root: Path, source_root: Path, lock: dict[str, Any])
                 "object_cleanup_identity": object_identity,
                 "sidecar_cleanup_identity": sidecar_identity,
                 "retired_from_manifest_digest": str(previous.get("manifest_digest") or ""),
-                "retired_at": _utc_now(),
+                "retired_at": prepared_at,
             }
     manifest = {
         "schema_version": SCHEMA_VERSION,
@@ -2372,14 +2451,6 @@ def prepare_from_flat(cache_root: Path, source_root: Path, lock: dict[str, Any])
         ),
     }
     manifest["manifest_digest"] = _canonical_digest({key: value for key, value in manifest.items() if key != "manifest_digest"})
-    # Completeness is a publication precondition: a partial import may leave
-    # newly copied, unreferenced objects, but it must never replace the last
-    # verified manifest.
-    _verify_frozen_dependency_set(
-        cache_root,
-        {str(row["logical_path"]): row for row in rows},
-        lock,
-    )
     if existing_prune_intents:
         existing_intent = existing_prune_intents[0]
         if (
@@ -2410,7 +2481,7 @@ def prepare_from_flat(cache_root: Path, source_root: Path, lock: dict[str, Any])
     # intent for its retired rows.  A crash before the intent exists leaves a
     # valid generation whose retired objects are conservatively retained; a
     # retry can deterministically recreate the same intent.
-    cache_owner = _prepare_manifest_generation(cache_root, cache_owner, manifest)
+    cache_owner = _prepare_manifest_generation(cache_root, cache_owner, manifest, prepared_at=prepared_at)
     _test_pause_point("cache-prepare-manifest-intent-prepared")
     manifest_identity = _atomic_json(manifest_path, manifest)
     _test_pause_point("cache-prepare-manifest-slot-published")
@@ -3882,7 +3953,12 @@ def prune(cache_root: Path, lock: dict[str, Any], active_install_roots: Iterable
             payload.get("schema_version") != "wuyong-provider-runtime/v1"
             or receipt_payload.get("schema_version") != "wuyong-provider-install-receipt/v1"
             or receipt_payload.get("status") != "success"
-            or receipt_payload.get("lock_digest") != manifest["lock_digest"]
+            # Canonical v1 receipts bind the lock through the matching runtime
+            # and Provider rows; older optional top-level digests must agree.
+            or (
+                "lock_digest" in receipt_payload
+                and receipt_payload["lock_digest"] != manifest["lock_digest"]
+            )
             or not isinstance(payload.get("installation_id"), str)
             or payload.get("installation_id") != receipt_payload.get("installation_id")
             or runtime_ids != expected_provider_ids
@@ -3998,7 +4074,9 @@ def prune(cache_root: Path, lock: dict[str, Any], active_install_roots: Iterable
         pruned_manifest = _without_retired_objects(manifest, intended_digests)
         if pruned_manifest.get("manifest_digest") != intent.get("to_manifest_digest"):
             raise CacheError("controlled cache prune target manifest digest changed")
-        cache_owner = _prepare_manifest_generation(cache_root, cache_owner, pruned_manifest)
+        pending_manifest = cache_owner.get("manifest_publish_intent")
+        prepared_at = pending_manifest["prepared_at"] if isinstance(pending_manifest, dict) else _utc_now()
+        cache_owner = _prepare_manifest_generation(cache_root, cache_owner, pruned_manifest, prepared_at=prepared_at)
         _test_pause_point("cache-prune-manifest-intent-prepared")
         pruned_manifest_identity = _atomic_json(cache_root / MANIFEST_NAME, pruned_manifest)
         _test_pause_point("cache-prune-manifest-slot-published")

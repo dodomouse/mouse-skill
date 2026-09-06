@@ -284,19 +284,40 @@ def _skill_payload_identity(root: Path) -> dict[str, Any]:
             continue
         if not path.is_file():
             raise RuntimeError(f"installed public Skill contains a special object: {path}")
-        size = path.stat().st_size
-        if size < 0 or total + size > 512 * 1024 * 1024:
-            raise RuntimeError("installed public Skill identity exceeds the E2E bound")
+        path_before = path.lstat()
         digest = hashlib.sha256()
         observed = 0
         with path.open("rb") as handle:
+            before = os.fstat(handle.fileno())
+            # Windows CRT fstat exposes the low 32 bits of the volume ID.
+            device_mask = 0xFFFFFFFF if os.name == "nt" else -1
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or (before.st_dev & device_mask, before.st_ino) != (path_before.st_dev & device_mask, path_before.st_ino)
+            ):
+                raise RuntimeError(f"installed public Skill file changed before identity read: {path}")
+            # Size and bytes must describe the same opened stream.  A protected
+            # filesystem's pathname view can include a storage wrapper.
+            size = before.st_size
+            if size < 0 or total + size > 512 * 1024 * 1024:
+                raise RuntimeError("installed public Skill identity exceeds the E2E bound")
             while chunk := handle.read(65536):
                 observed += len(chunk)
-                if observed > size:
+                if observed > size or total + observed > 512 * 1024 * 1024:
                     raise RuntimeError(f"installed public Skill file grew during identity check: {path}")
                 digest.update(chunk)
-        if observed != size:
-            raise RuntimeError(f"installed public Skill file changed during identity check: {path}")
+            after = os.fstat(handle.fileno())
+            path_after = path.lstat()
+            if (
+                observed != size
+                or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+                != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+                or (path_before.st_dev, path_before.st_ino, path_before.st_mtime_ns)
+                != (path_after.st_dev, path_after.st_ino, path_after.st_mtime_ns)
+                or not stat.S_ISREG(path_after.st_mode)
+                or _is_indirect(path)
+            ):
+                raise RuntimeError(f"installed public Skill file changed during identity check: {path}")
         total += size
         rows.append(
             {
@@ -645,8 +666,110 @@ def _artifact_path_contract_check(bridge: Any) -> None:
             os.rmdir(indirect)
 
 
-def _deterministic_selftest() -> dict[str, Any]:
+def _skill_identity_handle_selftest() -> int:
+    from unittest import mock
+
     checks = 0
+    with tempfile.TemporaryDirectory(prefix="e2e-skill-identity-") as raw:
+        base = Path(raw)
+        root = base / "skill"
+        root.mkdir()
+        payload = root / "payload.bin"
+        original_open = Path.open
+        for change in ("grow", "shrink", "same-size"):
+            payload.write_bytes(b"a" * 131072)
+            original_time = payload.stat().st_mtime_ns
+
+            class ChangingReader:
+                def __init__(self, stream):
+                    self.stream, self.changed = stream, False
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    self.stream.close()
+
+                def fileno(self):
+                    return self.stream.fileno()
+
+                def read(self, size):
+                    data = self.stream.read(size)
+                    if not self.changed:
+                        self.changed = True
+                        with original_open(payload, "r+b") as writer:
+                            if change == "grow":
+                                writer.seek(0, 2)
+                                writer.write(b"b")
+                            elif change == "shrink":
+                                writer.truncate(1)
+                            else:
+                                writer.write(b"b")
+                        os.utime(payload, ns=(original_time, original_time + 1_000_000_000))
+                    return data
+
+            def changing_open(path, mode="r", *args, **kwargs):
+                stream = original_open(path, mode, *args, **kwargs)
+                return ChangingReader(stream) if path == payload and mode == "rb" else stream
+
+            with mock.patch.object(Path, "open", changing_open):
+                try:
+                    _skill_payload_identity(root)
+                except RuntimeError as exc:
+                    assert "during identity check" in str(exc), str(exc)
+                else:
+                    raise AssertionError(f"Skill identity accepted a real {change} during its read")
+            checks += 1
+        payload.write_bytes(b"original")
+        replacement = base / "replacement.bin"
+        replacement.write_bytes(b"replacement")
+
+        def replacing_open(path, mode="r", *args, **kwargs):
+            if path == payload and mode == "rb":
+                os.replace(replacement, payload)
+            return original_open(path, mode, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", replacing_open):
+            try:
+                _skill_payload_identity(root)
+            except RuntimeError as exc:
+                assert "changed before identity read" in str(exc), str(exc)
+            else:
+                raise AssertionError("Skill identity accepted a replaced pathname")
+        checks += 1
+        with payload.open("wb") as handle:
+            handle.truncate(512 * 1024 * 1024 + 1)
+        try:
+            _skill_payload_identity(root)
+        except RuntimeError as exc:
+            assert "E2E bound" in str(exc), str(exc)
+        else:
+            raise AssertionError("Skill identity accepted a real file exceeding 512 MiB")
+        payload.unlink()
+        checks += 1
+        outside = base / "outside"
+        outside.mkdir()
+        (outside / "sentinel.bin").write_bytes(b"preserve")
+        link = root / "__pycache__"
+        _make_directory_indirection(link, outside)
+        try:
+            _skill_payload_identity(root)
+        except RuntimeError as exc:
+            assert "indirection" in str(exc), str(exc)
+        else:
+            raise AssertionError("ignored Skill directory hid a real indirect path")
+        finally:
+            if os.name == "nt":
+                link.rmdir()
+            else:
+                link.unlink()
+        assert (outside / "sentinel.bin").read_bytes() == b"preserve"
+        checks += 1
+    return checks
+
+
+def _deterministic_selftest() -> dict[str, Any]:
+    checks = _skill_identity_handle_selftest()
     public_skill_rows = _public_skill_rows()
     public_skill_names = tuple(row["name"] for row in public_skill_rows)
     public_skill_versions = {row["name"]: row["version"] for row in public_skill_rows}

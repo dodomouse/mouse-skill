@@ -3,6 +3,25 @@ $ModuleDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path
 $FailureCode = 0
 $SkippedChecks = [System.Collections.Generic.List[string]]::new()
 $RequiredSkipDetected = $false
+$PythonCommand = $null
+$PythonPrefix = @()
+foreach ($CommandName in @("py", "python", "python3")) {
+    $Candidate = Get-Command $CommandName -ErrorAction SilentlyContinue
+    if (-not $Candidate) { continue }
+    $Prefix = if ($CommandName -eq "py") { @("-3") } else { @() }
+    try {
+        & $Candidate.Source @Prefix -c "import sys; raise SystemExit(0 if sys.version_info.major == 3 else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $PythonCommand = $Candidate.Source
+            $PythonPrefix = $Prefix
+            break
+        }
+    } catch {
+    }
+}
+if (-not $PythonCommand) {
+    throw "Python 3 is required; tried py -3, python, and python3."
+}
 
 function Invoke-PythonSelftest {
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -10,7 +29,7 @@ function Invoke-PythonSelftest {
     $PreviousErrorActionPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $OutputLines = @(& py -3 -X utf8 -B $Path 2>&1 | ForEach-Object { $_.ToString() })
+        $OutputLines = @(& $PythonCommand @PythonPrefix -X utf8 -B $Path 2>&1 | ForEach-Object { $_.ToString() })
         $ChildExitCode = $LASTEXITCODE
     }
     finally {

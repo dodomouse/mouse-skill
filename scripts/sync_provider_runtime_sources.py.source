@@ -24,7 +24,7 @@ ENGINE_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source
 # Newlines are normalized before this fixed implementation identity is checked,
 # so the same reviewed source is accepted on Windows and POSIX checkouts.
 ENGINE_SOURCE_LF_SHA256 = (
-    "ef1d7bda1ec198686bb8285c7a6eeb8c3792c88b564359c1a115d4fd782d464c"
+    "cb8a8dde725f5fd672e4c951bda14bd16b35c5c8201c70bb7aad02873d2e56c5"
 )
 PROJECTIONS: tuple[tuple[str, str], ...] = (
     ("scripts/provider_legacy_adapters.py.source", "scripts/provider_legacy_adapters.py"),
@@ -35,6 +35,9 @@ PROJECTIONS: tuple[tuple[str, str], ...] = (
 EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     "scripts/provider_legacy_adapters.py": frozenset(
         {
+            # Reviewed fabb75ae authored source and its Windows CRLF projection.
+            "93af27a04cfc82c131e6d152cab25b62cee7fbf47df28bc5f18089ace7620f98",
+            "d5750cdb84c5098f5ed572a4c0de273603d76e6e277aa4d748169eff6b4c19d0",
             "8d0d4322362ba8255adf25fc6d9bec04778f8754be8a4e137fe3c6dc367bf078",
             "a03787d98a131dcfa3c07332e89485f5f09d9821125cadbff10d40677ac79c2a",
             "b3a9b8ff1f5755e77c49c5872a4ef251928e2af97c897c3d3ebd17695c5a8a10",
@@ -43,6 +46,13 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/provider_cache.py": frozenset(
         {
+            # 已核对的验收运行版；用于缓存代际重试修复前的精确投影身份。
+            "9f3222a21b8a11376c76aecfec7920da0ac505fca6603e0f7ef906774795b11e",
+            # 已审查并通过跨秒恢复回归的投影，供 active 回执读取修复同步。
+            "8633f7ee05057d47c1a7f21edc2e7d72373a36702be61b9c6e3e9e7361fa25b7",
+            # Reviewed fabb75ae authored source and its Windows CRLF projection.
+            "2760d860496da1364a89d2f269e05dff3341082c898f189bfbb5e95fbfe95681",
+            "4e684f2bb5923bc514be63f92253fec1e5d39bb84ea6a343d6f287a64a8791d4",
             "888abbac4f6adaa1ac5658f97616ee2bcdfea33b35e3dcd3984ba2a7a1e1f030",
             "42a8874f79dbfe7965815312fd463b0cceb5b6522169f77ba401d6d7db0f633a",
         }

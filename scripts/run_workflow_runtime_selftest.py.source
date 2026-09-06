@@ -23,7 +23,7 @@ COMPAT_ADAPTER = (
     / "workflow_runtime_source_compat_adapter.py.source"
 )
 COMPAT_ADAPTER_SHA256 = (
-    "48eaa0db9128df68f829cc03978d763832e5797e6d70cf31019ee4e1ecbc8133"
+    "f90530bb9d2d6ced8a5e58538ab653d78099fa5a0dbd66c8c47fc2ef10c87d0e"
 )
 COMPAT_CHILDREN = {
     "test/test_autonomous_workflow_bridge.py": "bridge",

@@ -1,2 +1,5 @@
 # Keep shell entrypoints usable when checked out on Windows.
 *.sh text eol=lf
+
+# Provider dependency identities bind the authored bytes on every platform.
+external-projects/locks/** text eol=lf

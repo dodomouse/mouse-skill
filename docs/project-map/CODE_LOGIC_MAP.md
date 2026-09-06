@@ -567,14 +567,27 @@ component capability metadata -> generated registry projections
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
+冻结依赖目录通过 `.gitattributes` 固定为 LF 检出，Windows 与 POSIX 都以同一份原始字节核对
+Lock 哈希；不通过修改哈希或放宽完整性比较接纳行尾漂移。
+失败回执保持不可变且同一事务的两份内容一致；回执发布、回退或清理再次失败时，返回非零并
+保留原始错误与后续错误，晚到错误写入既有 cleanup warning。legacy 回退次数取实际执行结果。
+尚未发布 Provider 的失败暂存目录，在事务身份、已释放锁和未发布状态均可核对时只保留为诊断，
+不作为 active 安装、不猜测删除，也不永久阻断后续新事务；身份或恢复状态不明仍保留并阻断。
 `external_dependency_bootstrap.py` 只把旧命令行和 Python 调用转给 Provider Manager；CLI-Anything 与
 Ralph Loop 由静态 legacy adapter 保持既有规则，其正式认领延迟到同一外层事务成功，失败时由同一
 回退负责人恢复。该兼容链不拥有第二份 Provider 定义、锁解释或安装状态。
+CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本地核对路径和文件摘要后复制认领，
+不执行上游安装脚本；计划如实报告固定 Git 获取命令与本地复制。Git 长路径设置仅作用于该次命令。
 `provider_cache.py` 把固定 artifact、冻结 Python 依赖和 npm 缓存导入 SHA-256 内容地址对象库；
 `cache-prepare|cache-status|cache-verify|cache-prune` 只负责导入、查看、完整核对和受控清理。缓存操作
 租约（跨进程互斥凭据）串行化这些操作；清理先核对当前/上一代状态与活动安装引用，再精确删除连续
 受控换代中已证明归属、已经退休且没有活动引用的对象及其 sidecar（归属旁路记录）。双槽状态记录支持
-进程意外退出后的续作；未知、被篡改、身份不符或被替换的对象阻断并保留。两个 Python Provider 的 requirements 投影由 active lock 已绑定的 `uv.lock`、
+进程意外退出后的续作。清单发布意图在全部对象核对完成后保存私有 `prepared_at`，跨秒重试复用同一
+候选的完成时间，继续精确核对清单、对象、Lock 摘要及槽位身份；旧对象的验证时间保持不变。历史意图
+缺少该时间但槽位已发布时仍按原合同核对；槽位尚未发布时明确保留并报告无法重建，不猜测时间或重签。
+清理状态不代表缓存视图已经发布：只有最终视图不存在且尚未登记其身份的已核对私有暂存，才沿用
+未发布阶段的清理路径；nonce、候选文件身份与未知内容检查保留，安装完成状态仍要求完整最终视图。
+未知、被篡改、身份不符或被替换的对象阻断并保留。两个 Python Provider 的 requirements 投影由 active lock 已绑定的 `uv.lock`、
 `pyproject.toml` 和固定 extras 生成，离线 drift check（漂移检查）重跑固定 `uv export` 并逐字比较，
 平面缓存不能自行缩小依赖集合。标准离线
 安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖四个代码智能 Provider，
@@ -582,8 +595,11 @@ Ralph Loop 由静态 legacy adapter 保持既有规则，其正式认领延迟�
 文件或身份不符对象不猜测删除。
 Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 与锁条目摘要生成短名称，
 逻辑版本和来源身份仍由 runtime manifest 与 receipt 解释。Windows 前置检查在目标写入前用实际
-归档成员或保守下界分别估算最终目录与事务暂存目录；深路径实装回执记录的安装期预算最长为 286
-字符，提交后受管树实测最长为 266 字符。超过 288 字符的互操作上限即停止；该上限不是 Windows 内核最大路径。
+归档成员或保守下界分别估算最终目录与事务暂存目录，并计入锁定 Graphify 的验证 AST 缓存及原子临时
+文件路径。超过 288 字符的互操作上限即停止；该上限不是 Windows 内核最大路径，预算也不能代替
+真实深路径安装证据。CodeGraph 子进程禁用非必要的 Node 编译缓存，保持验证输出的既有数量和大小上限。
+受控 Python 子进程禁用字节码缓存；两个 Python Provider 的 uv 安装显式复制文件，避免与外部缓存
+共享硬链接。运行时仍核对文件身份、引用关系和输出预算。
 三个 Map consumer 的 copy/fallback 先验证同安装根的 Wizard Graph IR，再在 per-skill lock 下构造同根
 staging；已有目标先 rename 为 backup，candidate promotion 失败时恢复旧目标，成功后才删除 backup。
 遗留 lock/backup/staging 一律 fail closed，不用覆盖或清理猜测历史 outcome。
@@ -599,7 +615,8 @@ Archify 与 Graphify、code-review-graph、CodeGraph 一起由 `scripts/provider
 快照仅在网络迁移、离线缓存与回退完整验证完成前保留，不是第二个公开 Skill。被删除 alias 只在集中
 legacy normalization 数据中转换，不加载旧目录或增加生命周期。
 Windows 目录替换仅对删除共享类错误执行短时有界重试，每次重试重新校验源目录身份和目标缺失；
-只读受管文件可在删除时解除只读，符号链接不会因清理而修改其目标。发布前后的目录与清单内容均
+已核对的只读受管文件按同一文件句柄删除，不修改只读属性；身份或内容不匹配时保持原状，符号链接
+不会因清理而修改其目标。发布前后的目录与清单内容均
 绑定到同一份已校验数据；恢复位置被其他对象占用时保留备份并明确报告恢复未完成，不覆盖占用者。
 `.github/workflows/provider-platform-e2e.yml` 在 `main` 推送或手动触发时安排 Windows、Ubuntu、macOS
 的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。它复用正式根入口而不新增安装状态机；

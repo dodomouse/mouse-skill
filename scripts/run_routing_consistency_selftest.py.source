@@ -231,6 +231,14 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
             "wuyong-task-wizard/scripts/install_archify_companion.py",
         ),
         (
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py.source",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
+        ),
+        (
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
+            "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
+        ),
+        (
             "scripts/run_install_scope_windows_selftest.py.source",
             "scripts/run_install_scope_windows_selftest.py",
         ),

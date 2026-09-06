@@ -378,7 +378,7 @@ def run_selftest() -> int:
             arguments,
             failures,
             name,
-            timeout_seconds=285 if name == "Provider manager selftest" else 180,
+            timeout_seconds=2700 if name == "Provider manager selftest" else 180,
         )
     result = {
         "status": "PASS" if not failures else "FAIL",

@@ -697,7 +697,7 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, FakeRunner()))
             cli = manager.plan_install("cli-anything", staging_root=root / "stage")
             ralph = manager.plan_install("ralph-loop")
-        self.assertEqual(cli["commands"][0][:6], ["git", "clone", "--depth", "1", "--branch", "v0.4.0"])
+        self.assertEqual(cli["commands"][0][:8], ["git", "-c", "core.longpaths=true", "clone", "--depth", "1", "--branch", "v0.4.0"])
         download_commands = [command for command in ralph["commands"] if "download" in command]
         self.assertEqual(len(download_commands), len(bootstrap.TRUSTED_RALPH_WHEELS))
         self.assertTrue(all("--no-deps" in command for command in download_commands))
@@ -858,286 +858,166 @@ class ExternalDependencyBootstrapTests(unittest.TestCase):
         self.assertNotEqual(report["exit_code"], 0)
         self.assertEqual(report["plans"], [])
 
+    def _local_cli_fixture(self, root, runner):
+        manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
+        plan = manager.plan_install("cli-anything", staging_root=root / "stage")
+        checkout = Path(plan["checkout"])
+        payload = {source: ("fixture " + source + "\n").encode() for source in bootstrap._CLI_PAYLOAD_SOURCES.values()}
+        payload["codex-skill/SKILL.md"] = b"---\nname: cli-anything\ndescription: fixture\n---\n"
+        payload["cli-anything-plugin/HARNESS.md"] = b"fixture harness\n"
+        installer_anchors = {name: hashlib.sha256(payload[name]).hexdigest() for name in bootstrap.TRUSTED_CLI_INSTALLER_SHA256}
+        sentinel_anchors = {name: hashlib.sha256(payload[bootstrap._CLI_PAYLOAD_SOURCES[name]]).hexdigest() for name in bootstrap.TRUSTED_CLI_SENTINEL_SHA256}
+
+        def create_checkout():
+            for name, data in payload.items():
+                path = checkout / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+
+        runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
+        runner.hooks[tuple(plan["commands"][0])] = create_checkout
+        prefix = ("git", "-c", "core.longpaths=true", "-C", plan["checkout"])
+        runner.responses[(*prefix, "rev-parse", "HEAD")] = [(0, bootstrap.TRUSTED_CLI_COMMIT + "\n", "")] * 3
+        status = (*prefix, "status", "--porcelain", "--untracked-files=all")
+        runner.responses[status] = [(0, "", "")] * 3
+        return manager, plan, payload, installer_anchors, sentinel_anchors, status
+
+    def _assert_cli_git_only(self, runner):
+        self.assertTrue(runner.calls)
+        self.assertTrue(all(call["argv"][:3] == ["git", "-c", "core.longpaths=true"] for call in runner.calls))
+        self.assertFalse(any("-File" in call["argv"] or call["argv"][0] in {"powershell", "bash"} for call in runner.calls))
+
     def test_cli_failed_installer_removes_only_new_partial_target(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            target = root / "codex-home" / "skills" / "cli-anything"
-            installer = Path(plan["commands"][1][-1])
-            installer_bytes = b"fixture installer"
-
-            def leave_partial_private_target():
-                private_target = (
-                    Path(runner.calls[-1]["env"]["CODEX_HOME"])
-                    / "skills"
-                    / "cli-anything"
-                )
-                private_target.mkdir(parents=True)
-                (private_target / "partial.txt").write_text("partial", encoding="utf-8")
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(installer_bytes)
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", ""), (0, "", "")]
-            runner.responses[tuple(plan["commands"][1])] = [(1, "", "installer failed")]
-            runner.hooks[tuple(plan["commands"][1])] = leave_partial_private_target
-            anchors = {
-                "codex-skill/scripts/install.ps1": hashlib.sha256(installer_bytes).hexdigest(),
-                "codex-skill/scripts/install.sh": "0" * 64,
-            }
-            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", anchors):
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, payload, installers, sentinels, _status = self._local_cli_fixture(root, runner)
+            target = manager.context.codex_home / "skills/cli-anything"
+            def partial(checkout, destination):
+                destination.mkdir(parents=True)
+                (destination / "partial.txt").write_text("private partial", encoding="utf-8")
+                raise OSError("local copy failed")
+            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installers), mock.patch.object(bootstrap, "_copy_verified_cli_payload", side_effect=partial):
                 ok, error = manager._execute_plan("cli-anything", plan)
-            target_exists_after = os.path.lexists(target)
-        self.assertFalse(ok)
-        self.assertIn("installer failed", error)
-        self.assertFalse(target_exists_after)
+            self.assertFalse(ok)
+            self.assertIn("local copy failed", error)
+            self.assertFalse(os.path.lexists(target))
+            self.assertEqual(len(list((root / "stage").glob(".wuyong-cli-install-*/skills/cli-anything/partial.txt"))), 1)
+            self._assert_cli_git_only(runner)
 
     def test_cli_failed_installer_never_deletes_concurrent_owner_target(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            target = root / "codex-home" / "skills" / "cli-anything"
-            installer = Path(plan["commands"][1][-1])
-            installer_bytes = b"fixture installer"
-            owner_created = threading.Event()
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(installer_bytes)
-
-            def concurrent_owner():
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, _payload, installers, _sentinels, _status = self._local_cli_fixture(root, runner)
+            target = manager.context.codex_home / "skills/cli-anything"
+            def concurrent_owner(checkout, destination):
                 target.mkdir(parents=True)
-                (target / "owner-marker.txt").write_text(
-                    "concurrent-owner", encoding="utf-8"
-                )
-                owner_created.set()
-
-            def race_during_installer():
-                owner = threading.Thread(target=concurrent_owner)
-                owner.start()
-                self.assertTrue(owner_created.wait(2.0))
-                owner.join(timeout=2.0)
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", ""), (0, "", "")]
-            runner.responses[tuple(plan["commands"][1])] = [(1, "", "installer failed")]
-            runner.hooks[tuple(plan["commands"][1])] = race_during_installer
-            anchors = {
-                "codex-skill/scripts/install.ps1": hashlib.sha256(installer_bytes).hexdigest(),
-                "codex-skill/scripts/install.sh": "0" * 64,
-            }
-            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", anchors):
+                (target / "owner-marker.txt").write_text("concurrent-owner", encoding="utf-8")
+                raise OSError("local copy failed")
+            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installers), mock.patch.object(bootstrap, "_copy_verified_cli_payload", side_effect=concurrent_owner):
                 ok, error = manager._execute_plan("cli-anything", plan)
-
-            marker = target / "owner-marker.txt"
-            marker_text = marker.read_text(encoding="utf-8") if marker.is_file() else ""
-
-        self.assertFalse(ok)
-        self.assertIn("installer failed", error)
-        self.assertEqual(marker_text, "concurrent-owner")
+            self.assertFalse(ok)
+            self.assertIn("local copy failed", error)
+            self.assertEqual((target / "owner-marker.txt").read_text(encoding="utf-8"), "concurrent-owner")
+            self._assert_cli_git_only(runner)
 
     def test_cli_private_stage_publishes_and_finalizes_owned_target(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            installer = Path(plan["commands"][1][-1])
-            installer_bytes = b"fixture installer"
-            skill_text = "---\nname: cli-anything\ndescription: builder\n---\n"
-            harness_text = "harness\n"
-            sentinel_anchors = {
-                "SKILL.md": hashlib.sha256(skill_text.encode("utf-8")).hexdigest(),
-                "references/HARNESS.md": hashlib.sha256(
-                    harness_text.encode("utf-8")
-                ).hexdigest(),
-            }
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(installer_bytes)
-
-            def materialize_private_skill():
-                private_root = (
-                    Path(runner.calls[-1]["env"]["CODEX_HOME"])
-                    / "skills"
-                    / "cli-anything"
-                )
-                (private_root / "references").mkdir(parents=True)
-                (private_root / "SKILL.md").write_text(skill_text, encoding="utf-8")
-                (private_root / "references" / "HARNESS.md").write_text(
-                    harness_text, encoding="utf-8"
-                )
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", ""), (0, "", "")]
-            runner.responses[tuple(plan["commands"][1])] = [(0, "installed", "")]
-            runner.hooks[tuple(plan["commands"][1])] = materialize_private_skill
-            installer_anchors = {
-                "codex-skill/scripts/install.ps1": hashlib.sha256(installer_bytes).hexdigest(),
-                "codex-skill/scripts/install.sh": "0" * 64,
-            }
-            with mock.patch.object(
-                bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installer_anchors
-            ), mock.patch.object(
-                bootstrap, "TRUSTED_CLI_SENTINEL_SHA256", sentinel_anchors
-            ):
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, payload, installers, sentinels, _status = self._local_cli_fixture(root, runner)
+            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installers), mock.patch.object(bootstrap, "TRUSTED_CLI_SENTINEL_SHA256", sentinels):
                 ok, error = manager._execute_plan("cli-anything", plan)
-                target = manager.context.codex_home / "skills" / "cli-anything"
-                marker_before = (target / bootstrap.INSTALL_TRANSACTION_MARKER).is_file()
-                detected = manager.detect("cli-anything")
-                finalized, finalization_error = manager._finalize_pending_install(
-                    "cli-anything"
-                )
-                marker_after = (target / bootstrap.INSTALL_TRANSACTION_MARKER).exists()
-
-        self.assertTrue(ok, error)
-        self.assertTrue(marker_before)
-        self.assertEqual(detected["status"], "present")
-        self.assertTrue(finalized, finalization_error)
-        self.assertFalse(marker_after)
+                self.assertTrue(ok, error)
+                target = manager.context.codex_home / "skills/cli-anything"
+                self.assertTrue((target / bootstrap.INSTALL_TRANSACTION_MARKER).is_file())
+                for name, source in bootstrap._CLI_PAYLOAD_SOURCES.items():
+                    self.assertEqual((target / name).read_bytes(), payload[source], name)
+                self.assertEqual(manager.detect("cli-anything")["status"], "present")
+                finalized, reason = manager._finalize_pending_install("cli-anything")
+                self.assertTrue(finalized, reason)
+                self.assertFalse((target / bootstrap.INSTALL_TRANSACTION_MARKER).exists())
+                receipt = json.loads((target / ".wuyong-provider.json").read_text())
+                self.assertEqual(receipt["commit"], bootstrap.TRUSTED_CLI_COMMIT)
+                self.assertEqual(receipt["live_files"], sentinels)
+            self.assertEqual(len(plan["commands"]), 1)
+            self.assertEqual(plan["materialization"], "verified-local-cli-copy")
+            self.assertIs(plan["upstream_installer_execution"], False)
+            self._assert_cli_git_only(runner)
 
     def test_cli_preexisting_target_is_never_deleted_by_failed_execute_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
+            root, runner = Path(tmp), FakeRunner()
             manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
             plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            target = root / "codex-home" / "skills" / "cli-anything"
+            target = manager.context.codex_home / "skills/cli-anything"
             target.mkdir(parents=True)
             marker = target / "owner-marker.txt"
             marker.write_text("preserve", encoding="utf-8")
             ok, error = manager._execute_plan("cli-anything", plan)
-            marker_text = marker.read_text(encoding="utf-8")
-            calls = list(runner.calls)
-        self.assertFalse(ok)
-        self.assertIn("already exists", error)
-        self.assertEqual(marker_text, "preserve")
-        self.assertEqual(calls, [])
+            self.assertFalse(ok)
+            self.assertIn("already exists", error)
+            self.assertEqual(marker.read_text(encoding="utf-8"), "preserve")
+            self.assertEqual(runner.calls, [])
 
     def test_cli_unclean_checkout_stops_before_third_party_installer(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            installer = Path(plan["commands"][1][-1])
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(b"fixture installer")
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", "")
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "codex-skill/scripts/install.ps1\n", "")]
-            ok, error = manager._execute_plan("cli-anything", plan)
-        self.assertFalse(ok)
-        self.assertIn("clean", error.lower())
-        self.assertFalse(any(call["argv"] == plan["commands"][1] for call in runner.calls))
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, _payload, _installers, _sentinels, status = self._local_cli_fixture(root, runner)
+            runner.responses[status] = [(0, " M cli-anything-plugin/repl_skin.py\n", "")]
+            with mock.patch.object(bootstrap, "_copy_verified_cli_payload") as copier:
+                ok, error = manager._execute_plan("cli-anything", plan)
+            self.assertFalse(ok)
+            self.assertIn("clean", error.lower())
+            copier.assert_not_called()
+            self._assert_cli_git_only(runner)
 
     def test_cli_tampered_installer_stops_before_execution(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            installer = Path(plan["commands"][1][-1])
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(b"tampered installer")
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", "")
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", "")]
-            ok, error = manager._execute_plan("cli-anything", plan)
-        self.assertFalse(ok)
-        self.assertIn("installer", error.lower())
-        self.assertIn("sha256", error.lower())
-        self.assertFalse(any(call["argv"] == plan["commands"][1] for call in runner.calls))
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, _payload, _installers, _sentinels, _status = self._local_cli_fixture(root, runner)
+            with mock.patch.object(bootstrap, "_copy_verified_cli_payload") as copier:
+                ok, error = manager._execute_plan("cli-anything", plan)
+            self.assertFalse(ok)
+            self.assertIn("installer SHA256", error)
+            copier.assert_not_called()
+            self._assert_cli_git_only(runner)
 
     @unittest.skipUnless(os.name == "nt", "Win32 installer pin coverage requires Windows")
     def test_cli_installer_swap_is_blocked_before_runner_executes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            runner = FakeRunner()
-            manager = bootstrap.ExternalDependencyManager(self.manifest, self.context(root, runner))
-            plan = manager.plan_install("cli-anything", staging_root=root / "stage")
-            installer = Path(plan["commands"][1][-1])
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, payload, installers, sentinels, _status = self._local_cli_fixture(root, runner)
+            installer = Path(plan["checkout"]) / "codex-skill/scripts/install.ps1"
             replacement = root / "replacement-installer.ps1"
-            installer_bytes = b"fixture installer"
-            replacement.write_bytes(b"replacement")
+            replacement.write_text("replacement", encoding="utf-8")
             observed = {"swap_blocked": False}
-
-            def materialize_checkout():
-                installer.parent.mkdir(parents=True)
-                installer.write_bytes(installer_bytes)
-
-            def attempt_swap():
+            original_copy = bootstrap._copy_verified_cli_payload
+            def attempt_swap(checkout, destination):
                 try:
                     os.replace(replacement, installer)
                 except OSError:
                     observed["swap_blocked"] = True
-
-            runner.responses[tuple(plan["commands"][0])] = [(0, "cloned", "")]
-            runner.hooks[tuple(plan["commands"][0])] = materialize_checkout
-            runner.responses[("git", "-C", plan["checkout"], "rev-parse", "HEAD")] = [
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-                (0, bootstrap.TRUSTED_CLI_COMMIT + "\n", ""),
-            ]
-            runner.responses[
-                ("git", "-C", plan["checkout"], "status", "--porcelain", "--untracked-files=all")
-            ] = [(0, "", ""), (0, "", "")]
-            runner.responses[tuple(plan["commands"][1])] = [(1, "", "bounded failure")]
-            runner.hooks[tuple(plan["commands"][1])] = attempt_swap
-            anchors = {
-                "codex-skill/scripts/install.ps1": hashlib.sha256(installer_bytes).hexdigest(),
-                "codex-skill/scripts/install.sh": "0" * 64,
-            }
-            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", anchors):
+                original_copy(checkout, destination)
+            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installers), mock.patch.object(bootstrap, "TRUSTED_CLI_SENTINEL_SHA256", sentinels), mock.patch.object(bootstrap, "_copy_verified_cli_payload", side_effect=attempt_swap):
                 ok, error = manager._execute_plan("cli-anything", plan)
-            installer_after = installer.read_bytes()
-        self.assertFalse(ok)
-        self.assertIn("bounded failure", error)
-        self.assertTrue(observed["swap_blocked"])
-        self.assertEqual(installer_after, installer_bytes)
+                self.assertTrue(ok, error)
+                finalized, reason = manager._finalize_pending_install("cli-anything")
+                self.assertTrue(finalized, reason)
+            self.assertTrue(observed["swap_blocked"])
+            self.assertEqual(installer.read_bytes(), payload["codex-skill/scripts/install.ps1"])
+            self._assert_cli_git_only(runner)
+
+    def test_cli_indirect_payload_is_rejected_without_executing_upstream_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, runner = Path(tmp), FakeRunner()
+            manager, plan, _payload, installers, _sentinels, _status = self._local_cli_fixture(root, runner)
+            blocked = Path(plan["checkout"]) / "cli-anything-plugin/repl_skin.py"
+            real_indirect = bootstrap._is_indirect
+            with mock.patch.object(bootstrap, "TRUSTED_CLI_INSTALLER_SHA256", installers), mock.patch.object(bootstrap, "_is_indirect", side_effect=lambda path: Path(path) == blocked or real_indirect(Path(path))):
+                ok, error = manager._execute_plan("cli-anything", plan)
+            self.assertFalse(ok)
+            self.assertIn("indirect", error)
+            self.assertFalse((manager.context.codex_home / "skills/cli-anything").exists())
+            self._assert_cli_git_only(runner)
 
 
     def test_ralph_wheel_hash_mismatch_stops_before_install(self):

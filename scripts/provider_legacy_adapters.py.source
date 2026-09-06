@@ -660,8 +660,7 @@ def _pin_windows_checkout_tree(root: Path) -> _PinnedWindowsTree:
 
     files, directories = _bounded_checkout_tree(root)
     if os.name != "nt":
-        # POSIX retains the bounded clean-worktree and installer-hash checks,
-        # but autonomous CLI adapter execution itself remains fail-closed.
+        # POSIX local copying uses the existing no-follow directory descriptors.
         return _PinnedWindowsTree()
     import ctypes
     from ctypes import wintypes
@@ -711,6 +710,94 @@ def _pin_windows_checkout_tree(root: Path) -> _PinnedWindowsTree:
             close_handle(handles.pop())
         raise
     return _PinnedWindowsTree(handles, close_handle)
+
+
+_CLI_PAYLOAD_SOURCES = {
+    "SKILL.md": "codex-skill/SKILL.md",
+    "agents/openai.yaml": "codex-skill/agents/openai.yaml",
+    "references/HARNESS.md": "cli-anything-plugin/HARNESS.md",
+    "references/commands/cli-anything.md": "cli-anything-plugin/commands/cli-anything.md",
+    "references/commands/list.md": "cli-anything-plugin/commands/list.md",
+    "references/commands/refine.md": "cli-anything-plugin/commands/refine.md",
+    "references/commands/test.md": "cli-anything-plugin/commands/test.md",
+    "references/commands/validate.md": "cli-anything-plugin/commands/validate.md",
+    "references/docs/PREVIEW_PROTOCOL.md": "docs/PREVIEW_PROTOCOL.md",
+    "references/guides/auto-save-dry-run.md": "cli-anything-plugin/guides/auto-save-dry-run.md",
+    "references/guides/filter-translation.md": "cli-anything-plugin/guides/filter-translation.md",
+    "references/guides/mcp-backend.md": "cli-anything-plugin/guides/mcp-backend.md",
+    "references/guides/preview-methodology.md": "cli-anything-plugin/guides/preview-methodology.md",
+    "references/guides/pypi-publishing.md": "cli-anything-plugin/guides/pypi-publishing.md",
+    "references/guides/session-locking.md": "cli-anything-plugin/guides/session-locking.md",
+    "references/guides/skill-generation.md": "cli-anything-plugin/guides/skill-generation.md",
+    "references/guides/timecode-precision.md": "cli-anything-plugin/guides/timecode-precision.md",
+    "scripts/install.ps1": "codex-skill/scripts/install.ps1",
+    "scripts/install.sh": "codex-skill/scripts/install.sh",
+    "scripts/preview_bundle.py": "cli-anything-plugin/preview_bundle.py",
+    "scripts/repl_skin.py": "cli-anything-plugin/repl_skin.py",
+    "scripts/skill_generator.py": "cli-anything-plugin/skill_generator.py",
+    "scripts/templates/SKILL.md.template": "cli-anything-plugin/templates/SKILL.md.template",
+    "tests/test_install.sh": "codex-skill/tests/test_install.sh",
+}
+
+
+def _cli_git_prefix(context: BootstrapContext) -> list[str]:
+    # This option is local to each audited Git child; no persistent setting changes.
+    return [context.executables.get("git") or "git", "-c", "core.longpaths=true"]
+
+
+def _copy_verified_cli_payload(checkout: Path, destination: Path) -> None:
+    """Copy the audited installers' exact payload without executing either script."""
+    checkout = _PROVIDER_TRUST.assert_no_path_indirection(checkout, "CLI-Anything checkout")
+    destination = _PROVIDER_TRUST.assert_no_path_indirection(destination, "CLI-Anything private payload")
+    if _lexists(destination):
+        raise ValueError("CLI-Anything private payload already exists")
+    destination.mkdir(parents=True)
+    pins = _provider_cache._MaterializationDirectoryPins()
+    directories = None
+    try:
+        pins.pin(destination.parent.parent)
+        pins.pin(destination.parent)
+        pins.pin(destination)
+        directories = _provider_cache._PosixMaterializationDirectories(checkout, destination)
+        for output_relative, source_relative in sorted(_CLI_PAYLOAD_SOURCES.items()):
+            source = _PROVIDER_TRUST.assert_no_path_indirection(
+                checkout / source_relative, "CLI-Anything payload source"
+            )
+            source_handle = (
+                _provider_cache._open_windows_plain_source(source)
+                if os.name == "nt" else directories.open_source(Path(source_relative))
+            )
+            with source_handle:
+                source_metadata = os.fstat(source_handle.fileno())
+                data = source_handle.read(MAX_PINNED_CLI_CHECKOUT_BYTES + 1)
+            if len(data) > MAX_PINNED_CLI_CHECKOUT_BYTES:
+                raise ValueError("CLI-Anything payload file exceeds its audited bound")
+            if hashlib.sha256(data).hexdigest() != _sha256_file(source):
+                raise ValueError(f"CLI-Anything payload changed while being read: {source_relative}")
+            target = destination / output_relative
+            if os.name == "nt":
+                current = destination
+                for part in Path(output_relative).parts[:-1]:
+                    current /= part
+                    _PROVIDER_TRUST.assert_no_path_indirection(current, "CLI-Anything payload directory")
+                    current.mkdir(exist_ok=True)
+                    pins.pin(current)
+                target_handle = target.open("xb")
+            else:
+                target_handle = directories.open_target(Path(output_relative))
+            with target_handle:
+                target_handle.write(data)
+                target_handle.flush()
+                if os.name != "nt":
+                    os.fchmod(target_handle.fileno(), stat.S_IMODE(source_metadata.st_mode))
+                os.fsync(target_handle.fileno())
+            if _is_indirect(target) or _sha256_file(target) != hashlib.sha256(data).hexdigest():
+                raise ValueError(f"CLI-Anything private payload differs from its source: {output_relative}")
+        directories.sync_candidate()
+    finally:
+        if directories is not None:
+            directories.close()
+        pins.close()
 
 
 class LegacyProviderAdapter:
@@ -930,26 +1017,14 @@ class LegacyProviderAdapter:
             source = self.providers[provider_id]["source"]
             base = Path(staging_root or tempfile.gettempdir()).resolve(strict=False)
             checkout = base / f"cli-anything-{source['git_ref']}"
-            git = self.context.executables.get("git") or "git"
-            clone = [git, "clone", "--depth", "1", "--branch", str(source["git_ref"]), str(source["git_url"]), str(checkout)]
-            if self.context.platform == "windows":
-                powershell = self.context.executables.get("powershell") or "powershell"
-                install = [
-                    powershell,
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    str(checkout / "codex-skill" / "scripts" / "install.ps1"),
-                ]
-            else:
-                bash = self.context.executables.get("bash") or "bash"
-                install = [bash, str(checkout / "codex-skill" / "scripts" / "install.sh")]
-            commands = [clone, install]
+            clone = [*_cli_git_prefix(self.context), "clone", "--depth", "1", "--branch", str(source["git_ref"]), str(source["git_url"]), str(checkout)]
+            commands = [clone]
             metadata = {
                 "staging_root": str(base),
                 "checkout": str(checkout),
                 "expected_commit": str(source["git_commit"]),
+                "materialization": "verified-local-cli-copy",
+                "upstream_installer_execution": False,
             }
         else:
             version = str(self.providers[provider_id]["source"]["version"])
@@ -1054,9 +1129,8 @@ class LegacyProviderAdapter:
                 return False, "CLI-Anything staging checkout already exists; overwrite_policy=never"
             if plan.get("expected_commit") != TRUSTED_CLI_COMMIT:
                 return False, "CLI-Anything plan commit is not the audited commit"
-            git = self.context.executables.get("git") or "git"
             expected_clone = [
-                git,
+                *_cli_git_prefix(self.context),
                 "clone",
                 "--depth",
                 "1",
@@ -1075,20 +1149,11 @@ class LegacyProviderAdapter:
                 cli_checkout.parent / f".wuyong-cli-install-{uuid.uuid4().hex}"
             )
             cli_staged_target = cli_private_home / "skills" / "cli-anything"
-            if self.context.platform == "windows":
-                powershell = self.context.executables.get("powershell") or "powershell"
-                expected_install = [
-                    powershell,
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    str(cli_installer),
-                ]
-            else:
-                bash = self.context.executables.get("bash") or "bash"
-                expected_install = [bash, str(cli_installer)]
-            if commands != [expected_clone, expected_install]:
+            if (
+                commands != [expected_clone]
+                or plan.get("materialization") != "verified-local-cli-copy"
+                or plan.get("upstream_installer_execution") is not False
+            ):
                 return False, "CLI-Anything plan contains a non-canonical command"
         if provider_id == "ralph-loop":
             ralph_environment_root = Path(str(plan.get("environment_root") or "")).resolve(strict=False)
@@ -1137,12 +1202,12 @@ class LegacyProviderAdapter:
                 return "CLI-Anything installer escaped or is missing from the audited checkout"
             if installer != (checkout / Path(cli_installer_relative)).resolve(strict=False):
                 return "CLI-Anything installer path is not canonical"
-            git = self.context.executables.get("git") or "git"
-            revision = self._run([git, "-C", str(checkout), "rev-parse", "HEAD"], env=env)
+            git_prefix = _cli_git_prefix(self.context)
+            revision = self._run([*git_prefix, "-C", str(checkout), "rev-parse", "HEAD"], env=env)
             if revision.returncode != 0 or revision.stdout.strip() != TRUSTED_CLI_COMMIT:
                 return "CLI-Anything checkout commit did not match audited commit"
             clean = self._run(
-                [git, "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"],
+                [*git_prefix, "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"],
                 env=env,
             )
             if clean.returncode != 0 or clean.stdout.strip():
@@ -1193,24 +1258,7 @@ class LegacyProviderAdapter:
                     else:
                         translated.append(item_text)
                 command = translated
-            if provider_id == "cli-anything" and index == 1:
-                if cli_checkout is None or cli_private_home is None:
-                    return fail("CLI-Anything checkout or private install root is missing")
-                try:
-                    cli_private_home.mkdir(mode=0o700)
-                    if _is_indirect(cli_private_home) or not cli_private_home.is_dir():
-                        return fail("CLI-Anything private install root became indirect")
-                    cli_env = dict(env)
-                    cli_env["CODEX_HOME"] = str(cli_private_home)
-                    with _pin_windows_checkout_tree(cli_checkout):
-                        verification_error = verify_cli_checkout()
-                        if verification_error:
-                            return fail(verification_error)
-                        observed = self._run(command, cwd=cli_checkout, env=cli_env)
-                except (OSError, UnicodeError, ValueError) as exc:
-                    return fail(f"CLI-Anything checkout pinning failed: {exc}")
-            else:
-                observed = self._run(command, env=env)
+            observed = self._run(command, env=env)
             if observed.returncode != 0:
                 return fail(observed.stderr.strip() or observed.stdout.strip() or f"command failed: {command!r}")
             if provider_id == "ralph-loop" and index < int(plan.get("download_command_count") or 0):
@@ -1228,10 +1276,24 @@ class LegacyProviderAdapter:
                     return fail(verification_error)
         if provider_id == "cli-anything":
             skill_root = self.context.codex_home / "skills" / "cli-anything"
-            if cli_staged_target is None or not cli_staged_target.is_dir():
-                return fail("CLI-Anything installer did not materialize its private staged skill")
+            if cli_checkout is None or cli_private_home is None or cli_staged_target is None:
+                return fail("CLI-Anything private copy roots are missing")
             try:
-                # Validate the private installer result before publishing it.
+                cli_private_home.mkdir(mode=0o700)
+                if _is_indirect(cli_private_home) or not cli_private_home.is_dir():
+                    return fail("CLI-Anything private install root became indirect")
+                with _pin_windows_checkout_tree(cli_checkout):
+                    verification_error = verify_cli_checkout()
+                    if verification_error:
+                        return fail(verification_error)
+                    _copy_verified_cli_payload(cli_checkout, cli_staged_target)
+                    verification_error = verify_cli_checkout()
+                    if verification_error:
+                        return fail(verification_error)
+            except (OSError, UnicodeError, ValueError, _provider_cache.CacheError) as exc:
+                return fail(f"CLI-Anything verified local payload copy failed: {exc}")
+            try:
+                # Keep the existing independent receipt and canonical claim.
                 receipt = _build_cli_provider_receipt(cli_staged_target)
                 receipt["root"] = str(skill_root.expanduser().absolute())
                 staged_receipt_path = cli_staged_target / ".wuyong-provider.json"

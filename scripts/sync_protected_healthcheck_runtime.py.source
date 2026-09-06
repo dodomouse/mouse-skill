@@ -82,6 +82,9 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/run_all_checks.py": frozenset(
         {
+            # Reviewed fabb75ae authored source and its Windows CRLF projection.
+            "361d721134ed3b466673ae2721c530de09ebe645f01620673243749c6fda624e",
+            "3f53ef8cb5e22a1ad01d2091d4f468563c1b5892174a9d03a4309b004b1c4f53",
             "7480b7d6e300c74b3c546f1aa238c6c34c189646859c39040f1d99fa9b6885a1",
             "64966bc929ae1d960bff8cdc55db9e2bbcaae12536b108c88ec1822d1c25a895",
             "f04bf4c2faf77d04032234c244c591cf6ad0210e36d872c0b08de34cff8ca4a7",

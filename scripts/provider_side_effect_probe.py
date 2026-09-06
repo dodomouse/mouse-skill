@@ -137,7 +137,10 @@ def _configuration_state(home: Path) -> dict[str, dict[str, Any]]:
 
 
 def _git_hook_state(repository: Path) -> dict[str, dict[str, Any]]:
-    hooks = repository / ".git" / "hooks"
+    return _hook_directory_state(repository / ".git" / "hooks")
+
+
+def _hook_directory_state(hooks: Path) -> dict[str, dict[str, Any]]:
     if not hooks.is_dir() or _is_indirect(hooks):
         return {}
     result: dict[str, dict[str, Any]] = {}
@@ -153,6 +156,100 @@ def _git_hook_state(repository: Path) -> dict[str, dict[str, Any]]:
         if total_bytes > MAX_GIT_HOOK_BYTES:
             raise ProbeError("Git Hook snapshot exceeds its aggregate byte bound")
         result[relative] = item
+    return result
+
+
+def _effective_git_hook_state(repository: Path) -> dict[str, Any]:
+    git = shutil.which("git")
+    if not git:
+        return {"status": "unavailable"}
+    try:
+        configured = _bounded_command([git, "-C", str(repository), "config", "--get", "core.hooksPath"])
+        resolved = _bounded_command(
+            [git, "-C", str(repository), "rev-parse", "--path-format=absolute", "--git-path", "hooks"]
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"status": "unavailable", "error_type": type(exc).__name__}
+    if configured.returncode not in {0, 1} or resolved.returncode != 0:
+        return {
+            "status": "unavailable",
+            "config_exit_code": configured.returncode,
+            "resolve_exit_code": resolved.returncode,
+        }
+    raw_path = resolved.stdout.decode("utf-8", "strict").rstrip("\r\n")
+    hooks = Path(raw_path)
+    if not raw_path or "\n" in raw_path or "\r" in raw_path or not hooks.is_absolute():
+        return {"status": "unavailable", "reason": "git returned a non-absolute or ambiguous hook path"}
+    state: dict[str, Any] = {
+        "status": "available",
+        "path": str(hooks),
+        "core_hooks_path": {
+            "status": "configured" if configured.returncode == 0 else "unset",
+            "sha256": hashlib.sha256(configured.stdout).hexdigest(),
+        },
+    }
+    try:
+        state["directory_status"] = (
+            "missing" if not os.path.lexists(hooks)
+            else "indirect" if _is_indirect(hooks)
+            else "directory" if hooks.is_dir()
+            else "wrong-type"
+        )
+        state["files"] = _hook_directory_state(hooks)
+    except OSError as exc:
+        state.update(status="unavailable", error_type=type(exc).__name__)
+    return state
+
+
+def _powershell_profile_state() -> dict[str, Any]:
+    if os.name != "nt":
+        return {"status": "not-applicable"}
+    profile_names = (
+        "AllUsersAllHosts", "AllUsersCurrentHost", "CurrentUserAllHosts", "CurrentUserCurrentHost"
+    )
+    command = (
+        "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false);"
+        "[ordered]@{" + ";".join(name + "=[string]$PROFILE." + name for name in profile_names)
+        + "} | ConvertTo-Json -Compress"
+    )
+    result: dict[str, Any] = {}
+    for name in ("powershell", "pwsh"):
+        executable = shutil.which(name + ".exe") or shutil.which(name)
+        if not executable:
+            result[name] = {"status": "unavailable"}
+            continue
+        try:
+            observed = _bounded_command(
+                [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            result[name] = {"status": "unavailable", "error_type": type(exc).__name__}
+            continue
+        shell: dict[str, Any] = {"executable": str(Path(executable).resolve(strict=True))}
+        result[name] = shell
+        if observed.returncode != 0:
+            shell.update(status="unavailable", exit_code=observed.returncode)
+            continue
+        try:
+            profiles = json.loads(observed.stdout.decode("utf-8-sig"))
+        except (UnicodeError, json.JSONDecodeError):
+            shell.update(status="unavailable", reason="invalid profile path response")
+            continue
+        if not isinstance(profiles, dict) or set(profiles) != set(profile_names):
+            shell.update(status="unavailable", reason="incomplete profile path response")
+            continue
+        shell.update(status="available", profiles={})
+        for profile_name in profile_names:
+            raw_path = profiles[profile_name]
+            if not isinstance(raw_path, str) or not raw_path or not Path(raw_path).is_absolute():
+                shell["profiles"][profile_name] = {"status": "unavailable", "reason": "invalid profile path"}
+                continue
+            path = Path(raw_path)
+            try:
+                item = _bounded_digest(path)
+            except OSError as exc:
+                item = {"status": "unavailable", "error_type": type(exc).__name__}
+            shell["profiles"][profile_name] = {"path": str(path), **item}
     return result
 
 
@@ -320,6 +417,8 @@ def capture(repository: Path, home: Path) -> dict[str, Any]:
         },
         "configuration_files": _configuration_state(home),
         "git_hooks": _git_hook_state(repository),
+        "effective_git_hooks": _effective_git_hook_state(repository),
+        "powershell_profiles": _powershell_profile_state(),
         "provider_named_processes": (
             _provider_processes_windows() if os.name == "nt" else _provider_processes_posix()
         ),
@@ -404,6 +503,70 @@ def selftest() -> int:
             raise ProbeError("configured roaming/local files were not captured")
         if secret_marker in json.dumps(configuration, ensure_ascii=False):
             raise ProbeError("configuration contents leaked into the side-effect snapshot")
+        hook_root = root / "effective-hooks"
+        hook_root.mkdir()
+        hook = hook_root / "pre-commit"
+        hook.write_text(secret_marker, encoding="utf-8")
+        git_results = (
+            subprocess.CompletedProcess([], 0, str(hook_root).encode(), b""),
+            subprocess.CompletedProcess([], 0, (str(hook_root) + "\n").encode(), b""),
+        )
+        with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch(
+            __name__ + "._bounded_command", side_effect=git_results
+        ) as git_command:
+            first_hooks = _effective_git_hook_state(root)
+        if (
+            first_hooks.get("status") != "available"
+            or first_hooks["path"] != str(hook_root)
+            or first_hooks["files"]["pre-commit"].get("status") != "file"
+            or git_command.call_args_list[1].args[0][-3:] != ["--path-format=absolute", "--git-path", "hooks"]
+        ):
+            raise ProbeError("effective Git Hook path was not observed")
+        hook.write_text(secret_marker + "-changed", encoding="utf-8")
+        with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch(
+            __name__ + "._bounded_command", side_effect=git_results
+        ):
+            second_hooks = _effective_git_hook_state(root)
+        delta = compare(
+            {"schema_version": SCHEMA_VERSION, "effective_git_hooks": first_hooks},
+            {"schema_version": SCHEMA_VERSION, "effective_git_hooks": second_hooks},
+        )
+        if delta["global_side_effects"] != ["effective_git_hooks"]:
+            raise ProbeError("effective Git Hook mutation was not detected")
+        if secret_marker in json.dumps(first_hooks):
+            raise ProbeError("Git Hook contents leaked into the snapshot")
+        if os.name == "nt":
+            profile_file = root / "profile.ps1"
+            profile_file.write_text(secret_marker, encoding="utf-8")
+            paths = {name: str(profile_file) for name in (
+                "AllUsersAllHosts", "AllUsersCurrentHost", "CurrentUserAllHosts", "CurrentUserCurrentHost"
+            )}
+            response = subprocess.CompletedProcess([], 0, json.dumps(paths).encode(), b"")
+            with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch(
+                __name__ + "._bounded_command", return_value=response
+            ) as profile_command:
+                before_profiles = _powershell_profile_state()
+            if not all(
+                "-NoProfile" in call.args[0] and "-NonInteractive" in call.args[0]
+                for call in profile_command.call_args_list
+            ) or before_profiles["powershell"]["profiles"]["CurrentUserCurrentHost"]["status"] != "file":
+                raise ProbeError("PowerShell profile observation did not disable script execution")
+            profile_file.write_text(secret_marker + "-changed", encoding="utf-8")
+            with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch(
+                __name__ + "._bounded_command", return_value=response
+            ):
+                after_profiles = _powershell_profile_state()
+            delta = compare(
+                {"schema_version": SCHEMA_VERSION, "powershell_profiles": before_profiles},
+                {"schema_version": SCHEMA_VERSION, "powershell_profiles": after_profiles},
+            )
+            if delta["global_side_effects"] != ["powershell_profiles"]:
+                raise ProbeError("PowerShell profile mutation was not detected")
+            if secret_marker in json.dumps(before_profiles):
+                raise ProbeError("PowerShell profile contents leaked into the snapshot")
+        old_snapshot = {"schema_version": SCHEMA_VERSION}
+        if compare(old_snapshot, {**old_snapshot, "effective_git_hooks": first_hooks})["status"] != "fail":
+            raise ProbeError("new coverage was silently accepted against an old baseline")
         report = root / "report.json"
         _write_report(report, same)
         if json.loads(report.read_text(encoding="utf-8")) != same:
@@ -414,7 +577,7 @@ def selftest() -> int:
             pass
         else:
             raise ProbeError("report writer overwrote an existing file")
-    print(json.dumps({"status": "PASS", "checks": 6}, sort_keys=True))
+    print(json.dumps({"status": "PASS", "checks": 14 if os.name == "nt" else 11}, sort_keys=True))
     return 0
 
 

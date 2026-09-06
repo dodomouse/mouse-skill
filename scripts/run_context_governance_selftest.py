@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import shutil
 import tempfile
 from pathlib import Path
@@ -69,7 +70,7 @@ def main() -> int:
         assert snapshot["baseline_kind"] == "accepted_regression" and snapshot["accepted_from"] == "fixture-next"
         baseline_before = (root / governance.BASELINE).read_text(encoding="utf-8")
         invalid = subprocess.run(
-            ["python3", str(Path(governance.__file__)), "baseline", "--root", str(root), "--write", "--captured-from", "../escape"],
+            [sys.executable, str(Path(governance.__file__)), "baseline", "--root", str(root), "--write", "--captured-from", "../escape"],
             text=True, capture_output=True, check=False,
         )
         assert invalid.returncode != 0 and (root / governance.BASELINE).read_text(encoding="utf-8") == baseline_before

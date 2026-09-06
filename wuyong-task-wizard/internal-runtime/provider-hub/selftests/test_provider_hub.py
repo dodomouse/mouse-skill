@@ -74,6 +74,28 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
     source = HERE / "fixtures" / ("fake_provider.cjs" if provider_id == "codegraph" else "fake_provider.py")
     executable = runtime / source.name
     executable.write_bytes(source.read_bytes())
+    if provider_id == "codegraph":
+        # The real package enables this optional cache in its CLI and workers.
+        # Assert the policy inside the child, including Node's actual API when
+        # available, while retaining every existing fixture output and check.
+        compile_cache_guard = (
+            "if (process.env.NODE_DISABLE_COMPILE_CACHE !== '1') "
+            "throw new Error('CodeGraph compile cache policy was not passed to the child');\n"
+            "{ const api = require('node:module'); "
+            "if (typeof api.enableCompileCache === 'function' && "
+            "api.enableCompileCache().status !== api.constants.compileCacheStatus.DISABLED) "
+            "throw new Error('CodeGraph compile cache was not disabled'); }\n"
+        )
+        executable.write_bytes(compile_cache_guard.encode("utf-8") + executable.read_bytes())
+    if provider_id != "codegraph":
+        (runtime / "bytecode_probe.py").write_text("VALUE = 'import-ok'\n", encoding="utf-8")
+        bytecode_guard = (
+            "import os, sys\nimport bytecode_probe\n"
+            "assert bytecode_probe.VALUE == 'import-ok'\n"
+            "assert os.environ.get('PYTHONDONTWRITEBYTECODE') == '1'\n"
+            "assert sys.dont_write_bytecode\n"
+        )
+        executable.write_bytes(bytecode_guard.encode("utf-8") + executable.read_bytes())
     if provider_id in {"graphify", "code-review-graph"}:
         distribution = "graphifyy" if provider_id == "graphify" else "code-review-graph"
         package_name = "graphify" if provider_id == "graphify" else "code_review_graph"
@@ -352,6 +374,30 @@ def main() -> int:
             resolved_graphify = resolver.resolve_provider(graphify_install, "graphify")
             assert resolved_graphify["distribution"] == "graphifyy"
             assert resolved_graphify["distribution_root"].endswith("graphify")
+            previous_bytecode = os.environ.get("PYTHONDONTWRITEBYTECODE")
+            bytecode_runner_load = runner._load
+            os.environ["PYTHONDONTWRITEBYTECODE"] = "0"
+            runner._load = lambda path, name: (
+                resolver if Path(path).name == "provider_resolver.py" else bytecode_runner_load(path, name)
+            )
+            try:
+                python_run = runner.run_provider(
+                    request("graphify", "code-extraction", temp, temp / "python-bytecode-artifacts"),
+                    resolved_graphify,
+                )
+                assert python_run["receipt"]["status"] == "success", python_run["receipt"]
+                assert python_run["candidate_bundle"]["candidate_nodes"][0]["label"] == "Start acquisition"
+                assert os.environ["PYTHONDONTWRITEBYTECODE"] == "0"
+                python_run_dir = Path(python_run["run_dir"])
+                assert not (python_run_dir / "tmp" / "pycache").exists()
+                assert not list(python_run_dir.rglob("*.pyc"))
+                assert not (graphify_runtime_root / "__pycache__").exists()
+            finally:
+                runner._load = bytecode_runner_load
+                if previous_bytecode is None:
+                    os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+                else:
+                    os.environ["PYTHONDONTWRITEBYTECODE"] = previous_bytecode
             graphify_payload.write_bytes(graphify_original + b"# tampered\n")
             try:
                 resolver.resolve_provider(graphify_install, "graphify")
