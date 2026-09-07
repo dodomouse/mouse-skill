@@ -29,6 +29,189 @@ def check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def observe_interruption_pause(process: object, ready: Path) -> tuple[bool, float, int | None]:
+    started = time.monotonic()
+    deadline = started + manager.DEFAULT_TIMEOUT_SECONDS
+    while time.monotonic() < deadline and not ready.is_file() and process.poll() is None:
+        time.sleep(0.1)
+    exit_before_cleanup = process.poll()
+    return ready.is_file() and exit_before_cleanup is None, time.monotonic() - started, exit_before_cleanup
+
+
+def interrupt_at_pause(
+    argv: list[str], *, environment: dict[str, str], ready: Path, pause: str
+) -> tuple[int, str, str]:
+    # Reuse the finite Provider command budget: measured snapshot promotion can
+    # legitimately take longer than 60 seconds. File output avoids inherited
+    # pipe EOF extending teardown; the canonical boundary owns the whole tree.
+    module_spec = importlib.util.spec_from_file_location(
+        "_provider_selftest_interrupt_containment", manager.PROCESS_CONTAINMENT
+    )
+    check(module_spec is not None and module_spec.loader is not None, "interruption containment is unavailable")
+    containment = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(containment)
+    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+        process = containment.spawn_contained(
+            argv, cwd=manager.ROOT, env=environment, stdout=stdout_file, stderr=stderr_file
+        )
+        try:
+            reached, elapsed, exit_before_cleanup = observe_interruption_pause(process, ready)
+        finally:
+            process.terminate_tree()
+            process.wait(timeout=30)
+        outputs = []
+        for stream in (stdout_file, stderr_file):
+            stream.seek(0)
+            raw = stream.read(manager.MAX_OUTPUT_BYTES + 1)
+            check(len(raw) <= manager.MAX_OUTPUT_BYTES, "interruption output exceeded the capture budget")
+            outputs.append(raw.decode("utf-8", errors="replace"))
+        stdout, stderr = outputs
+        check(
+            reached,
+            f"child did not reach interruption point: {pause}; pid={process.pid}; "
+            f"waited={elapsed:.1f}s; limit={manager.DEFAULT_TIMEOUT_SECONDS}s; "
+            f"timed_out={exit_before_cleanup is None}; exit_before_cleanup={exit_before_cleanup}; "
+            f"exit={process.returncode}; "
+            f"stdout={manager._bounded_verification_diagnostic(stdout, 2048)!r}; "
+            f"stderr={manager._bounded_verification_diagnostic(stderr, 2048)!r}",
+        )
+        return int(process.returncode or -1), stdout, stderr
+
+
+def check_interruption_wait_budget(root: Path) -> int:
+    clock = [0.0]
+    process = mock.Mock()
+    process.poll.return_value = None
+    ready = mock.Mock()
+    ready.is_file.side_effect = lambda: clock[0] >= 71
+    with mock.patch.object(time, "monotonic", side_effect=lambda: clock[0]), mock.patch.object(
+        time, "sleep", side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    ):
+        reached, elapsed, exit_before_cleanup = observe_interruption_pause(process, ready)
+    check(reached and 71 <= elapsed < manager.DEFAULT_TIMEOUT_SECONDS and exit_before_cleanup is None,
+          "legitimate 71-second snapshot promotion exceeded the interruption wait budget")
+
+    for scenario in ("ready", "early-exit", "timeout"):
+        ready_path = root / f"wait-budget-{scenario}.json"
+        identity_path = root / f"wait-budget-{scenario}-identities.json"
+        program = (
+            "import json,os,pathlib,subprocess,sys,time\n"
+            f"scenario={scenario!r}\n"
+            "child=subprocess.Popen([sys.executable,'-B','-c','import time; time.sleep(60)'])\n"
+            f"pathlib.Path({str(identity_path)!r}).write_text(json.dumps([os.getpid(),child.pid]))\n"
+            "print('interruption-output',flush=True)\n"
+            "if scenario == 'early-exit': sys.exit(7)\n"
+            f"if scenario == 'ready': pathlib.Path({str(ready_path)!r}).write_text('ready')\n"
+            "time.sleep(60)\n"
+        )
+        started = time.monotonic()
+        with mock.patch.object(manager, "DEFAULT_TIMEOUT_SECONDS", 2):
+            try:
+                result = interrupt_at_pause(
+                    [sys.executable, "-B", "-c", program],
+                    environment=dict(os.environ), ready=ready_path, pause=scenario,
+                )
+            except AssertionError as exc:
+                check(scenario != "ready", f"ready interruption child was rejected: {exc}")
+                detail = str(exc)
+                check("interruption-output" in detail, "failed interruption lost captured output")
+                expected = "exit_before_cleanup=7" if scenario == "early-exit" else "timed_out=True"
+                check(expected in detail, f"failed interruption lost its original cause: {detail}")
+            else:
+                check(scenario == "ready" and result[0] != 0 and "interruption-output" in result[1],
+                      "interruption failure was accepted or ready output was lost")
+        check(time.monotonic() - started < 40, "interruption cleanup exceeded its finite budget")
+        for pid in json.loads(identity_path.read_text(encoding="utf-8")):
+            status, _identity = manager._inspect_process_start_identity(pid)
+            check(status == "absent", f"interruption cleanup left an owned process alive: {scenario}, pid={pid}")
+    return 4
+
+
+def check_cache_lease_contention(root: Path) -> int:
+    cache = manager._provider_cache
+    lease_root = root / "cache-lease-contention"
+    with cache.cache_operation_lease(lease_root, create=True):
+        with cache.cache_operation_lease(lease_root):
+            pass
+    marker = lease_root / cache.CACHE_LEASE_NAME
+    original_bytes = marker.read_bytes()
+    os.utime(marker, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+    original_mtime = marker.stat().st_mtime_ns
+    prefix = (
+        "import json,sys,time\nfrom pathlib import Path\n"
+        f"sys.path.insert(0,{str(manager.ROOT / 'scripts')!r})\n"
+        "import provider_cache as cache\n"
+    )
+    for create in (False, True):
+        program = prefix + (
+            "started=time.monotonic()\n"
+            "try:\n"
+            f"    with cache.cache_operation_lease(Path({str(lease_root)!r}),create={create!r},timeout_seconds=.2):\n"
+            "        raise AssertionError('contending process entered held cache lease')\n"
+            "except cache.CacheError as exc:\n"
+            "    assert 'timed out waiting for controlled cache operation lease' in str(exc),str(exc)\n"
+            "    elapsed=time.monotonic()-started\n"
+            "    assert .15 <= elapsed < 3,elapsed\n"
+            "    print(json.dumps({'status':'expected-timeout','elapsed':elapsed}))\n"
+        )
+        with cache.cache_operation_lease(lease_root):
+            result = manager._run_bounded([sys.executable, "-B", "-c", program], cwd=root, timeout=5)
+        check(result.returncode == 0 and not result.timed_out and not result.background_processes_started,
+              f"real cache lease contention did not wait and time out safely (create={create}): {result}")
+        check(json.loads(result.stdout)["status"] == "expected-timeout", "cache contention lost its timeout evidence")
+
+    attempted = root / "cache-lease-child-attempted"
+    acquired = root / "cache-lease-child-acquired"
+    program = prefix + (
+        f"Path({str(attempted)!r}).write_text('attempted')\n"
+        f"with cache.cache_operation_lease(Path({str(lease_root)!r}),timeout_seconds=3):\n"
+        f"    Path({str(acquired)!r}).write_text('acquired')\n"
+    )
+    observations = []
+    failures = []
+
+    def waiting_child() -> None:
+        try:
+            observations.append(manager._run_bounded([sys.executable, "-B", "-c", program], cwd=root, timeout=5))
+        except BaseException as exc:
+            failures.append(exc)
+
+    thread = threading.Thread(target=waiting_child, daemon=True)
+    try:
+        with cache.cache_operation_lease(lease_root):
+            thread.start()
+            deadline = time.monotonic() + 3
+            while not attempted.is_file() and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(.02)
+            check(attempted.is_file(), "real cache lease waiter did not start")
+            time.sleep(.1)
+            check(not acquired.exists() and thread.is_alive(), "real cache waiter bypassed or failed before release")
+    finally:
+        thread.join(timeout=10)
+    check(not thread.is_alive() and not failures and len(observations) == 1,
+          f"real cache lease waiter did not finish after release: {failures}")
+    result = observations[0]
+    check(result.returncode == 0 and not result.timed_out and not result.background_processes_started and acquired.is_file(),
+          f"real cache waiter did not acquire after release: {result}")
+    check(marker.read_bytes() == original_bytes and marker.stat().st_mtime_ns == original_mtime,
+          "existing valid cache lease marker was rewritten during acquisition")
+
+    for create in (False, True):
+        malformed_root = root / f"cache-lease-malformed-{create}"
+        malformed_root.mkdir()
+        malformed = malformed_root / cache.CACHE_LEASE_NAME
+        malformed.write_bytes(b"broken-marker")
+        try:
+            with cache.cache_operation_lease(malformed_root, create=create, timeout_seconds=.2):
+                pass
+        except cache.CacheError as exc:
+            check("content is invalid" in str(exc), f"malformed cache lease used an unrelated rejection: {exc}")
+        else:
+            raise AssertionError("malformed cache lease was overwritten or accepted")
+        check(malformed.read_bytes() == b"broken-marker", "malformed cache lease evidence was changed")
+    return 6
+
+
 @contextlib.contextmanager
 def test_environment() -> object:
     previous = os.environ.get("WUYONG_PROVIDER_TEST_MODE")
@@ -613,6 +796,674 @@ def check_recovery_publication_candidates(root: Path) -> int:
     return cases + 1
 
 
+def check_previous_snapshot_recovery_identity(root: Path) -> int:
+    """Keep exact snapshot ownership across each real restoration move."""
+    import copy
+
+    base = root / "previous-snapshot-recovery"
+    base.mkdir()
+    _catalog, _lock, _compatibility, specs = manager.load_contracts()
+    skill_rows = [{"name": "wuyong-snapshot-one"}, {"name": "wuyong-snapshot-two"}]
+
+    def fixture(name: str, malformed: str = "") -> tuple[Path, Path, dict[str, Any], list[tuple[Path, Path, dict[str, Any], str]]]:
+        target = base / name
+        managed = target / manager.MANAGED_DIRECTORY
+        snapshot = managed / manager.PREVIOUS_INSTALL
+        snapshot.mkdir(parents=True)
+        manifest: dict[str, Any] = {"providers": [], "skills": []}
+        moves: list[tuple[Path, Path, dict[str, Any], str]] = []
+        for filename, label in ((manager.RUNTIME_MANIFEST, "runtime"), (manager.INSTALL_RECEIPT, "receipt")):
+            source = snapshot / "payload" / filename
+            source.parent.mkdir(exist_ok=True)
+            source.write_text(json.dumps({"kind": label}) + "\n", encoding="utf-8")
+            identity = manager._provider_cache.regular_file_cleanup_identity(source)
+            manifest.update({label + "_" + key: value for key, value in identity.items()})
+            moves.append((source, managed / filename, identity, "file"))
+        metadata = snapshot / "payload/metadata"
+        metadata.mkdir()
+        (metadata / "contract.json").write_text("registered metadata\n", encoding="utf-8")
+        manifest["metadata_cleanup_identity"] = manager._tree_cleanup_identity(metadata)
+        moves.append((metadata, managed / "metadata", manifest["metadata_cleanup_identity"], "directory"))
+        for spec in specs:
+            relative = "payload/providers/" + spec.provider_id
+            source = snapshot / relative
+            source.mkdir(parents=True)
+            (source / "payload.txt").write_text(spec.provider_id + "\n", encoding="utf-8")
+            identity = manager._tree_cleanup_identity(source)
+            destination = manager._provider_target(managed, spec)
+            manifest["providers"].append({"id": spec.provider_id, "snapshot_relative": relative, "target_relative": destination.relative_to(target).as_posix(), "cleanup_identity": identity})
+            moves.append((source, destination, identity, "directory"))
+        for skill in skill_rows:
+            name = skill["name"]
+            relative = "payload/skills/" + name
+            source = snapshot / relative
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("# Snapshot regression\n", encoding="utf-8")
+            identity = manager._tree_cleanup_identity(source)
+            manifest["skills"].append({"name": name, "kind": "directory", "snapshot_relative": relative, "target_relative": name, "cleanup_identity": identity})
+            moves.append((source, target / name, identity, "directory"))
+        if malformed == "duplicate-provider":
+            manifest["providers"][-1] = copy.deepcopy(manifest["providers"][0])
+        elif malformed == "wrong-target":
+            manifest["providers"][0]["target_relative"] = "unregistered-target"
+        elif malformed == "wrong-source":
+            manifest["providers"][0]["snapshot_relative"] = "payload/metadata"
+        elif malformed == "wrong-subtree":
+            manifest["providers"][0]["cleanup_identity"]["total_bytes"] += 1
+        (snapshot / manager.SNAPSHOT_MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+        return target, snapshot, manager._tree_cleanup_identity(snapshot), moves
+
+    def rejected(target: Path, snapshot: Path, expected: dict[str, Any], label: str) -> None:
+        before = manager._tree_cleanup_identity(target)
+        try:
+            manager._previous_snapshot_recovery_identity(snapshot, target, expected, skill_rows)
+        except (manager.ProviderError, manager._provider_cache.CacheError, OSError):
+            pass
+        else:
+            raise AssertionError("previous snapshot recovery accepted " + label)
+        check(manager._tree_cleanup_identity(target) == before, "snapshot validation mutated " + label)
+
+    target, snapshot, expected, moves = fixture("actual-moves")
+    original = copy.deepcopy(expected)
+    sources, residual = manager._previous_snapshot_recovery_identity(snapshot, target, expected, skill_rows)
+    check(not sources and residual == expected, "intact snapshot changed its cleanup authority")
+    cases = 1
+    for index, (source, destination, identity, kind) in enumerate(moves):
+        if kind == "file":
+            manager._restore_path_no_replace(source, destination, "snapshot regression", expected_file=tuple(identity[key] for key in ("bytes", "sha256", "device", "inode")))
+        else:
+            manager._restore_path_no_replace(source, destination, "snapshot regression", expected_tree=identity)
+        sources, residual = manager._previous_snapshot_recovery_identity(snapshot, target, expected, skill_rows)
+        check(len(sources) == index + 1 and source.relative_to(snapshot).as_posix() in sources, "atomic restoration window lacks exact consumed-source proof")
+        check(residual == manager._tree_cleanup_identity(snapshot) and expected == original, "restoration rewrote the original durable manifest")
+        check(manager._previous_snapshot_recovery_identity(snapshot, target, expected, skill_rows) == (sources, residual), "reentrant restoration changed its authority")
+        cases += 1
+
+    restored = moves[0][1]
+    held = target / "original-restored-runtime"
+    restored.rename(held)
+    shutil.copy2(held, restored)
+    rejected(target, snapshot, expected, "same-byte restored file replacement")
+    restored.unlink()
+    rejected(target, snapshot, expected, "missing restored file")
+    held.rename(restored)
+    original_bytes = restored.read_bytes()
+    restored.write_bytes(original_bytes + b"tampered")
+    rejected(target, snapshot, expected, "changed restored bytes")
+    restored.write_bytes(original_bytes)
+    cases += 3
+    receipt = moves[1][1]
+    held_receipt = target / "original-restored-receipt"
+    receipt.rename(held_receipt)
+    shutil.copy2(held_receipt, receipt)
+    rejected(target, snapshot, expected, "same-byte restored receipt replacement")
+    receipt.unlink()
+    rejected(target, snapshot, expected, "missing restored receipt")
+    held_receipt.rename(receipt)
+    receipt_bytes = receipt.read_bytes()
+    receipt.write_bytes(receipt_bytes + b"tampered")
+    rejected(target, snapshot, expected, "changed restored receipt bytes")
+    receipt.write_bytes(receipt_bytes)
+    manifest_file = snapshot / manager.SNAPSHOT_MANIFEST
+    held_manifest = target / "original-snapshot-manifest"
+    manifest_file.rename(held_manifest)
+    shutil.copy2(held_manifest, manifest_file)
+    rejected(target, snapshot, expected, "same-byte snapshot manifest replacement")
+    manifest_file.unlink()
+    rejected(target, snapshot, expected, "missing snapshot manifest")
+    held_manifest.rename(manifest_file)
+    cases += 5
+    restored_tree = moves[3][1]
+    unknown = restored_tree / "unexpected.txt"
+    unknown.write_text("unknown", encoding="utf-8")
+    rejected(target, snapshot, expected, "unknown restored subtree entry")
+    unknown.unlink()
+    cases += 1
+
+    for field, value in (("entry_count", -1), ("total_bytes", -1), ("manifest_digest", "sha256:" + "0" * 64)):
+        malformed = copy.deepcopy(expected)
+        malformed[field] = value
+        rejected(target, snapshot, malformed, "malformed durable " + field)
+        cases += 1
+    malformed = copy.deepcopy(expected)
+    malformed["entries"].append("not-a-row")
+    malformed["entry_count"] += 1
+    malformed["manifest_digest"] = manager._canonical_digest(malformed["entries"])
+    rejected(target, snapshot, malformed, "malformed durable manifest row")
+    cases += 1
+
+    target, snapshot, expected, moves = fixture("unconsumed")
+    source_file = moves[3][0] / "payload.txt"
+    held = target / "held-source-payload"
+    source_file.rename(held)
+    rejected(target, snapshot, expected, "partial source subtree loss")
+    held.rename(source_file)
+    source_tree = moves[3][0]
+    held_tree = target / "held-source-tree"
+    source_tree.rename(held_tree)
+    rejected(target, snapshot, expected, "whole source missing without restored target")
+    held_tree.rename(source_tree)
+    unknown = snapshot / "unregistered.txt"
+    unknown.write_text("unregistered", encoding="utf-8")
+    rejected(target, snapshot, expected, "unregistered snapshot entry")
+    unknown.unlink()
+    cases += 3
+    for malformed in ("duplicate-provider", "wrong-target", "wrong-source", "wrong-subtree"):
+        target, snapshot, expected, _moves = fixture(malformed, malformed)
+        rejected(target, snapshot, expected, malformed)
+        cases += 1
+
+    target, stable, expected, moves = fixture("candidate-moves")
+    transaction = manager.InstallTransaction(target, {}, {}, {}, [], skill_rows)
+    transaction._legacy_selected_provider_ids = []
+    transaction._legacy_selection_is_default = False
+    transaction.begin()
+    candidate = transaction.transaction_root / "previous-install-candidate"
+    manager._provider_cache.claim_path_no_replace(stable, candidate, expected_source_identity=tuple(expected["root_identity"]))
+    transaction._journal_state("provider-committed", previous_snapshot_cleanup_identity=expected)
+    marker = manager._load_transaction_journal(transaction.transaction_root / manager.TRANSACTION_MARKER, "candidate restoration regression")
+    manager._prevalidate_transaction_tree_exact(transaction.transaction_root, marker, {})
+    for index, (old_source, destination, identity, kind) in enumerate(moves):
+        source = candidate / old_source.relative_to(stable)
+        if kind == "file":
+            manager._restore_path_no_replace(source, destination, "candidate regression", expected_file=tuple(identity[key] for key in ("bytes", "sha256", "device", "inode")))
+        else:
+            manager._restore_path_no_replace(source, destination, "candidate regression", expected_tree=identity)
+        manager._prevalidate_transaction_tree_exact(transaction.transaction_root, marker, {}, recovery_snapshot_skills=skill_rows)
+        check(manager._load_transaction_journal(transaction.transaction_root / manager.TRANSACTION_MARKER, "candidate restoration unchanged journal") == marker, "candidate proof changed durable state between moves")
+        cases += 1
+    try:
+        manager._prevalidate_transaction_tree_exact(transaction.transaction_root, marker, {})
+    except manager.ProviderError:
+        pass
+    else:
+        raise AssertionError("ordinary transaction preflight admitted a consumed snapshot without recovery proof")
+    cases += 1
+    return cases
+
+
+def check_skill_stage_residual_identity(root: Path) -> int:
+    """Exercise actual Skill moves and preserve every unregistered residual."""
+    import copy
+
+    fixture = root / "skill-stage-residual"
+    fixture.mkdir()
+    rows = []
+    for suffix in ("one", "two"):
+        source = fixture / "sources" / ("wuyong-residual-" + suffix)
+        source.mkdir(parents=True)
+        for name, content in {
+            "SKILL.md": "# Residual identity fixture\n",
+            "VERSION": "1.0.0\n", "skill.capability.json": "{}\n",
+            "payload.txt": "unchanged fixture payload\n",
+        }.items():
+            (source / name).write_text(content, encoding="utf-8")
+        rows.append({"name": source.name, "path": str(source), "version": "1.0.0"})
+    transaction = manager.InstallTransaction(fixture / "target", {}, {}, {}, [], rows)
+    transaction._legacy_selected_provider_ids = []
+    transaction._legacy_selection_is_default = False
+    transaction.begin()
+    transaction.stage_skills()
+    stage = transaction.transaction_root / "skill-stage"
+    marker_path = transaction.transaction_root / manager.TRANSACTION_MARKER
+
+    def journal() -> dict[str, Any]:
+        return manager._load_json(marker_path, "Skill residual regression journal")
+
+    def validate(marker: dict[str, Any] | None = None) -> None:
+        manager._prevalidate_transaction_tree_exact(transaction.transaction_root, marker or journal(), {})
+
+    def rejected(label: str, marker: dict[str, Any] | None = None) -> None:
+        before = manager._tree_cleanup_identity(stage)
+        try:
+            validate(marker)
+        except manager.ProviderError:
+            pass
+        else:
+            raise AssertionError("Skill residual identity accepted " + label)
+        check(manager._tree_cleanup_identity(stage) == before, "prevalidation mutated " + label)
+
+    validate()
+    cases = 1
+    original_claim = manager._provider_cache.claim_path_no_replace
+    first_name = rows[0]["name"]
+
+    class InterruptedMove(RuntimeError):
+        pass
+
+    def interrupt_after_move(source: Path, target: Path, **kwargs: Any) -> Any:
+        result = original_claim(source, target, **kwargs)
+        if source == stage / first_name:
+            raise InterruptedMove("real first Skill move completed before the next journal")
+        return result
+
+    with mock.patch.object(manager._provider_cache, "claim_path_no_replace", side_effect=interrupt_after_move):
+        try:
+            transaction.commit_skills()
+        except InterruptedMove:
+            pass
+        else:
+            raise AssertionError("first Skill publication interruption did not execute")
+    check(not manager._lexists(stage / first_name), "interrupted Skill candidate did not move")
+    check((transaction.target_root / first_name).is_dir(), "interrupted Skill target is missing")
+    check(journal()["state"] == "skill-commit-started", "move did not retain its durable commit phase")
+    validate()
+    cases += 1
+
+    precommit = copy.deepcopy(journal())
+    precommit["state"] = "skill-staged"
+    rejected("whole candidate missing before commit", precommit)
+    cases += 1
+    for field, value in (("entry_count", -1), ("total_bytes", -1), ("manifest_digest", "sha256:" + "0" * 64)):
+        malformed = copy.deepcopy(journal())
+        malformed["skill_stage_cleanup_identity"][field] = value
+        rejected("malformed original manifest " + field, malformed)
+        cases += 1
+    malformed = copy.deepcopy(journal())
+    manifest = malformed["skill_stage_cleanup_identity"]
+    manifest["entries"].append("not-a-row")
+    manifest["entry_count"] += 1
+    manifest["manifest_digest"] = manager._canonical_digest(manifest["entries"])
+    rejected("non-object original manifest row", malformed)
+    cases += 1
+    for modification in ("duplicate", "target", "subtree"):
+        malformed = copy.deepcopy(journal())
+        claim = malformed["skill_claims"][0]
+        if modification == "duplicate":
+            malformed["skill_claims"].append(copy.deepcopy(claim))
+        elif modification == "target":
+            claim["target"] = str(fixture / "unregistered-target")
+        else:
+            claim["cleanup_identity"]["root_identity"][1] += 1
+        rejected("unbound claim " + modification, malformed)
+        cases += 1
+
+    extra = stage / "unknown.txt"
+    extra.write_text("preserve unknown\n", encoding="utf-8")
+    rejected("unknown residual file")
+    check(extra.read_text(encoding="utf-8") == "preserve unknown\n", "unknown residual was deleted")
+    extra.unlink()
+    cases += 1
+    payload = stage / rows[1]["name"] / "payload.txt"
+    held = fixture / "held-payload.txt"
+    payload.rename(held)
+    try:
+        rejected("missing file inside an existing candidate")
+        cases += 1
+        payload.write_bytes(held.read_bytes())
+        try:
+            rejected("same-byte replacement inside an existing candidate")
+            cases += 1
+        finally:
+            payload.unlink()
+    finally:
+        held.rename(payload)
+    unknown_root = stage / "wuyong-unregistered"
+    unknown_root.mkdir()
+    try:
+        rejected("unknown residual root")
+        cases += 1
+    finally:
+        unknown_root.rmdir()
+    validate()
+
+    second = rows[1]["name"]
+    claim = next(row for row in journal()["skill_claims"] if row["name"] == second)
+    original_claim(stage / second, transaction.target_root / second,
+                   expected_source_identity=tuple(claim["cleanup_identity"]["root_identity"]))
+    transaction._journal_state("skills-committed")
+    validate()
+    cases += 1
+    # Recovery may have already removed a new target before its next journal.
+    # Its absence must not make the independently bound residual stage unsafe.
+    for claim in journal()["skill_claims"]:
+        manager._remove_tree_exact_manifest(Path(claim["target"]), claim["cleanup_identity"], "owned regression target")
+    validate()
+    transaction._journal_state("recovery-cleanup-ready")
+    validate()
+    cases += 1
+    transaction._cleanup_success()
+    check(not transaction.transaction_root.exists(), "Skill residual fixture cleanup did not finish")
+    check(not (transaction.managed_root / manager.INSTALL_LOCK).exists(), "Skill residual fixture lock was retained")
+    # Interrupt the next old-Skill backup after the first new Skill moved.
+    # The top-level phase must not regress to a generic Provider backup state.
+    backup_transaction = manager.InstallTransaction(fixture / "backup-target", {}, {}, {}, [], rows)
+    backup_transaction._legacy_selected_provider_ids = []
+    backup_transaction._legacy_selection_is_default = False
+    backup_transaction.begin()
+    backup_transaction.stage_skills()
+    for row in rows:
+        manager._copy_skill(Path(row["path"]), backup_transaction.target_root / row["name"])
+    backup_transaction.backup_root.mkdir()
+    backup_root_identity = list(manager._path_identity(backup_transaction.backup_root))
+    backup_transaction._journal_state("backup-root-ready", backup_root_identity=backup_root_identity,
+                                      backup_directory_identities={".": backup_root_identity}, backup_claims=[])
+    second_old = backup_transaction.target_root / rows[1]["name"]
+    second_old_identity = manager._tree_cleanup_identity(second_old)
+
+    def interrupt_next_backup(source: Path, target: Path, **kwargs: Any) -> Any:
+        result = original_claim(source, target, **kwargs)
+        if source == second_old:
+            raise InterruptedMove("next old Skill backup moved before its completed journal")
+        return result
+
+    with mock.patch.object(manager._provider_cache, "claim_path_no_replace", side_effect=interrupt_next_backup):
+        try:
+            backup_transaction.commit_skills()
+        except InterruptedMove:
+            pass
+        else:
+            raise AssertionError("second Skill backup interruption did not execute")
+    backup_marker = manager._load_json(backup_transaction.transaction_root / manager.TRANSACTION_MARKER,
+                                      "interrupted next Skill backup")
+    check(backup_marker["state"] == "skill-commit-started", "next Skill backup lost the commit phase")
+    second_backup = backup_transaction.backup_root / "skills" / rows[1]["name"]
+    check(manager._tree_cleanup_identity(second_backup) == second_old_identity, "next Skill backup changed old content or identity")
+    check(not manager._lexists(backup_transaction.transaction_root / "skill-stage" / first_name),
+          "first candidate had not moved before the next backup interruption")
+    manager._prevalidate_transaction_tree_exact(backup_transaction.transaction_root, backup_marker, {})
+    backup_transaction._cleanup_success()
+    check(not backup_transaction.transaction_root.exists(), "backup window fixture cleanup did not finish")
+    cases += 1
+
+    return cases
+
+
+def check_unused_post_commit_abandonment(root: Path) -> int:
+    """Abandonment removes only the registered, unused private empty layout."""
+    _catalog, _lock, _compatibility, specs = manager.load_contracts()
+    provider_ids = [spec.provider_id for spec in specs]
+    cases = 0
+
+    def fixture(name: str) -> tuple[Path, dict[str, object]]:
+        transaction = root / f"unused-post-{name}"
+        post = transaction / "post-commit-verification"
+        for provider_id in provider_ids:
+            (post / provider_id / "provider-home").mkdir(parents=True)
+            (post / provider_id / "provider-temp").mkdir()
+        return transaction, {
+            "state": "providers-staged",
+            "provider_verification_intent": {"phase": "ready", "provider_id": provider_ids[0]},
+            "provider_claims": [{"provider_id": value} for value in provider_ids],
+            "post_commit_cleanup_identity": manager._tree_cleanup_identity(post),
+        }
+
+    for state, phase in (("providers-staged", "ready"), ("providers-staged", "running"),
+                         ("providers-staged", "process-closed"),
+                         ("abandoned-provider-verification", "abandoned-interrupted-output")):
+        transaction, marker = fixture(phase)
+        marker["state"] = state
+        marker["provider_verification_intent"]["phase"] = phase
+        original = copy.deepcopy(marker)
+        manager._remove_unused_post_commit_verification(transaction, marker)
+        manager._remove_unused_post_commit_verification(transaction, marker)
+        check(not (transaction / "post-commit-verification").exists() and marker == original,
+              "unused post cleanup changed its durable identity or failed to reenter")
+        cases += 1
+
+    transaction, marker = fixture("interrupted")
+    original_delete = manager._provider_cache.delete_plain_directory_if_exact
+    deleted = []
+
+    def interrupt_empty_directory(path: Path, **kwargs: object) -> bool:
+        if deleted:
+            raise manager.ProviderError("injected unused post cleanup interruption")
+        result = original_delete(path, **kwargs)
+        check(result, "first exact unused directory removal failed")
+        deleted.append(path)
+        return result
+
+    with mock.patch.object(manager._provider_cache, "delete_plain_directory_if_exact",
+                           side_effect=interrupt_empty_directory):
+        try:
+            manager._remove_unused_post_commit_verification(transaction, marker)
+        except manager.ProviderError as exc:
+            check("injected unused post cleanup interruption" in str(exc), str(exc))
+        else:
+            raise AssertionError("unused post cleanup interruption was ignored")
+    check(len(deleted) == 1 and not deleted[0].exists(), "cleanup did not consume exactly one registered directory")
+    manager._remove_unused_post_commit_verification(transaction, marker)
+    check(not (transaction / "post-commit-verification").exists(), "partial unused cleanup did not reenter")
+    cases += 1
+
+    scenarios = ("unknown-file", "unknown-directory", "replaced-child", "replaced-root",
+                 "missing-manifest", "bad-digest", "bad-count", "nonempty-manifest",
+                 "wrong-layout", "wrong-stage", "wrong-phase", "duplicate-claims", "wrong-provider")
+    for scenario in scenarios:
+        transaction, marker = fixture(scenario)
+        post = transaction / "post-commit-verification"
+        manifest = marker["post_commit_cleanup_identity"]
+        child = post / provider_ids[0] / "provider-home"
+        if scenario == "unknown-file":
+            (child / "unknown.txt").write_text("preserve", encoding="utf-8")
+        elif scenario == "unknown-directory":
+            (child / "unknown").mkdir()
+        elif scenario == "replaced-child":
+            child.rename(transaction / "retained-original-child")
+            child.mkdir()
+        elif scenario == "replaced-root":
+            post.rename(transaction / "retained-original-root")
+            post.mkdir()
+        elif scenario == "missing-manifest":
+            marker.pop("post_commit_cleanup_identity")
+        elif scenario == "bad-digest":
+            manifest["manifest_digest"] = "sha256:" + "0" * 64
+        elif scenario == "bad-count":
+            manifest["entry_count"] += 1
+        elif scenario == "nonempty-manifest":
+            (child / "recorded-output.txt").write_text("previous post execution", encoding="utf-8")
+            marker["post_commit_cleanup_identity"] = manager._tree_cleanup_identity(post)
+        elif scenario == "wrong-layout":
+            (child / "recorded-directory").mkdir()
+            marker["post_commit_cleanup_identity"] = manager._tree_cleanup_identity(post)
+        elif scenario == "wrong-stage":
+            marker["state"] = "runtime-write-ready"
+        elif scenario == "wrong-phase":
+            marker["provider_verification_intent"]["phase"] = "verified"
+        elif scenario == "duplicate-claims":
+            marker["provider_claims"].append(dict(marker["provider_claims"][0]))
+        else:
+            marker["provider_verification_intent"]["provider_id"] = "unknown-provider"
+        before = manager._tree_cleanup_identity(transaction)
+        try:
+            manager._remove_unused_post_commit_verification(transaction, marker)
+        except manager.ProviderError:
+            pass
+        else:
+            raise AssertionError(f"unsafe unused post tree was accepted: {scenario}")
+        check(manager._tree_cleanup_identity(transaction) == before,
+              f"unsafe unused post tree was modified before rejection: {scenario}")
+        cases += 1
+
+    legacy = root / "unused-post-old-no-tree"
+    legacy.mkdir()
+    manager._remove_unused_post_commit_verification(legacy, {})
+    check(not list(legacy.iterdir()), "old diagnostic without post tree was changed")
+    cases += 1
+
+    # Reproduce the already-released b0 layout using the real abandonment path.
+    # A read must stay read-only; only formal recovery may remove its empty tree.
+    prepared = root / "unused-post-prepared"
+    make_prepared(prepared)
+    target = root / "unused-post-released-target"
+
+    def bounded_unclassified(staged: object, **_kwargs: object) -> object:
+        (staged.payload_root.parent / "verification-state" / "bounded.txt").write_text("bounded", encoding="utf-8")
+        raise manager.ProviderError("injected released old-layout diagnostic")
+
+    with mock.patch.object(manager, "_remove_unused_post_commit_verification"), mock.patch.object(
+        manager, "_verify_provider", side_effect=bounded_unclassified,
+    ):
+        payload = json.loads(expect_failure(target, prepared, ""))
+    check(payload.get("status") == "abandoned-provider-verification", "old-layout fixture did not use real abandonment")
+    managed = target / manager.MANAGED_DIRECTORY
+    diagnostics = list(managed.glob(".transaction-*"))
+    check(len(diagnostics) == 1, "old-layout fixture did not preserve exactly one transaction")
+    diagnostic = diagnostics[0]
+    resolver_spec = importlib.util.spec_from_file_location(
+        "_unused_post_abandonment_resolver", manager.ROOT / "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py",
+    )
+    check(resolver_spec is not None and resolver_spec.loader is not None, "resolver is unavailable")
+    resolver = importlib.util.module_from_spec(resolver_spec)
+    resolver_spec.loader.exec_module(resolver)
+    receipt_before = (diagnostic / "failure-receipt.json").read_bytes()
+    tree_before = manager._tree_cleanup_identity(diagnostic)
+    check(manager._abandoned_provider_verification_directories(managed) == []
+          and resolver._canonical_abandoned_verification(diagnostic, managed) is None
+          and manager._tree_cleanup_identity(diagnostic) == tree_before,
+          "old post layout was accepted or modified by a read-only diagnostic lookup")
+    retry = json.loads(expect_failure(target, prepared, "stage:graphify"))
+    check(retry.get("status") == "rolled-back" and retry.get("rollback_problems") == []
+          and manager._abandoned_provider_verification_directories(managed) == [diagnostic]
+          and resolver._canonical_abandoned_verification(diagnostic, managed) is not None
+          and (diagnostic / "failure-receipt.json").read_bytes() == receipt_before
+          and not (diagnostic / "post-commit-verification").exists(),
+          "formal recovery did not normalize the released empty post layout without changing receipts")
+    cases += 1
+    return cases
+
+
+def check_post_commit_verification_cleanup(root: Path) -> int:
+    catalog, lock, compatibility, specs = manager.load_contracts()
+    cases = 0
+    for mutation in (
+        "bounded-output", "unknown-root", "unknown-provider", "changed-other-provider",
+        "replaced-home", "missing-home", "replaced-provider", "replaced-root",
+        "malformed-manifest", "over-budget", "wrong-provider",
+    ):
+        base = root / f"pv-manifest-{mutation}"
+        base.mkdir()
+        for provider_id in ("first", "second"):
+            for name in ("provider-home", "provider-temp"):
+                (base / provider_id / name).mkdir(parents=True)
+        (base / "second/provider-home/old.txt").write_text("old", encoding="utf-8")
+        expected = manager._tree_cleanup_identity(base)
+        provider_id = "first"
+        if mutation == "bounded-output":
+            (base / "first/provider-home/out.txt").write_text("bounded", encoding="utf-8")
+        elif mutation == "unknown-root":
+            (base / "unknown.txt").write_text("unknown", encoding="utf-8")
+        elif mutation == "unknown-provider":
+            (base / "first/unknown.txt").write_text("unknown", encoding="utf-8")
+        elif mutation == "changed-other-provider":
+            (base / "second/provider-home/old.txt").write_text("changed", encoding="utf-8")
+        elif mutation in {"replaced-home", "missing-home"}:
+            home = base / "first/provider-home"
+            home.rename(base.parent / (base.name + "-preserved-home"))
+            if mutation == "replaced-home":
+                home.mkdir()
+        elif mutation == "replaced-provider":
+            (base / "first").rename(base.parent / (base.name + "-preserved-provider"))
+            for name in ("provider-home", "provider-temp"):
+                (base / "first" / name).mkdir(parents=True)
+        elif mutation == "replaced-root":
+            prior = base.parent / (base.name + "-preserved-root")
+            base.rename(prior)
+            shutil.copytree(prior, base)
+        elif mutation == "malformed-manifest":
+            expected["entries"].append(None)
+        elif mutation == "over-budget":
+            (base / "first/provider-home/out.txt").write_text("bounded", encoding="utf-8")
+        elif mutation == "wrong-provider":
+            provider_id = "../first"
+        before = manager._tree_cleanup_identity(base)
+        with mock.patch.object(manager, "MAX_VERIFICATION_ENTRIES", 2 if mutation == "over-budget" else manager.MAX_VERIFICATION_ENTRIES):
+            try:
+                observed = manager._validated_post_commit_verification(base, expected, provider_id)
+            except manager.ProviderError:
+                check(mutation != "bounded-output", "bounded post-commit output was rejected")
+            else:
+                check(mutation == "bounded-output" and observed == before,
+                      f"unsafe post-commit output was accepted: {mutation}")
+        check(manager._tree_cleanup_identity(base) == before,
+              f"post-commit validation changed its input: {mutation}")
+        cases += 1
+
+    for pause in ("begin-journal-ready", "begin-lock-candidate-ready"):
+        for tampered in (False, True):
+            target = root / f"pv-prelock-{pause}-{int(tampered)}"
+            transaction = manager.InstallTransaction(target, catalog, lock, compatibility, specs, [])
+            def stop_at_pause(point: str) -> None:
+                if point == pause:
+                    if tampered:
+                        (transaction.transaction_root / "post-commit-verification/unknown.txt").write_text("unknown", encoding="utf-8")
+                    raise manager.ProviderError("test pre-lock interruption")
+            with mock.patch.object(transaction, "_test_pause", side_effect=stop_at_pause):
+                try:
+                    transaction.begin()
+                except manager.ProviderError as exc:
+                    check(str(exc) == "test pre-lock interruption", f"pre-lock setup failed: {exc}")
+                else:
+                    raise AssertionError("pre-lock interruption was not reached")
+            post_root = transaction.transaction_root / "post-commit-verification"
+            marker = manager._load_json(transaction.transaction_root / manager.TRANSACTION_MARKER, "post-commit pre-lock fixture")
+            expected = marker["post_commit_cleanup_identity"]
+            check(expected["entry_count"] == 3 * len(specs) and expected["total_bytes"] == 0,
+                  "initial post-commit identity did not register every fixed empty directory")
+            check((manager._tree_cleanup_identity(post_root) == expected) is not tampered,
+                  "pre-lock journal adopted unknown post-commit output")
+            check(not (target / manager.MANAGED_DIRECTORY / manager.INSTALL_LOCK).exists(),
+                  "pre-lock interruption claimed the canonical lock")
+            preserved = manager._tree_cleanup_identity(transaction.transaction_root)
+            replacement = manager.InstallTransaction(target, catalog, lock, compatibility, specs, [])
+            replacement.begin()
+            check(manager._tree_cleanup_identity(transaction.transaction_root) == preserved,
+                  "new transaction changed unclaimed pre-lock state")
+            rollback = replacement.rollback(manager.ProviderError("test empty transaction rollback"))
+            check(rollback["status"] == "rolled-back" and rollback["rollback_problems"] == [],
+                  f"new empty transaction could not release its registered verification state: {rollback}")
+            cases += 1
+
+    for scenario in ("failed-empty", "prior-success-output", "failed-unknown-output"):
+        case_root = root / f"pv-{scenario}"
+        prepared = case_root / "p"
+        prepared.mkdir(parents=True)
+        make_prepared(prepared, specs)
+        target = case_root / "t"
+        if scenario == "prior-success-output":
+            with (prepared / "graphify/bin/provider.py").open("a", encoding="utf-8") as stream:
+                stream.write("\nimport os,pathlib\nif 'post-commit-verification' in os.environ.get('HOME',''):\n    pathlib.Path(os.environ['HOME'],'success.txt').write_text('registered success')\n")
+        failing = prepared / "code-review-graph/bin/provider.py"
+        original = failing.read_bytes()
+        with failing.open("a", encoding="utf-8") as stream:
+            stream.write("\nimport os,pathlib\nif 'post-commit-verification' in os.environ.get('HOME','') and action == 'version':\n")
+            if scenario == "failed-unknown-output":
+                stream.write("    pathlib.Path(os.environ['HOME'],'unknown.txt').write_text('failed output')\n")
+            stream.write("    sys.exit(73)\n")
+        args = manager.build_parser().parse_args([
+            "install", "--target-root", str(target), "--prepared-provider-root", str(prepared),
+            "--skip-legacy-providers", "--format", "json",
+        ])
+        try:
+            manager.install(args)
+        except manager.ProviderError as exc:
+            failure = json.loads(str(exc))
+        else:
+            raise AssertionError(f"real post-commit exit 73 was accepted: {scenario}")
+        check("exit_code=73" in failure["error"], f"wrong real post-commit failure: {failure}")
+        transactions = list((target / manager.MANAGED_DIRECTORY).glob(".transaction-*"))
+        if scenario == "failed-unknown-output":
+            check(failure["status"] == "rollback-incomplete" and failure["rollback_problems"] and len(transactions) == 1,
+                  "failed unknown output was silently adopted or deleted")
+            post_root = transactions[0] / "post-commit-verification"
+            marker = manager._load_json(transactions[0] / manager.TRANSACTION_MARKER, "failed post-commit fixture")
+            check((post_root / "code-review-graph/provider-home/unknown.txt").read_text(encoding="utf-8") == "failed output",
+                  "unregistered failed output was not preserved")
+            check(manager._tree_cleanup_identity(post_root) != marker["post_commit_cleanup_identity"],
+                  "failed command output was adopted into the durable identity")
+        else:
+            check(failure["status"] == "rolled-back" and failure["rollback_problems"] == [] and not transactions,
+                  f"known post-commit state prevented complete rollback: {failure}")
+            check(not (target / manager.MANAGED_DIRECTORY / manager.INSTALL_LOCK).exists(),
+                  "post-commit failure left its canonical lock")
+            if scenario == "failed-empty":
+                failing.write_bytes(original)
+                result = manager.install(args)
+                check(result["status"] == "success", f"normal retry after post-commit failure failed: {result}")
+        cases += 1
+    return cases
+
+
 def main() -> int:
     cases = 0
     catalog, lock, compatibility, specs = manager.load_contracts()
@@ -970,6 +1821,12 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="provider-manager-selftest-") as directory, test_environment():
         root = Path(directory)
+        cases += check_interruption_wait_budget(root)
+        cases += check_cache_lease_contention(root)
+        cases += check_skill_stage_residual_identity(root)
+        cases += check_previous_snapshot_recovery_identity(root)
+        cases += check_unused_post_commit_abandonment(root)
+        cases += check_post_commit_verification_cleanup(root)
         cases += check_failure_recovery_edges(root)
         cases += check_staged_verification_diagnostic(root)
         cases += check_legacy_cleanup_failure(root)
@@ -4628,21 +5485,9 @@ def main() -> int:
                 interrupt_ready.unlink(missing_ok=True)
                 environment["WUYONG_PROVIDER_TEST_PAUSE_AT"] = pause
                 environment["WUYONG_PROVIDER_TEST_PAUSE_FILE"] = str(interrupt_ready)
-                process = subprocess.Popen(
-                    argv,
-                    cwd=manager.ROOT,
-                    env=environment,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
+                return interrupt_at_pause(
+                    argv, environment=environment, ready=interrupt_ready, pause=pause
                 )
-                deadline = time.monotonic() + 60
-                while time.monotonic() < deadline and not interrupt_ready.is_file() and process.poll() is None:
-                    time.sleep(0.1)
-                check(interrupt_ready.is_file() and process.poll() is None, f"child did not reach interruption point: {pause}")
-                process.kill()
-                stdout, stderr = process.communicate(timeout=30)
-                return int(process.returncode or -1), stdout, stderr
             observed = subprocess.run(argv, cwd=manager.ROOT, env=environment, capture_output=True, text=True, check=False)
             return observed.returncode, observed.stdout, observed.stderr
 
@@ -5235,7 +6080,11 @@ def main() -> int:
 
         # Windows path support is calculated before begin(), using actual
         # prepared payload paths plus audited Provider metadata maxima.
-        realistic_root = root / ("realistic-depth-" + "r" * 48)
+        # This positive fixture has a fixed absolute length so a deeper host
+        # TEMP directory cannot turn it into an over-budget negative fixture.
+        realistic_prefix = Path(root.anchor) / "codex" / ("provider-budget-" + root.name[-8:])
+        realistic_root = realistic_prefix / ("r" * (128 - len(str(realistic_prefix)) - 1))
+        check(len(str(realistic_root)) == 128 and not realistic_root.exists(), "realistic path-budget fixture is not fresh or has the wrong length")
         budget = manager._preflight_windows_path_budget(
             realistic_root,
             specs,

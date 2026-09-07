@@ -1509,6 +1509,49 @@ def _tree_cleanup_identity(root: Path) -> dict[str, Any]:
     }
 
 
+def _validate_cleanup_manifest(expected: dict[str, Any], label: str) -> None:
+    if not isinstance(expected, dict):
+        raise ProviderError(f"{label} manifest is missing")
+    entries = expected.get("entries")
+    root_identity = expected.get("root_identity")
+    if (
+        set(expected) != {"root_identity", "entry_count", "total_bytes", "manifest_digest", "entries"}
+        or not isinstance(root_identity, list) or len(root_identity) != 2
+        or not all(type(value) is int for value in root_identity)
+        or not isinstance(entries, list)
+        or any(not isinstance(row, dict) for row in entries)
+        or expected.get("entry_count") != len(entries)
+        or expected.get("manifest_digest") != _canonical_digest(entries)
+    ):
+        raise ProviderError(f"{label} manifest is malformed")
+    paths: set[str] = set()
+    for row in entries:
+        relative = row.get("path")
+        kind = row.get("kind")
+        keys = {"path", "kind", "device", "inode"}
+        if kind == "file":
+            keys |= {"bytes", "sha256"}
+        if (
+            kind not in {"file", "directory"} or set(row) != keys
+            or not isinstance(relative, str) or not relative
+            or Path(relative).is_absolute() or Path(relative).as_posix() != relative
+            or any(part in {"", ".", ".."} for part in relative.split("/"))
+            or os.path.normcase(relative) in paths
+            or type(row.get("device")) is not int or type(row.get("inode")) is not int
+            or (kind == "file" and (
+                type(row.get("bytes")) is not int or row["bytes"] < 0
+                or not re.fullmatch(r"[0-9a-f]{64}", str(row.get("sha256") or ""))
+            ))
+        ):
+            raise ProviderError(f"{label} row is malformed")
+        paths.add(os.path.normcase(relative))
+    if (
+        entries != sorted(entries, key=lambda row: (str(row["path"]), str(row["kind"])))
+        or expected.get("total_bytes") != sum(row["bytes"] for row in entries if row["kind"] == "file")
+    ):
+        raise ProviderError(f"{label} totals are malformed")
+
+
 def _cleanup_identity_without_subtree(
     manifest: dict[str, Any],
     relative_subtree: str,
@@ -3467,6 +3510,79 @@ def _failure_receipt_raw(payload: dict[str, Any]) -> bytes:
     return raw
 
 
+def _remove_unused_post_commit_verification(
+    transaction_root: Path, marker: dict[str, Any],
+) -> None:
+    """Restore the existing abandoned-diagnostic layout from durable empty dirs."""
+
+    root = transaction_root / "post-commit-verification"
+    root_token = hashlib.sha256(str(root).encode("utf-8")).hexdigest()
+    root_quarantine = _provider_cache.directory_deletion_quarantine_path(root, root_token)
+    expected = marker.get("post_commit_cleanup_identity")
+    if expected is None and not _lexists(root) and not _lexists(root_quarantine):
+        return  # Older abandoned diagnostics never created this private tree.
+    _validate_cleanup_manifest(expected, "unused post-commit verification")
+    intent = marker.get("provider_verification_intent")
+    claims = marker.get("provider_claims")
+    if (
+        not isinstance(intent, dict)
+        or (marker.get("state"), intent.get("phase")) not in {
+            ("providers-staged", "ready"), ("providers-staged", "running"),
+            ("providers-staged", "process-closed"),
+            ("abandoned-provider-verification", "abandoned-interrupted-output"),
+        }
+        or not isinstance(claims, list) or not claims
+        or any(not isinstance(row, dict) for row in claims)
+    ):
+        raise ProviderError("unused post-commit verification has no stage-abandonment authority")
+    provider_ids = [row.get("provider_id") for row in claims]
+    if (
+        any(not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", value) for value in provider_ids)
+        or len(set(provider_ids)) != len(provider_ids)
+        or intent.get("provider_id") not in provider_ids
+    ):
+        raise ProviderError("unused post-commit verification Provider claims are malformed")
+    layout = {relative for provider_id in provider_ids for relative in (
+        provider_id, f"{provider_id}/provider-home", f"{provider_id}/provider-temp",
+    )}
+    rows = expected["entries"]
+    if (
+        expected["total_bytes"] != 0
+        or {row["path"] for row in rows} != layout
+        or any(row["kind"] != "directory" for row in rows)
+    ):
+        raise ProviderError("unused post-commit verification manifest is not the fixed empty layout")
+    # A prior exact removal can have consumed any registered empty directory.
+    # Every remaining object, including a POSIX deletion quarantine, must still
+    # have its original physical identity. Never learn a new cleanup manifest.
+    if not _lexists(root):
+        if not _lexists(root_quarantine):
+            return
+        observed = _tree_cleanup_identity(root_quarantine)
+        if observed["root_identity"] != expected["root_identity"] or observed["entries"]:
+            raise ProviderError("unused post-commit verification root quarantine changed; preserved")
+    else:
+        if _lexists(root_quarantine):
+            raise ProviderError("unused post-commit verification has duplicate roots; preserved")
+        observed = _tree_cleanup_identity(root)
+        allowed = {row["path"]: row for row in rows}
+        for row in rows:
+            candidate = root / row["path"]
+            token = hashlib.sha256(row["path"].encode("utf-8")).hexdigest()
+            quarantine = _provider_cache.directory_deletion_quarantine_path(candidate, token)
+            relative = quarantine.relative_to(root).as_posix()
+            if _lexists(quarantine):
+                if _lexists(candidate) or any(quarantine.iterdir()):
+                    raise ProviderError("unused post-commit verification directory quarantine changed; preserved")
+                allowed[relative] = {**row, "path": relative}
+        if (
+            observed["root_identity"] != expected["root_identity"]
+            or any(row != allowed.get(row["path"]) for row in observed["entries"])
+        ):
+            raise ProviderError("unused post-commit verification changed before cleanup; preserved")
+    _remove_tree_exact_manifest(root, expected, "unused post-commit verification")
+
+
 def _ensure_abandoned_verification_failure_receipts(
     *,
     transaction_root: Path,
@@ -3481,6 +3597,7 @@ def _ensure_abandoned_verification_failure_receipts(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Publish two immutable receipts before an abandoned lock is released."""
 
+    _remove_unused_post_commit_verification(transaction_root, marker)
     local_path = transaction_root / "failure-receipt.json"
     managed_path = managed_root / f"provider-install-failure-{transaction_id}.json"
     contract = marker.get("abandoned_failure_receipt_contract")
@@ -4167,6 +4284,48 @@ def _validated_provider_verification_stage(
     return observed, verification_identity
 
 
+def _validated_post_commit_verification(
+    root: Path, baseline: dict[str, Any], provider_id: str,
+) -> dict[str, Any]:
+    """Accept bounded output only in the successful Provider's registered home/temp."""
+
+    _validate_cleanup_manifest(baseline, "post-commit verification baseline")
+    if Path(provider_id).name != provider_id or provider_id in {"", ".", ".."}:
+        raise ProviderError("post-commit verification Provider ID is not canonical")
+    observed = _tree_cleanup_identity(root)
+    stable_before = baseline
+    stable_after = observed
+    for name in ("provider-home", "provider-temp"):
+        relative = f"{provider_id}/{name}"
+        expected_directory = _cleanup_manifest_entry(baseline, relative, "directory")
+        if _cleanup_manifest_entry(observed, relative, "directory") != expected_directory:
+            raise ProviderError("post-commit verification output directory identity changed")
+        stable_before = _cleanup_identity_without_subtree(stable_before, relative)
+        stable_after = _cleanup_identity_without_subtree(stable_after, relative)
+    if stable_after != stable_before:
+        raise ProviderError("post-commit verification changed an unregistered object")
+    provider_root = root / provider_id
+    prefix = provider_id + "/"
+    rows = [
+        {**row, "path": row["path"][len(prefix):]}
+        for row in observed["entries"] if row["path"].startswith(prefix)
+    ]
+    if (
+        len(rows) > MAX_VERIFICATION_ENTRIES
+        or sum(row["kind"] == "file" for row in rows) > MAX_VERIFICATION_FILES
+        or sum(row["kind"] == "directory" for row in rows) > MAX_VERIFICATION_DIRECTORIES
+        or sum(row.get("bytes", 0) for row in rows) > MAX_OUTPUT_BYTES
+        or any(
+            len(Path(row["path"]).parts) > MAX_VERIFICATION_DEPTH
+            or len(row["path"]) > MAX_VERIFICATION_RELATIVE_PATH
+            or (os.name == "nt" and len(str(provider_root / row["path"])) > WINDOWS_PROVIDER_PATH_BUDGET)
+            for row in rows
+        )
+    ):
+        raise ProviderError("post-commit verification output exceeds its independent bounds")
+    return observed
+
+
 def _close_interrupted_provider_verification_process(intent: dict[str, Any]) -> dict[str, Any]:
     """Confirm that a durably recorded verification process can no longer write."""
 
@@ -4718,7 +4877,112 @@ def _capture_installation_snapshot(
     return manifest
 
 
-def _load_previous_snapshot(snapshot_root: Path, target_root: Path, active_installation_id: str, skills: list[dict[str, str]]) -> dict[str, Any]:
+def _previous_snapshot_recovery_identity(
+    snapshot_root: Path,
+    target_root: Path,
+    expected: dict[str, Any],
+    skills: list[dict[str, str]],
+) -> tuple[dict[str, Path], dict[str, Any]]:
+    """Prove snapshot items consumed by atomic restoration to fixed targets.
+
+    The original durable tree and manifest remain authoritative. A whole
+    missing payload is accepted only while its exact filesystem object and
+    contents exist at its registered target. No observed residual is adopted.
+    """
+    _validate_cleanup_manifest(expected, "previous snapshot cleanup")
+    manifest_row = _cleanup_manifest_entry(expected, SNAPSHOT_MANIFEST, "file")
+    manifest_path = snapshot_root / SNAPSHOT_MANIFEST
+    if _provider_cache.regular_file_cleanup_identity(manifest_path) != {
+        key: manifest_row[key] for key in ("bytes", "sha256", "device", "inode")
+    }:
+        raise ProviderError("previous snapshot manifest differs from its durable identity")
+    manifest = _load_json(manifest_path, "previous snapshot recovery manifest")
+    descriptors: list[tuple[str, Path, str, dict[str, Any]]] = []
+    for filename, label in ((RUNTIME_MANIFEST, "runtime"), (INSTALL_RECEIPT, "receipt")):
+        descriptors.append((
+            "payload/" + filename, target_root / MANAGED_DIRECTORY / filename, "file",
+            {key: manifest.get(label + "_" + key) for key in ("bytes", "sha256", "device", "inode")},
+        ))
+    descriptors.append((
+        "payload/metadata", target_root / MANAGED_DIRECTORY / "metadata", "directory",
+        manifest.get("metadata_cleanup_identity"),
+    ))
+    providers = manifest.get("providers")
+    if (
+        not isinstance(providers, list) or len(providers) != len(PROVIDER_IDS)
+        or any(not isinstance(row, dict) for row in providers)
+        or {row.get("id") for row in providers} != set(PROVIDER_IDS)
+    ):
+        raise ProviderError("previous snapshot recovery Provider claims are malformed")
+    for row in providers:
+        provider_id = row["id"]
+        relative = str(row.get("snapshot_relative") or "")
+        target_relative = str(row.get("target_relative") or "")
+        if (
+            relative != "payload/providers/" + provider_id
+            or not _is_canonical_provider_relative(tuple(Path(target_relative).parts), provider_id)
+        ):
+            raise ProviderError("previous snapshot recovery Provider claim is outside its fixed paths")
+        descriptors.append((relative, _snapshot_target(target_root, target_relative, "snapshot recovery Provider"), "directory", row.get("cleanup_identity")))
+    skill_rows = manifest.get("skills")
+    names = {row["name"] for row in skills}
+    if (
+        not isinstance(skill_rows, list) or len(skill_rows) != len(names)
+        or any(not isinstance(row, dict) for row in skill_rows)
+        or {row.get("name") for row in skill_rows} != names
+    ):
+        raise ProviderError("previous snapshot recovery Skill claims are malformed")
+    for row in skill_rows:
+        name = row["name"]
+        if Path(name).name != name or row.get("target_relative") != name:
+            raise ProviderError("previous snapshot recovery Skill claim is outside its fixed target")
+        if row.get("kind") == "directory":
+            relative = str(row.get("snapshot_relative") or "")
+            if relative != "payload/skills/" + name:
+                raise ProviderError("previous snapshot recovery Skill source is outside its fixed path")
+            descriptors.append((relative, target_root / name, "directory", row.get("cleanup_identity")))
+        elif row.get("kind") != "repository-symlink":
+            raise ProviderError("previous snapshot recovery Skill kind is invalid")
+
+    sources: dict[str, Path] = {}
+    residual = expected
+    for relative, target, kind, claim in descriptors:
+        root_row = _cleanup_manifest_entry(expected, relative, kind)
+        if kind == "file":
+            registered = {key: root_row[key] for key in ("bytes", "sha256", "device", "inode")}
+        else:
+            prefix = relative + "/"
+            entries = [
+                {**row, "path": row["path"][len(prefix):]}
+                for row in expected["entries"] if row["path"].startswith(prefix)
+            ]
+            registered = {
+                "root_identity": [root_row["device"], root_row["inode"]],
+                "entry_count": len(entries),
+                "total_bytes": sum(row["bytes"] for row in entries if row["kind"] == "file"),
+                "manifest_digest": _canonical_digest(entries), "entries": entries,
+            }
+        if claim != registered:
+            raise ProviderError("previous snapshot recovery claim differs from its durable payload")
+        if not _lexists(snapshot_root / relative):
+            _assert_plain_ancestry(target, target_root.resolve(strict=True), "restored snapshot target")
+            actual = (
+                _provider_cache.regular_file_cleanup_identity(target)
+                if kind == "file" else _tree_cleanup_identity(target)
+            )
+            if actual != registered:
+                raise ProviderError("consumed previous snapshot payload is not intact at its fixed target")
+            sources[relative] = target
+            residual = _cleanup_identity_without_subtree(residual, relative)
+    if _tree_cleanup_identity(snapshot_root) != residual:
+        raise ProviderError("previous snapshot residual differs from its durable restoration projection")
+    return sources, residual
+
+
+def _load_previous_snapshot(
+    snapshot_root: Path, target_root: Path, active_installation_id: str,
+    skills: list[dict[str, str]], *, recovery_cleanup_identity: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     if not snapshot_root.is_dir() or _is_indirect(snapshot_root):
         raise ProviderError("previous installation snapshot is missing or indirect")
     _assert_plain_ancestry(snapshot_root, target_root.resolve(strict=True), "previous installation snapshot")
@@ -4733,16 +4997,21 @@ def _load_previous_snapshot(snapshot_root: Path, target_root: Path, active_insta
         or not manifest.get("previous_installation_id")
     ):
         raise ProviderError("previous installation snapshot identity does not bind the active installation")
+    restored_sources = (
+        _previous_snapshot_recovery_identity(snapshot_root, target_root, recovery_cleanup_identity, skills)[0]
+        if recovery_cleanup_identity is not None else {}
+    )
     payload = snapshot_root / "payload"
-    runtime_path = payload / RUNTIME_MANIFEST
-    receipt_path = payload / INSTALL_RECEIPT
-    metadata_root = payload / "metadata"
+    runtime_path = restored_sources.get("payload/" + RUNTIME_MANIFEST, payload / RUNTIME_MANIFEST)
+    receipt_path = restored_sources.get("payload/" + INSTALL_RECEIPT, payload / INSTALL_RECEIPT)
+    metadata_root = restored_sources.get("payload/metadata", payload / "metadata")
     for path, label in (
         (runtime_path, "snapshot runtime manifest"),
         (receipt_path, "snapshot install receipt"),
         (metadata_root, "snapshot identity metadata"),
     ):
-        _assert_plain_ancestry(path, snapshot_root.resolve(strict=True), label)
+        ancestry_root = target_root if path in restored_sources.values() else snapshot_root
+        _assert_plain_ancestry(path, ancestry_root.resolve(strict=True), label)
     if (
         not runtime_path.is_file()
         or _is_indirect(runtime_path)
@@ -4813,10 +5082,11 @@ def _load_previous_snapshot(snapshot_root: Path, target_root: Path, active_insta
             raise ProviderError(f"previous installation snapshot Provider target mismatch: {provider_id}")
         source = _snapshot_target(snapshot_root, str(row.get("snapshot_relative") or ""), "snapshot Provider payload")
         _assert_plain_ancestry(source, snapshot_root.resolve(strict=True), "snapshot Provider payload")
+        observed_source = restored_sources.get(str(row["snapshot_relative"]), source)
         if (
-            not source.is_dir()
-            or _tree_identity(source) != row.get("identity")
-            or _tree_cleanup_identity(source) != row.get("cleanup_identity")
+            not observed_source.is_dir()
+            or _tree_identity(observed_source) != row.get("identity")
+            or _tree_cleanup_identity(observed_source) != row.get("cleanup_identity")
         ):
             raise ProviderError(f"previous installation snapshot Provider integrity mismatch: {provider_id}")
         row["target"] = str(target)
@@ -4833,10 +5103,11 @@ def _load_previous_snapshot(snapshot_root: Path, target_root: Path, active_insta
         if row.get("kind") == "directory":
             source = _snapshot_target(snapshot_root, str(row.get("snapshot_relative") or ""), "snapshot Skill payload")
             _assert_plain_ancestry(source, snapshot_root.resolve(strict=True), "snapshot Skill payload")
+            observed_source = restored_sources.get(str(row["snapshot_relative"]), source)
             if (
-                not source.is_dir()
-                or _tree_identity(source) != row.get("identity")
-                or _tree_cleanup_identity(source) != row.get("cleanup_identity")
+                not observed_source.is_dir()
+                or _tree_identity(observed_source) != row.get("identity")
+                or _tree_cleanup_identity(observed_source) != row.get("cleanup_identity")
             ):
                 raise ProviderError(f"previous installation snapshot Skill integrity mismatch: {name}")
             row["source"] = str(source)
@@ -4846,9 +5117,9 @@ def _load_previous_snapshot(snapshot_root: Path, target_root: Path, active_insta
                 raise ProviderError(f"previous installation snapshot Skill link identity mismatch: {name}")
         else:
             raise ProviderError(f"previous installation snapshot Skill kind is unsupported: {name}")
-    manifest["runtime_source"] = str(runtime_path)
-    manifest["receipt_source"] = str(receipt_path)
-    manifest["metadata_source"] = str(metadata_root)
+    manifest["runtime_source"] = str(payload / RUNTIME_MANIFEST)
+    manifest["receipt_source"] = str(payload / INSTALL_RECEIPT)
+    manifest["metadata_source"] = str(payload / "metadata")
     manifest["repository_lock_source"] = str(previous_lock_path)
     manifest["repository_compatibility_source"] = str(previous_compatibility_path)
     return manifest
@@ -4999,6 +5270,25 @@ class InstallTransaction(_LegacyCoordinatorMethods):
         provider_stage_root = self.transaction_root / "s"
         provider_stage_root.mkdir()
         provider_stage_root_identity = list(_path_identity(provider_stage_root))
+        # Register the entire private verification layout before publishing a lock.
+        # A failed command may only clean the last successfully recorded manifest.
+        post_verify_root = self.transaction_root / "post-commit-verification"
+        post_verify_root.mkdir()
+        verification_provider_ids: set[str] = set()
+        for spec in self.specs:
+            provider_id = spec.provider_id
+            if (
+                provider_id in verification_provider_ids
+                or provider_id in {"", ".", ".."}
+                or Path(provider_id).name != provider_id
+            ):
+                raise ProviderError(f"Provider verification selection is not canonical: {provider_id}")
+            verification_provider_ids.add(provider_id)
+            verification_root = post_verify_root / provider_id
+            verification_root.mkdir()
+            (verification_root / "provider-home").mkdir()
+            (verification_root / "provider-temp").mkdir()
+        post_commit_cleanup_identity = _tree_cleanup_identity(post_verify_root)
         lock_candidate = self.transaction_root / "lock-candidate"
         lock_candidate.mkdir()
         lock_root_identity = _path_identity(lock_candidate)
@@ -5037,6 +5327,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             "legacy_stage_provider_identities": legacy_stage_provider_identities,
             "skill_stage_root_identity": skill_stage_root_identity,
             "skill_stage_cleanup_identity": skill_stage_cleanup_identity,
+            "post_commit_cleanup_identity": post_commit_cleanup_identity,
             "provider_stage_root_identity": provider_stage_root_identity,
             "state": "begun",
             "initial_installation_present": False,
@@ -5675,6 +5966,9 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             self.transaction_root / TRANSACTION_MARKER,
             "Provider transaction backup journal",
         )
+        # Skill backup is inside the Skill commit phase, including the next
+        # backup after a prior candidate moved. Exact backup intents and object
+        # identities remain durable in their existing fields throughout.
         raw_directories = marker.get("backup_directory_identities")
         if not isinstance(raw_directories, dict) or "." not in raw_directories:
             raise ProviderError("Provider transaction backup root has no durable identity")
@@ -5685,13 +5979,13 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             raw_identity = raw_directories.get(key)
             if raw_identity is None:
                 self._journal_state(
-                    "backup-directory-intent",
+                    "skill-commit-started" if self.committed_skills else "backup-directory-intent",
                     backup_directory_intent=key,
                 )
                 current.mkdir()
                 raw_directories[key] = list(_path_identity(current))
                 self._journal_state(
-                    "backup-directory-ready",
+                    "skill-commit-started" if self.committed_skills else "backup-directory-ready",
                     backup_directory_identities=dict(raw_directories),
                     backup_directory_intent=None,
                 )
@@ -5728,7 +6022,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             **source_identity,
         }
         claims.append(claim)
-        self._journal_state("backup-move-ready", backup_claims=claims)
+        self._journal_state("skill-commit-started" if self.committed_skills else "backup-move-ready", backup_claims=claims)
         if source_identity["kind"] == "symlink":
             _provider_cache.claim_symlink_no_replace(
                 target,
@@ -5750,7 +6044,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 expected_source_identity=expected,
             )
         claim["state"] = "moved"
-        self._journal_state("backup-moved", backup_claims=claims)
+        self._journal_state("skill-commit-started" if self.committed_skills else "backup-moved", backup_claims=claims)
         return True
 
     def commit_providers(self) -> dict[str, Any]:
@@ -6082,19 +6376,44 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 final_interpreters[staged.spec.provider_id],
                 staged.receipt,
             )
-            _verify_provider(
-                installed,
-                fail_at=self.fail_at,
-                capability_fixture=False,
-                state_root=self.transaction_root / "post-commit-verification" / staged.spec.provider_id,
+            post_verify_root = self.transaction_root / "post-commit-verification"
+            marker = _load_json(self.transaction_root / TRANSACTION_MARKER, "Provider transaction marker")
+            baseline = marker.get("post_commit_cleanup_identity")
+            if not isinstance(baseline, dict):
+                raise ProviderError("Provider post-commit verification state has no durable identity")
+            _validate_cleanup_manifest(baseline, "post-commit verification baseline")
+            if _tree_cleanup_identity(post_verify_root) != baseline:
+                raise ProviderError("Provider post-commit verification state changed before execution")
+            guard = _ProviderVerificationDirectoryGuard()
+            try:
+                guard.pin(self.transaction_root, tuple(marker["transaction_root_identity"]))
+                guard.pin(post_verify_root, tuple(baseline["root_identity"]))
+                for relative in (
+                    staged.spec.provider_id,
+                    f"{staged.spec.provider_id}/provider-home",
+                    f"{staged.spec.provider_id}/provider-temp",
+                ):
+                    row = _cleanup_manifest_entry(baseline, relative, "directory")
+                    guard.pin(post_verify_root / relative, (row["device"], row["inode"]))
+                _verify_provider(
+                    installed,
+                    fail_at=self.fail_at,
+                    capability_fixture=False,
+                    state_root=post_verify_root / staged.spec.provider_id,
+                    directory_guard=guard,
+                )
+                guard.assert_current()
+                verified_identity = _validated_post_commit_verification(
+                    post_verify_root, baseline, staged.spec.provider_id,
+                )
+            finally:
+                guard.close()
+            if _tree_cleanup_identity(post_verify_root) != verified_identity:
+                raise ProviderError("Provider post-commit verification state changed before registration")
+            self._journal_state(
+                "runtime-write-ready", post_commit_cleanup_identity=verified_identity,
             )
-        post_verify_root = self.transaction_root / "post-commit-verification"
-        self._journal_state(
-            "providers-postverified",
-            post_commit_cleanup_identity=(
-                _tree_cleanup_identity(post_verify_root) if _lexists(post_verify_root) else None
-            ),
-        )
+        self._journal_state("providers-postverified")
         return runtime
 
     def stage_skills(self) -> dict[str, str]:
@@ -6258,6 +6577,10 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 ).get("skill_claims") or []
                 if isinstance(row, dict) and row.get("name") == name
             )
+            # Backup records use their own states. Restore the existing Skill
+            # commit phase before publication so a move-before-next-journal
+            # interruption retains a durable recovery boundary.
+            self._journal_state("skill-commit-started")
             if candidate.is_symlink():
                 _provider_cache.claim_symlink_no_replace(
                     candidate,
@@ -8640,6 +8963,68 @@ def _prevalidate_backup_tree_exact(transaction_root: Path, marker: dict[str, Any
                 )
 
 
+def _skill_stage_residual_cleanup_identity(
+    transaction_root: Path, marker: dict[str, Any]
+) -> dict[str, Any]:
+    """Project only whole registered Skill claims out of the durable stage tree.
+
+    A commit or rollback can leave a claimed candidate absent. Its former
+    contents are not adopted from the live tree: the immutable claim must
+    match the corresponding subtree of the original cleanup manifest.
+    Existing candidates, the migration plan and every residual object still
+    require the complete byte and filesystem identity recorded before commit.
+    Visible old/new targets are independently prevalidated by recovery.
+    """
+    expected = marker.get("skill_stage_cleanup_identity")
+    if not isinstance(expected, dict):
+        raise ProviderError("Provider transaction Skill stage has no durable cleanup identity")
+    if marker.get("state") not in {
+        "skill-commit-started", "skills-committed", "cross-verified",
+        "snapshot-promotion-started", "snapshot-old-backed-up", "snapshot-promoted",
+        "receipt-candidate-ready", "receipt-published", "rollback-cleanup-ready",
+        "recovery-cleanup-ready", "cleanup-started",
+    }:
+        return expected
+    _validate_cleanup_manifest(expected, "Provider transaction Skill stage cleanup")
+
+    claims = marker.get("skill_claims", [])
+    if not isinstance(claims, list):
+        raise ProviderError("Provider transaction Skill stage claims are malformed")
+    names: set[str] = set()
+    target_root = Path(str(marker.get("target_root") or ""))
+    if not target_root.is_absolute():
+        raise ProviderError("Provider transaction Skill stage target root is invalid")
+    for claim in claims:
+        name = claim.get("name") if isinstance(claim, dict) else None
+        if (
+            not isinstance(name, str) or not name.startswith("wuyong-")
+            or Path(name).name != name or name in names
+            or Path(str(claim.get("target") or "")) != target_root / name
+            or claim.get("kind") not in {"copy-transaction", "copy-fallback-transaction"}
+        ):
+            raise ProviderError("Provider transaction Skill stage claim is outside its fixed target")
+        names.add(name)
+        root_row = _cleanup_manifest_entry(expected, name, "directory")
+        prefix = name + "/"
+        rows = [
+            {**row, "path": str(row["path"])[len(prefix):]}
+            for row in expected["entries"]
+            if isinstance(row, dict) and str(row.get("path") or "").startswith(prefix)
+        ]
+        subtree = {
+            "root_identity": [int(root_row["device"]), int(root_row["inode"])],
+            "entry_count": len(rows),
+            "total_bytes": sum(int(row.get("bytes", 0)) for row in rows if row.get("kind") == "file"),
+            "manifest_digest": _canonical_digest(rows),
+            "entries": rows,
+        }
+        if claim.get("cleanup_identity") != subtree:
+            raise ProviderError("Provider transaction Skill stage claim differs from its durable subtree")
+        if not _lexists(transaction_root / "skill-stage" / name):
+            expected = _cleanup_identity_without_subtree(expected, name)
+    return expected
+
+
 def _prevalidate_transaction_tree_exact(
     transaction_root: Path,
     marker: dict[str, Any],
@@ -8647,6 +9032,7 @@ def _prevalidate_transaction_tree_exact(
     *,
     allow_cleanup_progress: bool = False,
     allow_interrupted_legacy_output: bool = False,
+    recovery_snapshot_skills: list[dict[str, str]] | None = None,
 ) -> None:
     """Read-only proof for every transaction subtree that cleanup may touch."""
 
@@ -8715,7 +9101,14 @@ def _prevalidate_transaction_tree_exact(
     ):
         path = transaction_root / name
         if _lexists(path):
-            expected = marker.get(identity_field)
+            expected = (
+                _skill_stage_residual_cleanup_identity(transaction_root, marker)
+                if name == "skill-stage" else marker.get(identity_field)
+            )
+            if name == "previous-install-candidate" and recovery_snapshot_skills is not None:
+                _restored_sources, expected = _previous_snapshot_recovery_identity(
+                    path, Path(str(marker.get("target_root") or "")), expected, recovery_snapshot_skills,
+                )
             if not isinstance(expected, dict) or _tree_cleanup_identity(path) != expected:
                 raise ProviderError(f"{label} changed before cleanup; preserved")
 
@@ -10463,6 +10856,7 @@ def _cleanup_abandoned_prelock_artifacts(
                 lock_nonce=str(marker.get("lock_nonce") or ""),
                 transaction_root=transaction_root,
             )
+            _remove_unused_post_commit_verification(transaction_root, marker)
             continue
         if _released_unclaimed_provider_stage_is_diagnostic(
             transaction_root, managed_root, marker, specs,
@@ -11065,9 +11459,15 @@ def _restore_interrupted_installation(
     previous_snapshot_promoted = False
     if state_name in commit_states and had_previous:
         if snapshot.is_dir() and not _is_indirect(snapshot):
-            previous = _load_previous_snapshot(snapshot, target_root, transaction_id, skills)
+            previous = _load_previous_snapshot(
+                snapshot, target_root, transaction_id, skills,
+                recovery_cleanup_identity=marker.get("previous_snapshot_cleanup_identity"),
+            )
         elif stable_snapshot.is_dir() and not _is_indirect(stable_snapshot):
-            previous = _load_previous_snapshot(stable_snapshot, target_root, transaction_id, skills)
+            previous = _load_previous_snapshot(
+                stable_snapshot, target_root, transaction_id, skills,
+                recovery_cleanup_identity=marker.get("previous_snapshot_cleanup_identity"),
+            )
             previous_snapshot_promoted = True
         else:
             raise ProviderError("interrupted transaction previous installation snapshot is missing")
@@ -11217,11 +11617,11 @@ def _restore_interrupted_installation(
         older_snapshot = transaction_root / "backup" / "previous-install-generation"
         if previous_snapshot_promoted:
             promoted_identity = marker.get("previous_snapshot_cleanup_identity")
-            if (
-                not isinstance(promoted_identity, dict)
-                or _tree_cleanup_identity(stable_snapshot) != promoted_identity
-            ):
+            if not isinstance(promoted_identity, dict):
                 raise ProviderError("interrupted promoted previous snapshot ownership is ambiguous")
+            _restored_sources, promoted_identity = _previous_snapshot_recovery_identity(
+                stable_snapshot, target_root, promoted_identity, skills,
+            )
         if _lexists(older_snapshot):
             older_identity = marker.get("old_previous_snapshot_cleanup_identity")
             if (
@@ -11242,6 +11642,7 @@ def _restore_interrupted_installation(
             marker,
             lock,
             allow_cleanup_progress=cleanup_in_progress,
+            recovery_snapshot_skills=skills,
         )
 
     if committed_receipt or legacy_committed_receipt:
@@ -11482,11 +11883,11 @@ def _restore_interrupted_installation(
         older_snapshot = transaction_root / "backup" / "previous-install-generation"
         if previous_snapshot_promoted:
             promoted_identity = marker.get("previous_snapshot_cleanup_identity")
-            if (
-                not isinstance(promoted_identity, dict)
-                or _tree_cleanup_identity(stable_snapshot) != promoted_identity
-            ):
+            if not isinstance(promoted_identity, dict):
                 raise ProviderError("interrupted promoted previous snapshot ownership is ambiguous")
+            _restored_sources, promoted_identity = _previous_snapshot_recovery_identity(
+                stable_snapshot, target_root, promoted_identity, skills,
+            )
             _remove_tree_exact_manifest(
                 stable_snapshot,
                 promoted_identity,
@@ -12115,6 +12516,11 @@ def _abandoned_provider_verification_directories(managed_root: Path) -> list[Pat
             immutable_owner = marker.get("immutable_owner")
             if (
                 marker.get("state") != "abandoned-provider-verification"
+                or _lexists(transaction_root / "post-commit-verification")
+                or _lexists(_provider_cache.directory_deletion_quarantine_path(
+                    transaction_root / "post-commit-verification",
+                    hashlib.sha256(str(transaction_root / "post-commit-verification").encode("utf-8")).hexdigest(),
+                ))
                 or not isinstance(intent, dict)
                 or intent.get("phase") != "abandoned-interrupted-output"
                 or not isinstance(immutable_owner, dict)

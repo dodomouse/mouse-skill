@@ -37,6 +37,64 @@ def _make_skill(root: Path, name: str, message: str) -> None:
     _write_platform_selftest(skill_dir, message)
 
 
+def _check_failure_progress(problems: list[str]) -> None:
+    import contextlib
+    import json
+    import threading
+    from unittest.mock import patch
+
+    command = [sys.executable, "-c", "import sys; print('x' * 4500 + '\\n\\x1b[31m' + chr(20013)); print('failure detail', file=sys.stderr); sys.exit(7)"]
+    checks = [("progress-fail", command), ("progress-later", [sys.executable, "-c", "print('later')"])]
+    stream = StringIO()
+    visible = run_all_checks.run_named_checks(checks, timeout_seconds=5, workers=1, progress_stream=stream)
+    stdout, stderr = StringIO(), StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        quiet = run_all_checks.run_named_checks(checks, timeout_seconds=5, workers=1, progress_stream=None)
+    if visible != quiet or [row["returncode"] for row in visible] != [7, 0]:
+        problems.append("failure progress must preserve real child results and execute later checks")
+    if stdout.getvalue() or stderr.getvalue():
+        problems.append("failure progress must remain silent without a progress stream")
+    output = stream.getvalue()
+    for field in ("stdout_tail", "stderr_tail"):
+        prefix = f"[healthcheck] progress-fail {field}="
+        lines = [line[len(prefix):] for line in output.splitlines() if line.startswith(prefix)]
+        if len(lines) != 1 or json.loads(lines[0]) != run_all_checks.tail(visible[0][field]):
+            problems.append(f"failure progress must emit the bounded JSON-escaped {field}")
+    if "progress-later stdout_tail=" in output or "\x1b" in output or chr(20013) in output:
+        problems.append("progress must omit PASS output and escape non-ASCII/control text")
+
+    emitted = threading.Event()
+    late_observations: list[bool] = []
+
+    class FailureProgress(StringIO):
+        def write(self, text: str) -> int:
+            count = super().write(text)
+            if "parallel-fail stderr_tail=" in text:
+                emitted.set()
+            return count
+
+    def parallel_result(name, command, env=None, timeout_seconds=None):  # noqa: ANN001
+        failed = name == "parallel-fail"
+        if not failed:
+            late_observations.append(emitted.wait(3))
+        return {
+            "name": name, "command": run_all_checks.command_to_string(command),
+            "status": "FAIL" if failed else "PASS", "returncode": 9 if failed else 0,
+            "stdout_tail": "", "stderr_tail": "immediate failure" if failed else "",
+            "timeout_seconds": timeout_seconds,
+        }
+
+    with patch.object(run_all_checks, "run_subprocess", parallel_result):
+        rows = run_all_checks.run_named_checks(
+            [("parallel-later", ["unused"]), ("parallel-fail", ["unused"])],
+            timeout_seconds=5, workers=2, progress_stream=FailureProgress(),
+        )
+    if late_observations != [True]:
+        problems.append("parallel failure output must arrive before an unrelated check completes")
+    if [row["name"] for row in rows] != ["parallel-later", "parallel-fail"] or [row["returncode"] for row in rows] != [0, 9]:
+        problems.append("immediate parallel failure progress must retain plan order and exit codes")
+
+
 def main() -> int:
     problems: list[str] = []
 
@@ -121,6 +179,8 @@ def main() -> int:
     ):
         if expected not in progress_output:
             problems.append(f"healthcheck progress stream missing: {expected}")
+
+    _check_failure_progress(problems)
 
     with tempfile.TemporaryDirectory(prefix="aiskill-parallel-selftest-") as tmp:
         original_root = run_all_checks.ROOT

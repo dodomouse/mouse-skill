@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-09-06T04:47:43Z",
+    "last_synced_at": "2026-09-06T15:48:22Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,7 +65,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:4732cd746931f8a6dfd84634e071012a5484b32f5993488c9c77295a6530e775",
+      "aggregate": "sha256:6b49ffb62b135f13d956b2b29601c4ac3f45dd3ac0d6e6e8a1cee39fac015f70",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:33bcfe742b6755bf7c47f3f865e88055d39758bcfbdea3e82c13a00d635e522b",
@@ -261,7 +261,7 @@
         "wuyong-task-wizard/scripts/system_time.py": "sha256:592a2fab44a4ef68efc337ff2d59c47afa66d4f5c1331b8ad471badc2eb3cd66",
         "wuyong-task-wizard/scripts/windows/install.ps1": "sha256:016fa3b23195c6b74ad582fae7f8299042b54213d80d95093757a99e0f5cf902",
         "wuyong-task-wizard/scripts/windows/self-test.ps1": "sha256:2056797db24476ef93dc74e2c2329d4a4025af672972e3eaee578b7aa0caf903",
-        "wuyong-task-wizard/scripts/wuyong_process_containment.py": "sha256:ab33c13d2ace37cfbd49f1a4e4da405e2e6fc8e7e3cc8a6f9bab63c8af052760",
+        "wuyong-task-wizard/scripts/wuyong_process_containment.py": "sha256:6487765801f7c85016c102245bcf153e2a05b202509a685b738f1377beb559b7",
         "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:a4f90e1561f6c54ae3d24e57d48666aebbc12d4d657f642d0e892d58335caf0c"
       }
     },

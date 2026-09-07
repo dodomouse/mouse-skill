@@ -1083,86 +1083,86 @@ PROTECTED_PLAN_PROJECTION = {
             "source_count": 33,
             "protected_base_count": 32,
             "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
-            "source_plan_digest": "sha256:f146460e42309ad34164e463e4e00ad34b2fa86912d8af016ecf026d0f4cb0d0",
+            "source_plan_digest": "sha256:868c0859cce308a0c2aeda5dc6275c496aa59d088303b7996e4415dbd7adddea",
         },
         {
             "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
             "protected_base_count": 111,
             "protected_base_digest": "sha256:3f249ef8c865c79da04518df18013f4d36e59f859268b6fd206a9b7f3bc5b9fa",
-            "source_plan_digest": "sha256:2781738edf247c71f66f21668bb1c7aaf9b19ef71c8b5264d93ccedae285e7be",
+            "source_plan_digest": "sha256:835d955424626fc4c29c0a672e75823dd4e0d6f9909d835a5b60310ecf3d3cb5",
         },
         {
             "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_frontend_build": True,
             "protected_base_digest": "sha256:fd9d136ab052fd7a61f7d19d63f7b3bd6dec5afe7161275ad46376bf3c985ff2",
-            "source_plan_digest": "sha256:0c7da0685d201f7693ef43ecec74be7bcd1b97041749be152ba423b04af535e6",
+            "source_plan_digest": "sha256:c5e06aba243818712b612bb3c7eb814fd1b459c4c7b211175597825fd8ef4482",
         },
         {
             "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "require_frontend_build": True,
             "protected_base_digest": "sha256:848a386b514463e6afdbcbd4b2e8cdd35ea71f8fe05bd089d04989910a74e122",
-            "source_plan_digest": "sha256:cf173442dbdb8fc6e25ebf0618d85692110f5efe7332a2f7092e12e8aa35b5bc",
+            "source_plan_digest": "sha256:fb7f6becf1acae944caa0be5608dd466ab60c7ce545415dbb196ca81d3eeccd2",
         },
         {
             "key": "full-c0-i1-fnone", "mode": "full", "source_count": 114,
             "protected_base_count": 112, "include_current_install": True,
             "protected_base_digest": "sha256:a2208f2b529ca40361e62a67904665c6eb3beb80d4e3ec65ef1f9a58671f7c4e",
-            "source_plan_digest": "sha256:7be65c7ab6cd6a3e933be59b64c2b9e443332e19a71c3552080fceac1ea9001e",
+            "source_plan_digest": "sha256:fe8cb25495bce65ea0a1581450f124c0e95d098bdc07ff7b72ed943f2d5b0cd9",
         },
         {
             "key": "full-c0-i1-frun", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:74e113886243c2e7e1cc56f45db29aae72c82bd3729e461652dc8887d82ac1d2",
-            "source_plan_digest": "sha256:e8d61b7352496e10ba1f74e2bbd8b6141a5c7d805a86943632f2daf9bb5265a7",
+            "source_plan_digest": "sha256:0ade00b29ec6304918cef2759ce6745833d4838db0fba10cbe0a77b9217fd6f7",
         },
         {
             "key": "full-c0-i1-frequire", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_current_install": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:9fa78db2944a7187834c4488974a69ea70dfe8775dd4cdfe2d0cd850eb53e4d1",
-            "source_plan_digest": "sha256:e00ac7a9d18591847e77833df06e6faffd137c5b98c9c21fb8d7f246d62005e5",
+            "source_plan_digest": "sha256:95d45c954f6012ea09832565ae4104a680cd4d619b05c782e5d5600634542727",
         },
         {
             "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
             "protected_base_count": 112, "include_composite_audit": True,
             "protected_base_digest": "sha256:fe9acf36b0d0a89eb29ed5523f8972a80ec49f211d651a4aea058c1c2863fe65",
-            "source_plan_digest": "sha256:ec5d2a8f1ac7ef03f1f696a6556d6931c38b8c38f40fd06e535f67a1e7b3c4c8",
+            "source_plan_digest": "sha256:65201100b4d69d49bb753efffb878b9704144c709f2addfcd50c188081101f45",
         },
         {
             "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_frontend_build": True,
             "protected_base_digest": "sha256:5946c54c5a836214228505366b1619263a36837906a5788108bf7033e5d3e1c2",
-            "source_plan_digest": "sha256:3f51dfb8f1dd9e3277dd862e85ea898e72d50db041a453e69882f47b6e1547a5",
+            "source_plan_digest": "sha256:6ccfc7251ca0ff84e6463817d18f84d35548ac15082fc8901fb4a0e2896aa180",
         },
         {
             "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
             "protected_base_count": 113, "include_composite_audit": True,
             "require_frontend_build": True,
             "protected_base_digest": "sha256:b4deb75e05e509050ae8752ee9d091903894dbd7e78eec0f948d5d0027ac4c49",
-            "source_plan_digest": "sha256:c0a60e4ce8de5895ff475573ac9b2dda59e2083038fc9a41368ac597a228dc33",
+            "source_plan_digest": "sha256:fdb165879c89f3795307affa19df03d105ad6ff343f570d5a9e917ab47487f30",
         },
         {
             "key": "full-c1-i1-fnone", "mode": "full", "source_count": 115,
             "protected_base_count": 113, "include_composite_audit": True,
             "include_current_install": True,
             "protected_base_digest": "sha256:1db92353d9676a7362fc96bc4599590bcb47a40e1fa991c0a3ea9176a454f535",
-            "source_plan_digest": "sha256:a494f90030394e00291e2e6a1df748c38001e8f7d14c7587fce563fc98157c33",
+            "source_plan_digest": "sha256:6891f3c5ff7d3372b4d1af0e62ed9a348e36110548c225a5dce64b32c91fbfe2",
         },
         {
             "key": "full-c1-i1-frun", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "include_frontend_build": True,
             "protected_base_digest": "sha256:1b71b9cd467f15b6d0840e40ea6694da920ddfd8ebc646fd1889cf34b830861f",
-            "source_plan_digest": "sha256:fee6222a99feec7166d9251f0e2fffb619b665a2b27dd9fe83c5a7d286dc72e3",
+            "source_plan_digest": "sha256:c12950ce5add03e0ce63a4c329638903b57e469566900f72a2d0c22d618e8112",
         },
         {
             "key": "full-c1-i1-frequire", "mode": "full", "source_count": 116,
             "protected_base_count": 114, "include_composite_audit": True,
             "include_current_install": True, "require_frontend_build": True,
             "protected_base_digest": "sha256:3c7534bb660135fb908a65919d9e94368baa276e8393118768ff314a57082727",
-            "source_plan_digest": "sha256:0dab06124fb98153c9dcf9311080543e8118b2ec28e5a3b70f9f5250565fd5e5",
+            "source_plan_digest": "sha256:29bd7a60e7557f06669f473f7aa4cfec2529fdd0f25783081dab23a72ec59dc8",
         },
         {
             "key": "current-install", "mode": "current-install", "source_count": 2,
@@ -2025,6 +2025,12 @@ def run_named_checks(
             f"{index + 1}/{total} done {spec.name}: {result.get('status')} rc={result.get('returncode')} elapsed={elapsed:.2f}s",
 
         )
+
+        if result.get("status") != "PASS":
+            for field in ("stdout_tail", "stderr_tail"):
+                value = result.get(field)
+                if value:
+                    _emit_progress(progress_stream, f"{spec.name} {field}={json.dumps(tail(str(value)), ensure_ascii=True)}")
 
         return result
 

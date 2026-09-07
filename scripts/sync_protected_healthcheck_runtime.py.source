@@ -82,6 +82,11 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/run_all_checks.py": frozenset(
         {
+            # Reviewed prior runtime for bounded failure-progress projection.
+            "c57a0b908f4da23d58ab3aa5d9fdfa0568cfcd5dd64867e99032f1cc6a8ce657",
+            # Reviewed 667556ef Provider budget update, raw checkout and LF views.
+            "f8693b00ce7dae5deb97cafdbac3bf82b2b1bca277de78cd0a3a931e3527f6cc",
+            "b6ad79e9eb80b0866e1451fa689727fa61a31922c0a5fe63c903880961a3a53f",
             # Reviewed fabb75ae authored source and its Windows CRLF projection.
             "361d721134ed3b466673ae2721c530de09ebe645f01620673243749c6fda624e",
             "3f53ef8cb5e22a1ad01d2091d4f468563c1b5892174a9d03a4309b004b1c4f53",
@@ -102,6 +107,11 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/protected_healthcheck_plan.py": frozenset(
         {
+            # Reviewed prior runtime for bounded failure-progress projection.
+            "b32576893e0f59e14907353c109ba4aa85bdc22609f7ac3d487f286135e610b5",
+            # Reviewed 667556ef Provider budget update, raw checkout and LF views.
+            "8aaf62754b2db9f9bfb55bf27ffa6934d0e77838d1722c59e61d8eba281d4cc0",
+            "fb303508532aae97c9bc0d66cb07b78291539f39058d7d5698ebe75f537b7925",
             "8cbee6d63e3e0618844329e571c5edd6fc4548ab37601a9e185e54035b3e59d7",
             "b9e158a334fb7095191bbb7fa21555695624520a4222c9b3480a43cb970eb980",
             "511473491e83544e3d9952b6e9817034c5acc899c113a91dde26a7c8efd5afc3",

@@ -298,7 +298,10 @@ if os.name == "nt":
 
     _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
     _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION_CLASS = 1
+    _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS = 3
     _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+    _MAX_WINDOWS_JOB_PROCESS_IDS = 4096
+    _MAX_WINDOWS_JOB_SNAPSHOT_ATTEMPTS = 8
 
     class _IO_COUNTERS(ctypes.Structure):
         _fields_ = [
@@ -375,6 +378,10 @@ if os.name == "nt":
     _KERNEL32.TerminateJobObject.restype = wintypes.BOOL
     _KERNEL32.CloseHandle.argtypes = [wintypes.HANDLE]
     _KERNEL32.CloseHandle.restype = wintypes.BOOL
+    _KERNEL32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _KERNEL32.OpenProcess.restype = wintypes.HANDLE
+    _KERNEL32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _KERNEL32.WaitForSingleObject.restype = wintypes.DWORD
     _KERNEL32.CreateFileW.argtypes = [
         wintypes.LPCWSTR,
         wintypes.DWORD,
@@ -454,6 +461,91 @@ class _WindowsJob:
             raise ctypes.WinError(ctypes.get_last_error())
         if not assigned.value:
             raise RuntimeError("Windows containment wrapper was not assigned to its Job Object")
+
+    def _process_ids(self) -> tuple[int, ...]:
+        """Read a complete bounded snapshot, including nested Job members."""
+        if self._handle is None:
+            raise RuntimeError("Windows Job Object is already closed")
+        capacity = 64
+        for _ in range(_MAX_WINDOWS_JOB_SNAPSHOT_ATTEMPTS):
+            class ProcessIdList(ctypes.Structure):
+                _fields_ = [
+                    ("assigned", wintypes.DWORD),
+                    ("returned", wintypes.DWORD),
+                    ("pids", ctypes.c_size_t * capacity),
+                ]
+
+            listing = ProcessIdList()
+            succeeded = _KERNEL32.QueryInformationJobObject(
+                wintypes.HANDLE(self._handle),
+                _JOB_OBJECT_BASIC_PROCESS_ID_LIST_CLASS,
+                ctypes.byref(listing),
+                ctypes.sizeof(listing),
+                None,
+            )
+            error = ctypes.get_last_error() if not succeeded else 0
+            if not succeeded and error != 234:  # ERROR_MORE_DATA
+                raise ctypes.WinError(error)
+            if listing.returned > capacity or listing.returned > listing.assigned:
+                raise RuntimeError("Windows Job Object returned an invalid process list")
+            if not succeeded or listing.returned < listing.assigned:
+                capacity = max(capacity * 2, int(listing.assigned))
+                if capacity > _MAX_WINDOWS_JOB_PROCESS_IDS:
+                    raise RuntimeError("Windows Job Object process list exceeds its fixed bound")
+                continue
+            pids = tuple(int(pid) for pid in listing.pids[:listing.returned])
+            if len(set(pids)) != len(pids) or any(pid <= 0 or pid > 0xFFFFFFFF for pid in pids):
+                raise RuntimeError("Windows Job Object returned invalid process identities")
+            return pids
+        raise RuntimeError("Windows Job Object process list did not stabilize")
+
+    def _has_live_processes(self, root_process: subprocess.Popen[bytes]) -> bool:
+        """Use member handles, not the association accounting counter, for liveness."""
+        members = self._process_ids()
+        if not members:
+            return False
+        root_handle = getattr(root_process, "_handle", None)
+        opened: list[int] = []
+        signaled: set[int] = set()
+        try:
+            for pid in members:
+                if pid == root_process.pid:
+                    if root_handle is None:
+                        raise RuntimeError("Windows containment root handle is unavailable")
+                    handle = int(root_handle)
+                else:
+                    # Keep every opened handle until the second snapshot so a
+                    # terminated member's PID cannot be reused under this proof.
+                    handle = _KERNEL32.OpenProcess(0x00100000 | 0x1000, False, pid)
+                    if not handle:
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    handle = int(handle)
+                    opened.append(handle)
+                assigned = wintypes.BOOL()
+                if not _KERNEL32.IsProcessInJob(
+                    wintypes.HANDLE(handle),
+                    wintypes.HANDLE(self._handle),
+                    ctypes.byref(assigned),
+                ):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if not assigned.value:
+                    raise RuntimeError("Windows Job Object member identity changed")
+                state = _KERNEL32.WaitForSingleObject(wintypes.HANDLE(handle), 0)
+                if state == 258:  # WAIT_TIMEOUT: the actual member is still alive.
+                    return True
+                if state != 0:  # WAIT_OBJECT_0 is the only proved terminated state.
+                    raise RuntimeError("Windows Job Object member exit state is unavailable")
+                signaled.add(pid)
+            # A member may spawn a descendant before it exits. A new member
+            # makes this observation conservative, even if it exits quickly.
+            return not set(self._process_ids()).issubset(signaled)
+        finally:
+            close_failed = False
+            for handle in opened:
+                if not _KERNEL32.CloseHandle(wintypes.HANDLE(handle)):
+                    close_failed = True
+            if close_failed:
+                raise RuntimeError("Windows Job Object member handle cleanup failed")
 
     def _wait_empty(self, handle: int, timeout_seconds: float = 2.0) -> bool:
         deadline = time.monotonic() + timeout_seconds
@@ -551,15 +643,14 @@ class ContainedProcess:
 
     @property
     def background_processes_started(self) -> bool:
-        if (
-            self._windows_job is not None
-            and self._process.poll() is not None
-            and self._windows_job._handle is not None
-        ):
-            return not self._windows_job._wait_empty(
-                self._windows_job._handle,
-                timeout_seconds=0.0,
-            )
+        if self._windows_job is not None:
+            try:
+                if self._process.poll() is not None and self._windows_job._handle is not None:
+                    return self._windows_job._has_live_processes(self._process)
+            except Exception:
+                # Unknown membership must reject the command, while keeping
+                # this property non-throwing so the caller still closes its Job.
+                return True
         return self._background_processes_started
 
     @property

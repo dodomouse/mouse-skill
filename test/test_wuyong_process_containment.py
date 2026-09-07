@@ -241,6 +241,130 @@ class ProcessContainmentProtocolTests(unittest.TestCase):
         windows_spawn.assert_called_once()
 
 
+@unittest.skipUnless(os.name == "nt", "Windows Job member handles")
+class WindowsJobMemberTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.containment = _load_module()
+        self.job = object.__new__(self.containment._WindowsJob)
+        self.job._handle = 900
+        self.root = mock.Mock(pid=71, _handle=710)
+        self.root.poll.return_value = 0
+        self.process = self.containment.ContainedProcess(self.root, windows_job=self.job)
+
+    def test_complete_pid_list_expands_without_accepting_truncation(self) -> None:
+        import ctypes
+        for first_succeeded in (False, True):
+            with self.subTest(first_succeeded=first_succeeded):
+                calls = []
+                def query(handle, kind, buffer, size, returned):
+                    listing = buffer._obj
+                    calls.append(len(listing.pids))
+                    listing.assigned = 70
+                    listing.returned = min(70, len(listing.pids))
+                    for index in range(listing.returned):
+                        listing.pids[index] = index + 100
+                    if len(calls) == 1 and not first_succeeded:
+                        ctypes.set_last_error(234)
+                        return False
+                    return True
+                with mock.patch.object(self.containment._KERNEL32, "QueryInformationJobObject", side_effect=query):
+                    self.assertEqual(self.job._process_ids(), tuple(range(100, 170)))
+                self.assertEqual(calls, [64, 128])
+
+    def test_unbounded_or_invalid_pid_lists_are_conservative(self) -> None:
+        for assigned, returned, first in ((5000, 0, 0), (1, 2, 1), (1, 1, 0), (2, 2, 1), (1, 1, 0x100000000)):
+            with self.subTest(assigned=assigned, returned=returned, first=first):
+                def query(handle, kind, buffer, size, length):
+                    listing = buffer._obj
+                    listing.assigned, listing.returned = assigned, returned
+                    for index in range(min(returned, len(listing.pids))):
+                        listing.pids[index] = first
+                    return True
+                with mock.patch.object(self.containment._KERNEL32, "QueryInformationJobObject", side_effect=query):
+                    self.assertTrue(self.process.background_processes_started)
+
+    def test_pid_query_and_open_errors_cannot_report_empty(self) -> None:
+        self.root.poll.side_effect = OSError("root handle unavailable")
+        self.assertTrue(self.process.background_processes_started)
+        self.root.poll.side_effect = None
+        with mock.patch.object(self.job, "_process_ids", side_effect=OSError("query failed")):
+            self.assertTrue(self.process.background_processes_started)
+        with (
+            mock.patch.object(self.job, "_process_ids", return_value=(72,)),
+            mock.patch.object(self.containment._KERNEL32, "OpenProcess", return_value=0),
+        ):
+            self.assertTrue(self.process.background_processes_started)
+
+    def test_pid_reuse_or_unknown_wait_keeps_background_true(self) -> None:
+        def member(handle, job, value):
+            value._obj.value = True
+            return True
+        for belongs, wait in ((False, 0), (True, 0xFFFFFFFF), (True, 128)):
+            with self.subTest(belongs=belongs, wait=wait):
+                def identity(handle, job, value):
+                    value._obj.value = belongs
+                    return True
+                with (
+                    mock.patch.object(self.job, "_process_ids", return_value=(72,)),
+                    mock.patch.object(self.containment._KERNEL32, "OpenProcess", return_value=720),
+                    mock.patch.object(self.containment._KERNEL32, "IsProcessInJob", side_effect=identity),
+                    mock.patch.object(self.containment._KERNEL32, "WaitForSingleObject", return_value=wait),
+                    mock.patch.object(self.containment._KERNEL32, "CloseHandle", return_value=True) as close,
+                ):
+                    self.assertTrue(self.process.background_processes_started)
+                close.assert_called_once()
+
+    def test_live_member_is_rejected_without_waiting_for_it_to_exit(self) -> None:
+        def member(handle, job, value):
+            value._obj.value = True
+            return True
+        with (
+            mock.patch.object(self.job, "_process_ids", return_value=(72,)) as listing,
+            mock.patch.object(self.containment._KERNEL32, "OpenProcess", return_value=720),
+            mock.patch.object(self.containment._KERNEL32, "IsProcessInJob", side_effect=member),
+            mock.patch.object(self.containment._KERNEL32, "WaitForSingleObject", return_value=258) as wait,
+            mock.patch.object(self.containment._KERNEL32, "CloseHandle", return_value=True) as close,
+        ):
+            self.assertTrue(self.process.background_processes_started)
+        listing.assert_called_once()
+        self.assertEqual(wait.call_args.args[1], 0)
+        close.assert_called_once()
+
+    def test_signaled_member_handles_stay_owned_until_second_snapshot(self) -> None:
+        def member(handle, job, value):
+            value._obj.value = True
+            return True
+        for second in ((72,), (), (73,)):
+            with self.subTest(second=second):
+                snapshots = iter(((72,), second))
+                with mock.patch.object(self.containment._KERNEL32, "CloseHandle", return_value=True) as close:
+                    def listing():
+                        close.assert_not_called()
+                        return next(snapshots)
+                    with (
+                        mock.patch.object(self.job, "_process_ids", side_effect=listing),
+                        mock.patch.object(self.containment._KERNEL32, "OpenProcess", return_value=720),
+                        mock.patch.object(self.containment._KERNEL32, "IsProcessInJob", side_effect=member),
+                        mock.patch.object(self.containment._KERNEL32, "WaitForSingleObject", return_value=0),
+                    ):
+                        self.assertEqual(self.process.background_processes_started, second == (73,))
+                    close.assert_called_once()
+
+    def test_all_opened_handles_are_closed_even_when_close_reports_failure(self) -> None:
+        def member(handle, job, value):
+            value._obj.value = True
+            return True
+        with (
+            mock.patch.object(self.job, "_process_ids", return_value=(72, 73)),
+            mock.patch.object(self.containment._KERNEL32, "OpenProcess", side_effect=[720, 730]),
+            mock.patch.object(self.containment._KERNEL32, "IsProcessInJob", side_effect=member),
+            mock.patch.object(self.containment._KERNEL32, "WaitForSingleObject", return_value=0),
+            mock.patch.object(self.containment._KERNEL32, "CloseHandle", side_effect=[False, True]) as close,
+        ):
+            self.assertTrue(self.process.background_processes_started)
+        self.assertEqual(close.call_count, 2)
+
+
 class PlatformProcessContainmentTests(unittest.TestCase):
     def setUp(self) -> None:
         self.containment = _load_module()
@@ -268,6 +392,7 @@ class PlatformProcessContainmentTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         )
         self.assertEqual(process.wait(timeout=10), 7)
+        self.assertFalse(process.background_processes_started)
         process.terminate_tree()
         self.assertEqual(process.poll(), 7)
         self.assertFalse(process.background_processes_started)
@@ -275,6 +400,61 @@ class PlatformProcessContainmentTests(unittest.TestCase):
         self.assertEqual(process.stderr.read().decode("utf-8").strip(), "stderr-ok")
         process.stdout.close()
         process.stderr.close()
+
+    @unittest.skipUnless(os.name == "nt", "Windows signaled process handles")
+    def test_signaled_original_root_handle_is_not_a_live_member(self) -> None:
+        process = self.containment.spawn_contained(
+            [sys.executable, "-I", "-S", "-B", "-c", "import time; time.sleep(.05); raise SystemExit(259)"],
+            cwd=self.root, env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            job = process._windows_job
+            self.assertIn(process.pid, job._process_ids())
+            self.assertEqual(process.wait(timeout=10), 259)
+            # Reuse the observed admission member ID as a controlled stale
+            # snapshot, while inspecting the real original signaled handle.
+            # This does not claim the OS returned that stale snapshot in R4.
+            with (
+                mock.patch.object(job, "_process_ids", return_value=(process.pid,)),
+                mock.patch.object(self.containment._KERNEL32, "OpenProcess", side_effect=AssertionError("must use original root handle")),
+            ):
+                self.assertFalse(process.background_processes_started)
+        finally:
+            process.terminate_tree()
+            process.wait(timeout=5)
+
+    @unittest.skipUnless(os.name == "nt", "Windows Job handle lifetime")
+    def test_real_live_member_checks_do_not_leak_handles_and_unknown_still_cleans(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+        state = self.root / "member-handles.json"
+        process = self.containment.spawn_contained(
+            [sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()), "--target-exit", str(state)],
+            cwd=ROOT, env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            observed = _wait_for_file(state)
+            self.assertEqual(process.wait(timeout=10), 0)
+            kernel = self.containment._KERNEL32
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
+            kernel.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            kernel.GetProcessHandleCount.restype = wintypes.BOOL
+            def count():
+                value = wintypes.DWORD()
+                self.assertTrue(kernel.GetProcessHandleCount(kernel.GetCurrentProcess(), ctypes.byref(value)))
+                return value.value
+            before = count()
+            for _ in range(64):
+                self.assertTrue(process.background_processes_started)
+            self.assertLessEqual(count(), before)
+            with mock.patch.object(process._windows_job, "_process_ids", side_effect=OSError("unavailable membership")):
+                self.assertTrue(process.background_processes_started)
+        finally:
+            # A conservative property result must leave the ordinary caller
+            # cleanup reachable even when a membership query fails.
+            process.terminate_tree()
+            process.wait(timeout=5)
+        _wait_not_running(list(observed.values()))
 
     def test_timeout_termination_closes_target_group(self) -> None:
         state = self.root / "timeout.json"

@@ -224,6 +224,12 @@ trusted registry 中绑定 task identity、PID、OS creation identity、executab
 复制/伪造 JSON 与 PID reuse 都不能建立 ownership。终止无关进程必须由 Host 将当前明确用户请求
 绑定到 canonical Policy true-risk authorization。
 
+Windows 受控进程的后台存活判定枚举完整 Job 成员，用持有的进程句柄核对 Job 归属与即时
+退出信号，再核对第二次完整列表中的成员均已证明退出；已退出成员从关联列表消失可以接受。
+Job 关联计数本身不作为活后代证据。真实活成员直接拒绝，查询失败、新增或身份不明成员仍保守
+报告存在后台进程，保持调用方的进程树收尾可达。枚举及重试有界，不增加等待宽限；既有终止树
+与等待预算保持不变。
+
 未请求的 commit/push/publish/new branch、仓库外写入、生产 mutation、payment/external cost、
 不可逆 external mutation 与 unrelated destructive action 仍要求当前指令；force push、PR creation
 和 raw secret export 永久 block。用户当前指令已明确要求某个高风险动作时，可信 task context
@@ -424,6 +430,8 @@ protected projection 摘要均由同一规范校验。Quick 不嵌套完整 Scop
 保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
 进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
 也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
+并行检查完成为非 PASS 时，进度流立即输出既有 stdout/stderr 尾部，分别限制为 4000 字符并以
+JSON 转义；安静模式及成功检查不增加该输出。检查选择、调度、继续执行及最终结果判定不变。
 Architecture capability 的验证命令直接进入统一 Python 实现，由实现检测当前平台、选择兼容的
 Python 3 启动器并执行核心自测；Windows/Linux/macOS 的结构计划共用同一入口和 required 语义，
 未提供原生运行环境的平台保持 `not_executed`，不得由结构测试推断为已实跑。
@@ -462,7 +470,9 @@ Linux、macOS 与普通 POSIX 的正式命令行直接执行人工维护的
 `py -3 scripts/run_all_checks_protected.py ...`。POSIX 直接执行人工维护计划；Windows 生效计划通过
 源码拥有的静态投影绑定到同一检查语义，内部受保护镜像 `scripts/run_all_checks.py` 不再作为独立
 用户入口。`audit_skill_cluster --include-all-checks` 复用同一生效计划加载器。Decision Graph 保持
-CPU 可并发检查并使用 600 秒单项超时；两条入口的全局默认均为 300 秒，其他检查的预算不变。
+CPU 可并发检查并使用 600 秒单项超时；两条入口的全局默认均为 300 秒。完整 Provider Manager
+自测的外层检查预算为 3000 秒，受保护计划的源身份与各变体摘要绑定同一预算；其他检查不变。
+Manager 中断自测复用既有 180 秒等待预算，并通过进程树边界和有界收尾保留失败原因。
 Check Version behavior wrapper 对完整的 20 项 Git 关系回归使用 360 秒 outer containment；真实 Windows 运行约 213 秒，内部命令 timeout、只读边界、状态聚合和失败 oracle 不变。
 
 当前平台 Full 的完成判定只由适用的 required checks 决定，同时如实保留异平台覆盖缺口：macOS 不调度
@@ -571,8 +581,24 @@ artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任�
 Lock 哈希；不通过修改哈希或放宽完整性比较接纳行尾漂移。
 失败回执保持不可变且同一事务的两份内容一致；回执发布、回退或清理再次失败时，返回非零并
 保留原始错误与后续错误，晚到错误写入既有 cleanup warning。legacy 回退次数取实际执行结果。
+Provider 提交后验证使用的固定 root、Provider、home 与 temp 目录在取得 canonical transaction lock
+前预建，并登记到既有清理身份字段。执行外部验证期间持有目录身份保护；每个 Provider 验证成功后，
+只按同一份已核对清单接纳其受限输出并推进清理身份。验证失败不采纳新现场，因此已登记内容可回滚，
+未知输出或身份变化仍保留并阻断清理；原命令失败和后台进程拒绝不会因回滚成功而变为通过。
+公开 Skill 候选移出暂存区后，恢复清理从历史完整清单与已登记认领记录推导残余清单，继续逐项核对
+暂存根、现存候选及内容身份。提交前缺失、候选内部增删替换、未知路径或认领绑定错误仍阻断并保留。
+多 Skill 提交期间的备份操作保留既有 `skill-commit-started` 阶段，目录意图与认领状态照常持久化，
+使部分提交、下一项备份以及移出候选后的中断仍可沿既有恢复链处理。
+历史快照恢复的原子移动会消耗候选或已提升快照中的载荷。恢复入口保留不可变完整清单，
+仅对已登记且已缺失的完整恢复项，从固定 active 目标核对原物理及内容身份，推导剩余清单；
+现存快照项仍逐项核对。该规则贯穿恢复预检、逐项移动后的重入及最终清理，不改写历史归属，
+不增加持久化字段或状态；普通快照读取保持严格，未知缺失、局部缺失或目标身份变化仍阻断并保留。
 尚未发布 Provider 的失败暂存目录，在事务身份、已释放锁和未发布状态均可核对时只保留为诊断，
 不作为 active 安装、不猜测删除，也不永久阻断后续新事务；身份或恢复状态不明仍保留并阻断。
+阶段验证中断需要保留诊断时，在发布成对失败回执前，按既有登记清单精确移除未使用的提交后验证
+空目录树。清理支持已消费空目录及删除隔离目录的重入，未知内容或物理身份变化仍保留并拒绝。
+已释放锁的旧诊断只经正式恢复入口完成该清理；两个只读识别器均拒绝残留树，不进行删除或放宽
+既有诊断目录合同。
 `external_dependency_bootstrap.py` 只把旧命令行和 Python 调用转给 Provider Manager；CLI-Anything 与
 Ralph Loop 由静态 legacy adapter 保持既有规则，其正式认领延迟到同一外层事务成功，失败时由同一
 回退负责人恢复。该兼容链不拥有第二份 Provider 定义、锁解释或安装状态。
@@ -580,7 +606,8 @@ CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本�
 不执行上游安装脚本；计划如实报告固定 Git 获取命令与本地复制。Git 长路径设置仅作用于该次命令。
 `provider_cache.py` 把固定 artifact、冻结 Python 依赖和 npm 缓存导入 SHA-256 内容地址对象库；
 `cache-prepare|cache-status|cache-verify|cache-prune` 只负责导入、查看、完整核对和受控清理。缓存操作
-租约（跨进程互斥凭据）串行化这些操作；清理先核对当前/上一代状态与活动安装引用，再精确删除连续
+租约（跨进程互斥凭据）串行化这些操作。仅独占新建的锁文件允许初始化；获得锁并复核文件身份后
+才读写标记，现存损坏标记原样保留并拒绝，竞争锁使用有限等待。清理先核对当前/上一代状态与活动安装引用，再精确删除连续
 受控换代中已证明归属、已经退休且没有活动引用的对象及其 sidecar（归属旁路记录）。双槽状态记录支持
 进程意外退出后的续作。清单发布意图在全部对象核对完成后保存私有 `prepared_at`，跨秒重试复用同一
 候选的完成时间，继续精确核对清单、对象、Lock 摘要及槽位身份；旧对象的验证时间保持不变。历史意图
@@ -621,8 +648,9 @@ Windows 目录替换仅对删除共享类错误执行短时有界重试，每次
 `.github/workflows/provider-platform-e2e.yml` 在 `main` 推送或手动触发时安排 Windows、Ubuntu、macOS
 的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。它复用正式根入口而不新增安装状态机；
 `provider_side_effect_probe.py` 在安装前后独立比较系统 Python/npm 包、进程与持久 PATH、Agent 配置、
-shell profile 和 Git Hook 摘要，不依赖安装回执自己的声明。三平台结论必须来自对应托管运行记录，
-不能由工作流文件是否存在推断。
+shell profile 和 Git Hook 摘要，不依赖安装回执自己的声明。Windows 进程查询使用编码后的 PowerShell
+命令，避免并发探针互相匹配；真实 Provider 进程匹配规则保持不变。三平台结论必须来自对应托管
+运行记录，不能由工作流文件是否存在推断。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。
 

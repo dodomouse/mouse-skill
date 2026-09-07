@@ -24,7 +24,7 @@ ENGINE_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source
 # Newlines are normalized before this fixed implementation identity is checked,
 # so the same reviewed source is accepted on Windows and POSIX checkouts.
 ENGINE_SOURCE_LF_SHA256 = (
-    "cb8a8dde725f5fd672e4c951bda14bd16b35c5c8201c70bb7aad02873d2e56c5"
+    "6dbaa71cdfd340254ca7715f9b940167dc7831bc35126de9812fbe7b7e237e83"
 )
 PROJECTIONS: tuple[tuple[str, str], ...] = (
     ("scripts/provider_legacy_adapters.py.source", "scripts/provider_legacy_adapters.py"),
@@ -46,6 +46,9 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/provider_cache.py": frozenset(
         {
+            # Reviewed 667556ef cache source and its Windows CRLF projection.
+            "ddfa076521793bfee115a447a951d5803f731448b7ff6243817dc8066815e610",
+            "e919d7f5cfbbf5bb9410b5d92713c0b5c2e3ac98c26bed09c0c614c9e7707a16",
             # 已核对的验收运行版；用于缓存代际重试修复前的精确投影身份。
             "9f3222a21b8a11376c76aecfec7920da0ac505fca6603e0f7ef906774795b11e",
             # 已审查并通过跨秒恢复回归的投影，供 active 回执读取修复同步。

@@ -9,6 +9,7 @@ outside the explicitly supplied report path.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import importlib.metadata
 import json
@@ -349,7 +350,12 @@ def _provider_processes_windows() -> list[dict[str, Any]]:
         "$_.ProcessId -ne $PID -and $_.CommandLine -match $pattern"
         "} | Select-Object ProcessId,Name | ConvertTo-Json -Compress"
     )
-    completed = _bounded_command([powershell, "-NoProfile", "-NonInteractive", "-Command", command])
+    # Keep the query's own Provider terms out of its process command line so
+    # concurrent probes cannot report one another as Provider processes.
+    encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
+    completed = _bounded_command(
+        [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+    )
     if completed.returncode != 0:
         raise ProbeError("Windows process snapshot failed")
     raw = completed.stdout.decode("utf-8-sig", "replace").strip()
@@ -564,6 +570,35 @@ def selftest() -> int:
                 raise ProbeError("PowerShell profile mutation was not detected")
             if secret_marker in json.dumps(before_profiles):
                 raise ProbeError("PowerShell profile contents leaked into the snapshot")
+            expected_processes = [
+                {"pid": os.getpid() + 100001, "name": "powershell.exe"},
+                {"pid": os.getpid() + 100002, "name": "python.exe"},
+            ]
+            process_payload = [
+                {"ProcessId": row["pid"], "Name": row["name"]}
+                for row in expected_processes
+            ] + [{"ProcessId": os.getpid(), "Name": "python.exe"}]
+            response = subprocess.CompletedProcess([], 0, json.dumps(process_payload).encode(), b"")
+            with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch(
+                __name__ + "._bounded_command", return_value=response
+            ) as process_command:
+                observed_processes = _provider_processes_windows()
+            argv = process_command.call_args.args[0]
+            if (
+                argv[1:4] != ["-NoProfile", "-NonInteractive", "-EncodedCommand"]
+                or any(term in " ".join(argv).casefold() for term in PROVIDER_PROCESS_TERMS)
+            ):
+                raise ProbeError("Windows process query can match a concurrent probe command line")
+            decoded = base64.b64decode(argv[4], validate=True).decode("utf-16-le")
+            if (
+                not all(term in decoded for term in PROVIDER_PROCESS_TERMS)
+                or "Get-CimInstance Win32_Process" not in decoded
+                or "$_.ProcessId -ne $PID" not in decoded
+                or "$_.CommandLine -match $pattern" not in decoded
+                or "Select-Object ProcessId,Name" not in decoded
+                or observed_processes != expected_processes
+            ):
+                raise ProbeError("encoded Windows process query reduced Provider process coverage")
         old_snapshot = {"schema_version": SCHEMA_VERSION}
         if compare(old_snapshot, {**old_snapshot, "effective_git_hooks": first_hooks})["status"] != "fail":
             raise ProbeError("new coverage was silently accepted against an old baseline")
@@ -577,7 +612,7 @@ def selftest() -> int:
             pass
         else:
             raise ProbeError("report writer overwrote an existing file")
-    print(json.dumps({"status": "PASS", "checks": 14 if os.name == "nt" else 11}, sort_keys=True))
+    print(json.dumps({"status": "PASS", "checks": 16 if os.name == "nt" else 11}, sort_keys=True))
     return 0
 
 

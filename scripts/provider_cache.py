@@ -75,12 +75,15 @@ def cache_operation_lease(
         else:
             lease_path = lexical_root / CACHE_LEASE_NAME
             created = False
-            flags = os.O_RDWR | (os.O_CREAT if create else 0)
+            flags = os.O_RDWR | getattr(os, "O_BINARY", 0)
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
             try:
-                descriptor = os.open(lease_path, flags | os.O_EXCL, 0o600)
-                created = True
+                if create:
+                    descriptor = os.open(lease_path, flags | os.O_CREAT | os.O_EXCL, 0o600)
+                    created = True
+                else:
+                    descriptor = os.open(lease_path, flags)
             except FileExistsError:
                 if _is_indirect(lease_path) or not lease_path.is_file():
                     raise CacheError("controlled cache operation lease is indirect or invalid")
@@ -96,16 +99,6 @@ def cache_operation_lease(
                     "controlled cache operation lease",
                 ) != (int(metadata.st_dev), int(metadata.st_ino)):
                     raise CacheError("controlled cache operation lease identity changed")
-                if created:
-                    os.write(descriptor, b"WUYONG_PROVIDER_CACHE_LEASE_V1\n")
-                    os.fsync(descriptor)
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                lease_bytes = os.read(descriptor, 32)
-                if lease_bytes not in {
-                    b"WUYONG_PROVIDER_CACHE_LEASE_V1\n",
-                    b"WUYONG_PROVIDER_CACHE_LEASE_V1\r\n",
-                }:
-                    raise CacheError("controlled cache operation lease content is invalid")
                 deadline = time.monotonic() + timeout_seconds
                 while True:
                     try:
@@ -123,6 +116,25 @@ def cache_operation_lease(
                         if time.monotonic() >= deadline:
                             raise CacheError("timed out waiting for controlled cache operation lease") from exc
                         time.sleep(0.05)
+                # Windows byte-range locks also exclude reads and writes.  Do
+                # not inspect or initialize the marker until this handle owns
+                # the lock, and never overwrite an existing marker.
+                if _is_indirect(lease_path) or _plain_file_identity(
+                    lease_path,
+                    "controlled cache operation lease",
+                ) != (int(metadata.st_dev), int(metadata.st_ino)):
+                    raise CacheError("controlled cache operation lease identity changed")
+                if created:
+                    os.lseek(descriptor, 0, os.SEEK_SET)
+                    os.write(descriptor, b"WUYONG_PROVIDER_CACHE_LEASE_V1\n")
+                    os.fsync(descriptor)
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                lease_bytes = os.read(descriptor, 32)
+                if lease_bytes not in {
+                    b"WUYONG_PROVIDER_CACHE_LEASE_V1\n",
+                    b"WUYONG_PROVIDER_CACHE_LEASE_V1\r\n",
+                }:
+                    raise CacheError("controlled cache operation lease content is invalid")
             except BaseException:
                 os.close(descriptor)
                 raise
