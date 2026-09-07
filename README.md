@@ -103,20 +103,26 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
-标准安装：
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 8 个公开技能；Ralph Loop 为可选依赖。
+
+Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 
 ```powershell
-pwsh -File install.ps1
+.\install.bat --copy
 ```
+
+macOS、Linux 使用原有 Shell 入口：
 
 ```bash
 bash install.sh
 ```
 
+默认安装到当前用户的 `~/.agents/skills`，也可用 `AISKILL_SKILLS_ROOT` 指定安装根。`--scope codex-home` 使用 `CODEX_HOME/skills`（未设置时为 `~/.codex/skills`）；不带 `--target-root` 时，`--scope repo` 只提供本工程内使用说明，不执行安装。`--copy` 复制技能，`--link` 链接技能源码；`--help` 只显示帮助，不执行安装。根 `install.ps1` 仍可直接调用。
+
 只读检查当前安装，不下载、不修改：
 
 ```powershell
-pwsh -File install.ps1 --check-external-dependencies
+.\install.bat --check-external-dependencies
 ```
 
 ```bash
@@ -126,7 +132,7 @@ bash install.sh --check-external-dependencies
 演练将处理的版本、目标和动作，不下载、不修改：
 
 ```powershell
-pwsh -File install.ps1 --dry-run-external-dependencies
+.\install.bat --dry-run-external-dependencies
 ```
 
 ```bash
@@ -146,7 +152,7 @@ python3 -B scripts/provider_manager.py doctor --scope user --format text
 从完整离线缓存安装四个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装；Ralph Loop 仍为可选项。离线阶段发现该必需前置缺失时直接失败：
 
 ```powershell
-pwsh -File install.ps1 --offline-cache D:\provider-cache
+.\install.bat --offline-cache D:\provider-cache
 ```
 
 ```bash
@@ -183,6 +189,26 @@ py -3 -B scripts\provider_side_effect_probe.py selftest
 仓库还提供 `.github/workflows/provider-platform-e2e.yml`，在 `main` 推送或手动触发时安排 Windows、Ubuntu 和 macOS 的根安装、四个 Provider 实际端到端检查、交叉核对与幂等重装。工作流在安装前后用独立只读探针对比 Python/npm 全局包、进程与持久 PATH、Agent 配置、shell profile 和 Git Hook 摘要，不把安装回执自己的声明当作唯一依据。它只是远端执行入口；在 GitHub 托管运行器真正完成前，不代表三平台已经通过。
 
 安装器不会创建分支、PR、commit、push 或发布。Codex TUI 按键配置默认只检查；修复配置必须由用户另行明确要求。
+
+## 卸载与重新安装
+
+`uninstall.bat` 和 `uninstall.sh` 使用同一个卸载实现，处理指定安装根中的 `wuyong-*` 技能和归属明确的配套软件。默认范围为 `user`；`--scope all` 检查当前用户的各个已知技能安装根，适合清理旧版本和重复安装。
+
+先预览，再卸载并重新安装：
+
+```powershell
+.\uninstall.bat --scope all --dry-run
+.\uninstall.bat --scope all
+.\install.bat --copy
+```
+
+```bash
+bash uninstall.sh --scope all --dry-run
+bash uninstall.sh --scope all
+bash install.sh
+```
+
+单独处理指定安装根可使用 `--target-root <目录>`，此参数优先于 `--scope user|codex-home|repo`，不能与 `--scope all` 合用；`--format json` 输出结构化结果。卸载链接技能时只移除链接本身，不删除工程源码。其他技能、共享 Python、Node.js、uv、全局工具和缓存保持不变；归属不明、仍在使用或发生变化的对象会保留并报告原因，不能把不完整卸载当作成功。卸载完成后，重新执行安装入口即可从头安装。
 
 ## 相关文档
 

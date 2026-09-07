@@ -230,6 +230,11 @@ Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持�
 注册表中的 8 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
+用户可通过 Windows 的 `install.bat`、`uninstall.bat`，或 macOS/Linux 的 `install.sh`、
+`uninstall.sh` 安装、卸载本工程。卸载可先预览范围，再移除指定安装根的技能和归属明确的配套
+软件；默认处理当前用户安装，支持查找当前用户多个技能根中的旧版本。源码、其他技能和共享
+工具保持不变，之后可重新执行标准安装。
+
 离线使用者可以先把平面下载目录导入 SHA-256 内容寻址缓存，再用 `cache-status` 查看空间与去重结果、
 用 `cache-verify` 核对当前激活锁、用 `cache-prune` 回收连续受控换代中已证明归属且没有活动引用的
 退休对象。缓存操作租约（跨进程互斥凭据）和双槽状态记录支持串行执行与异常续作；活动对象、未知对象、

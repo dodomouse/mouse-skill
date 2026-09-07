@@ -97,7 +97,8 @@ flowchart TD
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、统一 Provider/Skill 安装、内容寻址离线缓存、静态 legacy adapter、独立全局副作用探针、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | `provider_manager.py` 拥有唯一安装事务；`external_dependency_bootstrap.py` 只转发旧调用，`provider_cache.py` 只管理数据，不执行清单内容；`provider_side_effect_probe.py` 只在安装前后采集摘要并比较，不写 Provider 状态 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复 Provider 与 Skill 的旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 写入前路径预算 |
+| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 路径预算；`install.bat` 转发 `install.ps1`，POSIX 保留 `install.sh`，帮助参数在安装前退出 |
+| `uninstall.*`、`scripts/uninstall.py` | 卸载指定安装根的 `wuyong-*` 技能及归属明确的配套软件 | Shell 与 Windows 入口共用 Python 卸载实现；支持无写入预览，技能链接只删除链接，保留共享工具及无法确认归属的对象 |
 | `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、四 Provider 能力、真实恢复、幂等重装和独立副作用比较 | `provider_recovery_e2e.py` 调用正式故障/中断与恢复入口；`provider_acceptance.py` 核验源码身份和必需产物，拒绝 SKIP、缺失及摘要错误；工作流存在不代表三平台已经通过 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |

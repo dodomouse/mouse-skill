@@ -1,4 +1,18 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
+
+if (($args -contains "--help") -or ($args -contains "-h")) {
+  Write-Host "用法：install.bat [--scope user|codex-home|repo] [--link|--copy] [选项]"
+  Write-Host "也可使用 PowerShell 直接运行 install.ps1，参数相同。"
+  Write-Host "默认安装到用户技能目录，必需软件由现有固定版本的 Provider（第三方能力组件）安装流程处理。"
+  Write-Host "--scope user          使用 AISKILL_SKILLS_ROOT 或用户的 .agents/skills 目录（默认）。"
+  Write-Host "--scope codex-home    使用 CODEX_HOME/skills 或用户的 .codex/skills 目录。"
+  Write-Host "--scope repo          仅显示当前仓库的使用说明，不执行安装。"
+  Write-Host "--link | --copy       链接安装（默认）或复制安装。"
+  Write-Host "--check-external-dependencies    只检查技能和必需软件。"
+  Write-Host "--plan-external-dependencies     只显示安装计划，不执行安装。"
+  Write-Host "--offline-cache <目录>           从已有离线缓存安装。"
+  exit 0
+}
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $installScope = "user"

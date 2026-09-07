@@ -569,6 +569,13 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 
 ## Registry、安装与生成
 
+根 `install.bat` 选择 Windows PowerShell 后转发 `install.ps1`；`install.sh` 保留已有 macOS/Linux
+分派。两个根安装入口在收到帮助参数时提前退出，不执行同步或安装。`uninstall.bat` 经
+`uninstall.ps1`、`uninstall.sh` 直接调用同一 `scripts/uninstall.py`：先枚举安装根、确认路径与软件
+归属，再删除已确认项目；`--dry-run` 只输出计划。`--scope all` 检查当前用户各个已知技能根，
+不带 `--target-root` 时，`--scope repo` 只提供使用说明；显式目标根优先于单根 scope，不能与 all 合用。卸载不跟随技能末端链接，不删除源码、其他技能或共享
+运行时；活动安装和无法确认归属的对象保留并报告。卸载入口不调用故障恢复或创建恢复状态。
+
 ```text
 provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
 wuyong-skill-versions.md -> 8 个 public/installable Skill installer inputs

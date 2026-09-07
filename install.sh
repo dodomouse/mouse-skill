@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+for arg in "$@"; do
+  case "$arg" in
+    --help|-h)
+      cat <<'HELP'
+用法：bash install.sh [选项]
+
+安装本工程的公开技能及固定版本配套软件。
+  --scope user|codex-home|repo    安装范围，默认 user
+  --copy                        复制技能文件
+  --link                        链接技能源码，默认方式
+  --check-external-dependencies  只读检查现有安装
+  --dry-run-external-dependencies  预览安装计划，不下载或写入
+  --offline-cache <目录>        使用现有完整离线缓存
+  -h, --help                    显示帮助，不执行安装
+
+Windows 请使用 install.bat；卸载请使用 uninstall.sh 或 uninstall.bat。
+HELP
+      exit 0
+      ;;
+  esac
+done
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 install_scope="user"
 external_dependency_mode="ensure"
