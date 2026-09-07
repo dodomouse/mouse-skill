@@ -520,6 +520,7 @@ def check_python_archive_copy_commands(root: Path) -> int:
                 requirements.write_bytes((manager.ROOT / "external-projects" / "locks" / spec.provider_id / "requirements.locked.txt").read_bytes())
             elif "pip" in command and "install" in command:
                 captured.append(command)
+                check(command.count("--no-cache") == 1, "Python Provider install retained uv sdist cache links")
                 check(command.count("--link-mode") == 1 and command[command.index("--link-mode") + 1] == "copy", "Python Provider installation did not fix copy mode for every uv install")
                 check("--no-deps" in command, "copy mode changed the frozen no-dependency-resolution contract")
                 if "-r" in command:
@@ -1464,6 +1465,81 @@ def check_post_commit_verification_cleanup(root: Path) -> int:
     return cases
 
 
+def check_cache_materialization_rejected_claim(
+    root: Path, controlled_cache: Path, cache_lock: dict[str, object]
+) -> None:
+    """Exercise a publication race without injecting a second cleanup race."""
+    race_destination = root / "cache-view-race"
+    race_outside = root / "cache-view-race-outside"
+    race_outside.mkdir()
+    race_sentinel = race_outside / "sentinel.bin"
+    race_sentinel.write_bytes(b"outside-must-not-change\n")
+    original_claim_directory = manager._provider_cache._claim_directory_no_replace
+    injection_count = 0
+
+    def claim_after_replacement(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
+        nonlocal injection_count
+        # POSIX exact directory cleanup also uses this primitive for its
+        # quarantine move. Only the publication destination belongs to this
+        # fault scenario; cleanup must retain the real implementation.
+        if destination == race_destination:
+            injection_count += 1
+            try:
+                os.symlink(race_outside, destination, target_is_directory=True)
+            except OSError:
+                destination.mkdir()
+                (destination / "attacker-owned.bin").write_bytes(b"preserve\n")
+        original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
+
+    with mock.patch.object(
+        manager._provider_cache,
+        "_claim_directory_no_replace",
+        side_effect=claim_after_replacement,
+    ):
+        try:
+            manager._provider_cache.materialize(controlled_cache, cache_lock, race_destination)
+        except (manager._provider_cache.CacheError, OSError):
+            pass
+        else:
+            raise AssertionError("concurrent cache-view destination replacement was accepted")
+    check(injection_count == 1, "cache publication replacement was not injected exactly once")
+    check(race_sentinel.read_bytes() == b"outside-must-not-change\n", "cache materialization wrote through an indirect destination")
+    check({child.name for child in race_outside.iterdir()} == {"sentinel.bin"}, "cache materialization wrote through its rejected destination")
+    check(not (root / "cache-view-race-stage").exists(), "owned cache materialization staging survived a rejected claim")
+
+
+def check_cache_materialization_file_loss(
+    root: Path, controlled_cache: Path, cache_lock: dict[str, object]
+) -> None:
+    """Lose one staged file at publication, then use real cleanup unchanged."""
+    incomplete_destination = root / "cache-view-incomplete"
+    original_claim_directory = manager._provider_cache._claim_directory_no_replace
+    injection_count = 0
+
+    def claim_after_file_loss(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
+        nonlocal injection_count
+        if destination == incomplete_destination:
+            injection_count += 1
+            removable = next(child for child in source.rglob("*") if child.is_file())
+            removable.unlink()
+        original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
+
+    with mock.patch.object(
+        manager._provider_cache,
+        "_claim_directory_no_replace",
+        side_effect=claim_after_file_loss,
+    ):
+        try:
+            manager._provider_cache.materialize(controlled_cache, cache_lock, incomplete_destination)
+        except manager._provider_cache.CacheError:
+            pass
+        else:
+            raise AssertionError("incomplete cache materialization view was published")
+    check(injection_count == 1, "cache publication file loss was not injected exactly once")
+    check(not incomplete_destination.exists(), "incomplete cache materialization destination survived rejection")
+    check(not (root / "cache-view-incomplete-stage").exists(), "incomplete cache materialization staging survived rejection")
+
+
 def main() -> int:
     cases = 0
     catalog, lock, compatibility, specs = manager.load_contracts()
@@ -1913,6 +1989,7 @@ def main() -> int:
         uv_probe = manager._uv_command(Path(sys.executable), private_paths["uv_cache"], "pip", "install", "fixture")
         npm_probe = manager._npm_command(Path(sys.executable), private_paths["npm_cache"], "ci", "--offline")
         check(uv_probe[1:3] == ["--cache-dir", private_paths["uv_cache"]], "uv argv does not fix its private cache")
+        check(uv_probe.count("--no-cache") == 1, "uv argv retained a persistent sdist cache")
         check(npm_probe[-2:] == ["--cache", private_paths["npm_cache"]], "npm argv does not fix its private cache")
         check(str(user_cache) not in json.dumps(private_environment), "installer environment retained a user cache")
         cases += 1
@@ -4644,35 +4721,7 @@ def main() -> int:
         else:
             raise AssertionError("cache materialization accepted a preflight/materialization identity mismatch")
         check(not identity_mismatch_destination.exists(), "cache identity mismatch wrote its destination")
-        race_destination = root / "cache-view-race"
-        race_outside = root / "cache-view-race-outside"
-        race_outside.mkdir()
-        race_sentinel = race_outside / "sentinel.bin"
-        race_sentinel.write_bytes(b"outside-must-not-change\n")
-        original_claim_directory = manager._provider_cache._claim_directory_no_replace
-
-        def claim_after_replacement(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
-            try:
-                os.symlink(race_outside, destination, target_is_directory=True)
-            except OSError:
-                destination.mkdir()
-                (destination / "attacker-owned.bin").write_bytes(b"preserve\n")
-            original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
-
-        with mock.patch.object(
-            manager._provider_cache,
-            "_claim_directory_no_replace",
-            side_effect=claim_after_replacement,
-        ):
-            try:
-                manager._provider_cache.materialize(controlled_cache, cache_lock, race_destination)
-            except (manager._provider_cache.CacheError, OSError):
-                pass
-            else:
-                raise AssertionError("concurrent cache-view destination replacement was accepted")
-        check(race_sentinel.read_bytes() == b"outside-must-not-change\n", "cache materialization wrote through an indirect destination")
-        check({child.name for child in race_outside.iterdir()} == {"sentinel.bin"}, "cache materialization wrote through its rejected destination")
-        check(not (root / "cache-view-race-stage").exists(), "owned cache materialization staging survived a rejected claim")
+        check_cache_materialization_rejected_claim(root, controlled_cache, cache_lock)
         if os.name == "nt":
             nested_race_destination = root / "cache-view-nested-race"
             nested_race_outside = root / "cache-view-nested-race-outside"
@@ -4746,30 +4795,7 @@ def main() -> int:
                 handle_delete_file.read_bytes() == unknown_delete_bytes and not handle_delete_moved.exists(),
                 "same-name unknown replacement was deleted instead of the exact opened file",
             )
-        incomplete_destination = root / "cache-view-incomplete"
-
-        def claim_after_file_loss(source: Path, destination: Path, *, expected_source_identity: tuple[int, int] | None = None, allow_source_indirect: bool = False) -> None:
-            removable = next(
-                child
-                for child in source.rglob("*")
-                if child.is_file()
-            )
-            removable.unlink()
-            original_claim_directory(source, destination, expected_source_identity=expected_source_identity, allow_source_indirect=allow_source_indirect)
-
-        with mock.patch.object(
-            manager._provider_cache,
-            "_claim_directory_no_replace",
-            side_effect=claim_after_file_loss,
-        ):
-            try:
-                manager._provider_cache.materialize(controlled_cache, cache_lock, incomplete_destination)
-            except manager._provider_cache.CacheError:
-                pass
-            else:
-                raise AssertionError("incomplete cache materialization view was published")
-        check(not incomplete_destination.exists(), "incomplete cache materialization destination survived rejection")
-        check(not (root / "cache-view-incomplete-stage").exists(), "incomplete cache materialization staging survived rejection")
+        check_cache_materialization_file_loss(root, controlled_cache, cache_lock)
 
         first_row = cache_manifest["objects"][0]
         first_digest = str(first_row["object_sha256"])

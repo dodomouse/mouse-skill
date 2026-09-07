@@ -546,7 +546,7 @@ def _validate_document_candidates(
 
 def _replacement_race_check(bridge: Any) -> None:
     with tempfile.TemporaryDirectory(prefix="wuyong-graphify-race-selftest-") as raw:
-        workspace = Path(raw)
+        workspace = Path(raw).resolve(strict=True)
         source = workspace / "source.md"
         replacement = workspace / "replacement.md"
         source.write_text("# original\n", encoding="utf-8")
@@ -562,7 +562,10 @@ def _replacement_race_check(bridge: Any) -> None:
             try:
                 bridge._read_document_bytes(source, workspace)
             except ValueError as exc:
-                if "changed between validation and open" not in str(exc):
+                if not any(message in str(exc) for message in (
+                    "changed between validation and open",
+                    "document workspace identity changed before file open",
+                )):
                     raise
             else:
                 raise AssertionError("Graphify document replacement race was accepted")
@@ -595,7 +598,7 @@ def _make_directory_indirection(link: Path, target: Path) -> None:
 
 def _ancestor_replacement_race_check(bridge: Any) -> None:
     with tempfile.TemporaryDirectory(prefix="wuyong-graphify-ancestor-race-") as raw:
-        fixture = Path(raw)
+        fixture = Path(raw).resolve(strict=True)
         workspace = fixture / "workspace"
         documents = workspace / "documents"
         saved = workspace / "documents-original"
@@ -626,7 +629,9 @@ def _ancestor_replacement_race_check(bridge: Any) -> None:
                 raise AssertionError("Graphify document ancestor replacement race was accepted")
         finally:
             bridge._open_document_handle = original_open
-            if documents.is_symlink() or documents.exists():
+            if documents.is_symlink():
+                documents.unlink()
+            elif documents.exists():
                 os.rmdir(documents)
             if saved.exists():
                 os.replace(saved, documents)
@@ -634,7 +639,7 @@ def _ancestor_replacement_race_check(bridge: Any) -> None:
 
 def _artifact_path_contract_check(bridge: Any) -> None:
     with tempfile.TemporaryDirectory(prefix="wuyong-graphify-artifact-path-") as raw:
-        fixture = Path(raw)
+        fixture = Path(raw).resolve(strict=True)
         artifact_root = fixture / "artifacts"
         outside = fixture / "outside"
         artifact_root.mkdir()
@@ -663,7 +668,10 @@ def _artifact_path_contract_check(bridge: Any) -> None:
             else:
                 raise AssertionError("Graphify output path accepted an indirect parent")
         finally:
-            os.rmdir(indirect)
+            if indirect.is_symlink():
+                indirect.unlink()
+            else:
+                os.rmdir(indirect)
 
 
 def _skill_identity_handle_selftest() -> int:
@@ -671,7 +679,7 @@ def _skill_identity_handle_selftest() -> int:
 
     checks = 0
     with tempfile.TemporaryDirectory(prefix="e2e-skill-identity-") as raw:
-        base = Path(raw)
+        base = Path(raw).resolve(strict=True)
         root = base / "skill"
         root.mkdir()
         payload = root / "payload.bin"
@@ -828,7 +836,7 @@ def _deterministic_selftest() -> dict[str, Any]:
     checks += 1
 
     with tempfile.TemporaryDirectory(prefix="wuyong-installed-skill-selftest-") as raw:
-        install_root = Path(raw)
+        install_root = Path(raw).resolve(strict=True)
         managed = install_root / ".wuyong-third-party"
         managed.mkdir()
         skill_rows = []
@@ -917,7 +925,7 @@ def _deterministic_selftest() -> dict[str, Any]:
     checks += 3
 
     with tempfile.TemporaryDirectory(prefix="wuyong-public-registry-selftest-") as raw:
-        fixture_root = Path(raw)
+        fixture_root = Path(raw).resolve(strict=True)
         fixture_rows = [dict(row) for row in public_skill_rows]
         fixture_rows.append(
             {
@@ -1131,11 +1139,15 @@ def main() -> int:
     install_receipt = _installation_receipt(install_root)
     installation_id = str(install_receipt["installation_id"])
     durable_root = _durable_artifact_root()
+    provenance_digest = None
+    if durable_root is not None and (durable_root.parent / "source-provenance.json").is_file():
+        provenance_path = _direct_file(str(durable_root.parent / "source-provenance.json"), durable_root.parent, maximum=8 * 1024 * 1024)
+        provenance_digest = hashlib.sha256(provenance_path.read_bytes()).hexdigest()
 
     results: list[dict[str, Any]] = []
     persisted: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="wuyong-provider-e2e-") as raw:
-        temporary = Path(raw) if durable_root is None else durable_root / "fixture-runtime"
+        temporary = Path(raw).resolve(strict=True) if durable_root is None else durable_root / "fixture-runtime"
         if durable_root is not None:
             temporary.mkdir()
         project = temporary / "project"
@@ -1468,6 +1480,7 @@ def main() -> int:
 
     summary = {
         "status": "PASS",
+        "source_provenance_sha256": provenance_digest,
         "installation_id": installation_id,
         "installed_hub": str(installed_hub),
         "global_side_effects": install_receipt["global_side_effects"],

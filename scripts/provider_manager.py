@@ -2712,7 +2712,11 @@ def _private_install_environment(work_root: Path) -> tuple[dict[str, str], dict[
 
 
 def _uv_command(uv: Path, cache: Path, *arguments: os.PathLike[str] | str) -> list[Path | str]:
-    return [uv, "--cache-dir", cache, *arguments]
+    # uv's persistent sdist cache contains directory symlinks on POSIX. Let uv
+    # own and retire its operation-local cache below the private TMPDIR before
+    # the transaction records its strict, link-free cleanup inventory. Frozen
+    # artifacts supplied by --find-links remain available in offline mode.
+    return [uv, "--cache-dir", cache, "--no-cache", *arguments]
 
 
 def _npm_command(npm: Path, cache: Path, *arguments: os.PathLike[str] | str) -> list[Path | str]:

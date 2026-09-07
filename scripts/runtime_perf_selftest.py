@@ -50,6 +50,11 @@ def _synthetic_repository(root: Path) -> None:
     _run(["git", "config", "user.email", "runtime-perf@example.invalid"], root)
     _run(["git", "config", "user.name", "Runtime Perf Selftest"], root)
     _run(["git", "config", "core.autocrlf", "false"], root)
+    # Git may detach automatic housekeeping from commit and keep writing .git
+    # after the benchmark reaches TemporaryDirectory cleanup. Keep maintenance
+    # synchronous in this owned fixture, including older Git's gc fallback.
+    _run(["git", "config", "maintenance.autoDetach", "false"], root)
+    _run(["git", "config", "gc.autoDetach", "false"], root)
     _write(
         root / ".gitignore",
         "volatile/\n__pycache__/\nbuild/\ncoverage/\nprotected-ignored/\n",

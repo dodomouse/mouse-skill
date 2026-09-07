@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 import importlib.util
 import json
 import sys
@@ -27,12 +29,34 @@ def _load(filename: str, name: str) -> Any:
     return module
 
 
+@contextmanager
+def _doctor_artifact_directory(raw: str | None, workspace: Path, runner: Any) -> Iterator[Path]:
+    if raw is None:
+        with tempfile.TemporaryDirectory(prefix="wuyong-provider-doctor-") as temporary:
+            yield Path(temporary).resolve(strict=True)
+        return
+    requested = Path(raw)
+    if not requested.is_absolute() or ".." in requested.parts:
+        raise ValueError("doctor artifact root must be an absolute path without traversal")
+    # Reuse the installed runner's path contract from the filesystem anchor so
+    # every ancestor is checked before any Provider can create an output.
+    artifact_root = runner._assert_direct_path(requested, Path(requested.anchor), kind="directory")
+    if artifact_root == workspace or workspace in artifact_root.parents or artifact_root in workspace.parents:
+        raise ValueError("doctor artifact root must not overlap the installation root")
+    if any(artifact_root.iterdir()):
+        raise ValueError("doctor artifact root must be empty; existing files are preserved")
+    # This explicit directory belongs to the caller. Keep the runner's bounded
+    # files and their original receipt paths for later digest verification.
+    yield artifact_root
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install-root", default=str(Path(__file__).resolve().parents[2]))
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
-    sub.add_parser("doctor")
+    doctor = sub.add_parser("doctor")
+    doctor.add_argument("--artifact-root", help="retain doctor artifacts in an existing empty absolute directory outside the installation root")
     resolve = sub.add_parser("resolve")
     resolve.add_argument("provider_id", choices=("graphify", "code-review-graph", "codegraph", "archify"))
     args = parser.parse_args()
@@ -51,9 +75,8 @@ def main() -> int:
             runner = _load("provider_runner.py", "_wuyong_provider_runner_cli")
             health = _load("provider_health.py", "_wuyong_provider_health_cli")
             checks = []
-            with tempfile.TemporaryDirectory(prefix="wuyong-provider-doctor-") as raw:
-                artifact_root = Path(raw).resolve(strict=True)
-                workspace = Path(args.install_root).resolve(strict=True)
+            workspace = Path(args.install_root).resolve(strict=True)
+            with _doctor_artifact_directory(args.artifact_root, workspace, runner) as artifact_root:
                 for provider_id in ("graphify", "code-review-graph", "codegraph", "archify"):
                     try:
                         resolved = resolver.resolve_provider(args.install_root, provider_id)

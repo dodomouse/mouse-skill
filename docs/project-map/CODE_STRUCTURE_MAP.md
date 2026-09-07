@@ -98,7 +98,7 @@ flowchart TD
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
 | `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 8 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复 Provider 与 Skill 的旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 写入前路径预算 |
-| `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、四 Provider 端到端检查、交叉核对、幂等重装和安装前后独立副作用比较 | 远端执行入口；工作流存在不代表托管运行已发生或三平台已经通过 |
+| `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、四 Provider 能力、真实恢复、幂等重装和独立副作用比较 | `provider_recovery_e2e.py` 调用正式故障/中断与恢复入口；`provider_acceptance.py` 核验源码身份和必需产物，拒绝 SKIP、缺失及摘要错误；工作流存在不代表三平台已经通过 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
 | `3rd-project/` | 暂存旧 Archify 完整快照，供迁移期完整性复核与离线回退验证 | 兼容来源；新运行解析以 managed Provider runtime 为先，不维护第二个 active 副本 |

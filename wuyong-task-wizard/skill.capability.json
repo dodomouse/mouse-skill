@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-09-06T15:48:22Z",
+    "last_synced_at": "2026-09-07T06:17:56Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,7 +65,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:6b49ffb62b135f13d956b2b29601c4ac3f45dd3ac0d6e6e8a1cee39fac015f70",
+      "aggregate": "sha256:e7950358365b10ebd71e7ca1b746228ed9f31b07536ad64126929ca35ba56b56",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:33bcfe742b6755bf7c47f3f865e88055d39758bcfbdea3e82c13a00d635e522b",
@@ -206,7 +206,7 @@
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/fixtures/fake_closed_stdio_background_provider.cjs": "sha256:9c68695f291efcf893dec0e1b72e8d935e1d88bcee11cfadddf700bcf3f91685",
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/fixtures/fake_provider.cjs": "sha256:637f4356ee5ba98366e8fa8d5e110589ae6d4b53e1a8b1071720df8c01b51e75",
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/fixtures/fake_provider.py": "sha256:c35ac658b703fdae8fa7daa404d8f61444768443804921faae53287ab82701a9",
-        "wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py": "sha256:573d966143a65366d55817f2ec3cfa681cc3b3344b26a254e74f3fef6dbfef05",
+        "wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py": "sha256:792175952fc9e5d1803681fd7fe607073b7ba3fc5ce86052346ea070c7ba97a5",
         "wuyong-task-wizard/internal-runtime/scope-lock/README.md": "sha256:9edfb4ed0d09067376bf7350aa01b27268e5ca6b6dd66b2b5ce7d0f814332f3d",
         "wuyong-task-wizard/internal-runtime/scope-lock/change-scope-map.schema.json": "sha256:882cee01466b30caf79b8d76b74e4f5f234007e90066f379f8484cea3fdb3a98",
         "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py": "sha256:530ab7162384945672dad61a82fde20664976aeb450df1dfeea5c92faf0a4f6d",
@@ -254,7 +254,7 @@
         "wuyong-task-wizard/scripts/macos/self-test.sh": "sha256:6beaf78f23d8c505c138de2af009e2efe58f9e6f4caa238abf563d0b034d486d",
         "wuyong-task-wizard/scripts/parse_task_wizard_activation.py": "sha256:73fdd9a4a25e54b8fef12004fe031fe21c8b5ed89e0578b6fe902cf784bad807",
         "wuyong-task-wizard/scripts/parse_task_wizard_activation.py.source": "sha256:05cdaf8f8b86e6545d0e8ecb57bf229733d67699eb5d1bbeaeaef64f6beb1fdc",
-        "wuyong-task-wizard/scripts/provider_cli.py": "sha256:8280f29613c6d8415efea452bea9e4c2e9d6a830abc484615f19c0ef45edd247",
+        "wuyong-task-wizard/scripts/provider_cli.py": "sha256:f32ed648dd2eae89a05318f0fc032043cc11edf3b8293d81e37bd5f0bd0e93d8",
         "wuyong-task-wizard/scripts/provider_trust.py": "sha256:52a483b5e50de0d00231e10d172f484bbd7b325203e5e72246711b5c4be48fbb",
         "wuyong-task-wizard/scripts/self-test.ps1": "sha256:2adbd069997de5f2c94b67f9fa605f56b9913866e4c879b1ef7743512517807e",
         "wuyong-task-wizard/scripts/self-test.sh": "sha256:e69cc74cd6502fbfc8783072220c18375d1619d410b147fd543499238ce13462",

@@ -490,6 +490,10 @@ include/exclude/no_touch、artifact root、能力、资源上限、网络/后台
 code-review-graph 的输出都先进入候选层，不能直接修改 Code Map 或 Business Map，也不能把外部
 风险分数、置信度或测试缺口提升为已验证。
 
+内部 `provider_cli.py doctor --artifact-root <目录>` 可把真实握手回执引用的产物保留到显式提供的
+空白直接目录；平台验收及恢复后的 doctor 使用该入口并核验全部产物摘要。未提供此参数的日常
+诊断继续使用退出即清理的临时目录，其临时引用不能代替可下载的验收证据。
+
 Graphify 0.9.53 的必需离线能力分成两条确定性路径：代码由公共 CLI 以 `--code-only` 提取；Markdown
 和 PDF 由仓内桥接器调用固定发行包的本地提取器，并把工作区相对路径、行定位或页码写入候选输出。
 需要模型参与的语义增强是可选能力，不参与标准安装、健康检查或离线提取的成功判定。
@@ -626,7 +630,8 @@ Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 
 文件路径。超过 288 字符的互操作上限即停止；该上限不是 Windows 内核最大路径，预算也不能代替
 真实深路径安装证据。CodeGraph 子进程禁用非必要的 Node 编译缓存，保持验证输出的既有数量和大小上限。
 受控 Python 子进程禁用字节码缓存；两个 Python Provider 的 uv 安装显式复制文件，避免与外部缓存
-共享硬链接。运行时仍核对文件身份、引用关系和输出预算。
+共享硬链接。uv 通过 `--no-cache` 使用私有 TMPDIR 内的操作期缓存，由 uv 在正常退出时回收，
+避免持久 sdist 缓存链接进入严格清理清单；未知中断残留仍保持拒绝。运行时仍核对文件身份、引用关系和输出预算。
 三个 Map consumer 的 copy/fallback 先验证同安装根的 Wizard Graph IR，再在 per-skill lock 下构造同根
 staging；已有目标先 rename 为 backup，candidate promotion 失败时恢复旧目标，成功后才删除 backup。
 遗留 lock/backup/staging 一律 fail closed，不用覆盖或清理猜测历史 outcome。
@@ -646,11 +651,15 @@ Windows 目录替换仅对删除共享类错误执行短时有界重试，每次
 不会因清理而修改其目标。发布前后的目录与清单内容均
 绑定到同一份已校验数据；恢复位置被其他对象占用时保留备份并明确报告恢复未完成，不覆盖占用者。
 `.github/workflows/provider-platform-e2e.yml` 在 `main` 推送或手动触发时安排 Windows、Ubuntu、macOS
-的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。它复用正式根入口而不新增安装状态机；
+的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。`provider_recovery_e2e.py` 在真实安装后
+执行发布前失败、提交后交叉验证失败与历史快照发布中断，再从正式入口恢复并运行安装目录中的
+四 Provider 身份检查、代码查询和 Archify 校验。它复用正式根入口而不新增安装状态机；
 `provider_side_effect_probe.py` 在安装前后独立比较系统 Python/npm 包、进程与持久 PATH、Agent 配置、
 shell profile 和 Git Hook 摘要，不依赖安装回执自己的声明。Windows 进程查询使用编码后的 PowerShell
-命令，避免并发探针互相匹配；真实 Provider 进程匹配规则保持不变。三平台结论必须来自对应托管
-运行记录，不能由工作流文件是否存在推断。
+命令，避免并发探针互相匹配；真实 Provider 进程匹配规则保持不变。比较报告保留 baseline 摘要和
+当前独立快照，供成功判定复算。`provider_acceptance.py` 将实际源码 tree、平台、运行身份与必需报告
+绑定，逐项拒绝未执行、SKIP、缺失检查、越界/间接路径和内容摘要不符；失败诊断上传独立于成功核验。
+三平台结论必须来自对应真实宿主或托管运行记录，远端 CI 仍须核对实际 SHA、run、job 与产物。
 根 Skill 的 `skill.capability.json` 直接承载 hybrid manual/generated 投影；已删除无人同步的 Workflow
 capability `.source` sidecar，避免第二个手工事实源。
 

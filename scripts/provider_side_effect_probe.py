@@ -641,6 +641,8 @@ def main(argv: list[str] | None = None) -> int:
             raise ProbeError("side-effect baseline exceeds its byte bound")
         baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
         payload = compare(baseline, current)
+        payload["baseline_sha256"] = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
+        payload["current_snapshot"] = current
     _write_report(Path(args.output), payload)
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     return 0 if payload.get("status", "pass") in {"pass", "PASS"} else 1

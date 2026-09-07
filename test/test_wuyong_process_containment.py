@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 
@@ -226,12 +227,15 @@ class ProcessContainmentProtocolTests(unittest.TestCase):
 
     def test_windows_spawn_path_remains_the_job_object_wrapper(self) -> None:
         containment = _load_module()
+        # Select only this module's dispatch branch, leaving the real host's
+        # pathlib flavour intact while normalizing its existing paths.
+        executable = str(Path(sys.executable).resolve(strict=True))
         with (
-            mock.patch.object(containment.os, "name", "nt"),
+            mock.patch.object(containment, "os", SimpleNamespace(name="nt")),
             mock.patch.object(containment, "_spawn_windows", return_value=object()) as windows_spawn,
         ):
             result = containment.spawn_contained(
-                [str(Path(sys.executable).resolve(strict=True)), "--version"],
+                [executable, "--version"],
                 cwd=ROOT,
                 env={"PYTHONUTF8": "1"},
                 stdout=subprocess.PIPE,

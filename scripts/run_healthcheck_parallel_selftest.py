@@ -293,55 +293,63 @@ def main() -> int:
         if "Traceback" in invalid_output:
             problems.append(f"invalid {env_name} must not emit a traceback")
 
-    json_progress = subprocess.run(
-        [
-            sys.executable,
-            "scripts/run_all_checks.py",
-            "--mode",
-            "current-install",
-            "--format",
-            "json",
-            "--summary-only",
-        ],
-        cwd=run_all_checks.ROOT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        capture_output=True,
-        check=False,
-    )
-    try:
-        import json
+    with tempfile.TemporaryDirectory(prefix="healthcheck-cli-progress-") as raw:
+        # An existing empty root schedules the real version check even on a
+        # clean CI host. Its failure still emits progress; no install is needed.
+        progress_root = Path(raw).resolve(strict=True) / "skills"
+        progress_root.mkdir()
+        progress_env = {**os.environ, "AISKILL_SKILLS_ROOT": str(progress_root)}
+        json_progress = subprocess.run(
+            [
+                sys.executable,
+                "scripts/run_all_checks.py",
+                "--mode",
+                "current-install",
+                "--format",
+                "json",
+                "--summary-only",
+            ],
+            cwd=run_all_checks.ROOT,
+            env=progress_env,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        try:
+            import json
 
-        json.loads(json_progress.stdout)
-    except Exception as exc:  # noqa: BLE001
-        problems.append(f"json summary stdout must remain parseable when progress is enabled: {exc}")
-    if "[healthcheck]" in json_progress.stdout:
-        problems.append("healthcheck progress must not be written to JSON stdout")
-    if "[healthcheck]" not in json_progress.stderr:
-        problems.append("healthcheck progress should be written to stderr by default")
+            json.loads(json_progress.stdout)
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"json summary stdout must remain parseable when progress is enabled: {exc}")
+        if "[healthcheck]" in json_progress.stdout:
+            problems.append("healthcheck progress must not be written to JSON stdout")
+        if "[healthcheck]" not in json_progress.stderr:
+            problems.append("healthcheck progress should be written to stderr by default")
 
-    quiet_progress = subprocess.run(
-        [
-            sys.executable,
-            "scripts/run_all_checks.py",
-            "--mode",
-            "current-install",
-            "--format",
-            "json",
-            "--summary-only",
-            "--progress",
-            "never",
-        ],
-        cwd=run_all_checks.ROOT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        capture_output=True,
-        check=False,
-    )
-    if "[healthcheck]" in quiet_progress.stdout or "[healthcheck]" in quiet_progress.stderr:
-        problems.append("--progress never must suppress healthcheck progress output")
+        quiet_progress = subprocess.run(
+            [
+                sys.executable,
+                "scripts/run_all_checks.py",
+                "--mode",
+                "current-install",
+                "--format",
+                "json",
+                "--summary-only",
+                "--progress",
+                "never",
+            ],
+            cwd=run_all_checks.ROOT,
+            env=progress_env,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        if "[healthcheck]" in quiet_progress.stdout or "[healthcheck]" in quiet_progress.stderr:
+            problems.append("--progress never must suppress healthcheck progress output")
 
     if problems:
         print("FAIL healthcheck parallel selftest")

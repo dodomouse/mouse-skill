@@ -149,6 +149,7 @@ def run_install(
 
 
 def write_bootstrap_recorder(tmpdir: Path) -> tuple[Path, dict[str, str]]:
+    """Record the real root-to-Manager CLI contract without installing Providers."""
     recorder_path = tmpdir / "bootstrap-recorder.py"
     record_path = tmpdir / "bootstrap-record.json"
     bin_dir = tmpdir / "recorder-bin"
@@ -165,79 +166,42 @@ from unittest import mock
 
 target = Path(sys.argv[1]).resolve()
 forwarded = sys.argv[2:]
-spec = importlib.util.spec_from_file_location("bootstrap_install_scope_recorder", target)
+# Match Python's real script entry import root for Manager support modules.
+sys.path.insert(0, str(target.parent))
+spec = importlib.util.spec_from_file_location("provider_manager_install_scope_recorder", target)
 if spec is None or spec.loader is None:
-    raise SystemExit("cannot load external dependency bootstrap")
+    raise SystemExit("cannot load Provider Manager")
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 
 events = {
+    "fixture": "root-to-Manager CLI only; no Provider or Skill installation",
+    "target": str(target),
     "argv": forwarded,
-    "detect": [],
-    "leases": [],
-    "execute_plans": [],
-    "runtime_smokes": [],
+    "install_calls": [],
+    "subprocess_calls": [],
     "codex_home": os.environ["CODEX_HOME"],
     "home": os.environ["HOME"],
 }
 
-class NoCommandRunner:
-    def run(self, argv, **kwargs):
-        raise AssertionError(f"unexpected bootstrap subprocess: {argv!r}")
+def record_install(args):
+    events["install_calls"].append(vars(args))
+    manifest = module.legacy_adapter_module().load_manifest()
+    events["required_legacy_providers"] = [row["id"] for row in manifest["providers"] if row["required"]]
+    events["optional_legacy_providers"] = [row["id"] for row in manifest["providers"] if not row["required"]]
+    return {"status": "fixture-only", "install_performed": False}
 
-def fake_context(args):
-    return module.BootstrapContext(
-        codex_home=Path(os.environ["CODEX_HOME"]),
-        home=Path(os.environ["HOME"]),
-        platform="windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux",
-        scope=args.scope,
-        runner=NoCommandRunner(),
-        executables={
-            "git": "git",
-            "pipx": None,
-            "python": sys.executable,
-            "powershell": None,
-            "bash": "bash",
-        },
-        command_paths={},
-        distribution_versions={},
-        distribution_entry_points={},
-        environment={},
-    )
-
-def fake_detect(self, provider_id, *, offline=False):
-    events["detect"].append(provider_id)
-    result = self._base_result(provider_id)
-    if provider_id == "cli-anything":
-        result.update({"status": "present", "identity_status": "verified"})
-    return result
-
-def fake_acquire(self):
-    events["leases"].append(self.provider_id)
-    return self
-
-def fake_release(self):
-    return None
-
-def fake_execute(self, provider_id, plan):
-    events["execute_plans"].append(provider_id)
-    return False, "recorder blocked provider execution"
-
-def fake_runtime_smoke(self, detected):
-    events["runtime_smokes"].append(detected.get("provider_id", "ralph-loop"))
-    return False, "recorder blocked runtime smoke"
+def reject_subprocess(argv, *args, **kwargs):
+    events["subprocess_calls"].append(str(argv))
+    raise AssertionError("scope CLI recorder must not execute any Provider or installer subprocess")
 
 sys.argv = [str(target), *forwarded]
 main_exit_code = 97
 error = ""
 try:
-    with mock.patch.object(module, "build_context", fake_context), \
-         mock.patch.object(module.ExternalDependencyManager, "detect", fake_detect), \
-         mock.patch.object(module._ProviderInstallLease, "acquire", fake_acquire), \
-         mock.patch.object(module._ProviderInstallLease, "release", fake_release), \
-         mock.patch.object(module.ExternalDependencyManager, "_execute_plan", fake_execute), \
-         mock.patch.object(module.ExternalDependencyManager, "_verify_existing_ralph_runtime", fake_runtime_smoke):
+    with mock.patch.object(module, "install", record_install), \
+         mock.patch.object(module.subprocess, "Popen", reject_subprocess):
         main_exit_code = module.main()
 except BaseException as exc:
     error = f"{type(exc).__name__}: {exc}"
@@ -247,7 +211,7 @@ Path(os.environ["WUYONG_TEST_BOOTSTRAP_RECORD"]).write_text(
     json.dumps(events, sort_keys=True),
     encoding="utf-8",
 )
-raise SystemExit(0)
+raise SystemExit(main_exit_code)
 """,
         encoding="utf-8",
     )
@@ -255,8 +219,12 @@ raise SystemExit(0)
         """#!/usr/bin/env bash
 set -euo pipefail
 case "${1:-}" in
-  */scripts/external_dependency_bootstrap.py)
+  */scripts/provider_manager.py)
     exec "$WUYONG_TEST_REAL_PYTHON" "$WUYONG_TEST_BOOTSTRAP_RECORDER" "$@"
+    ;;
+  */scripts/external_dependency_bootstrap.py)
+    echo "root installer must use the canonical Provider Manager entry" >&2
+    exit 97
     ;;
   *)
     exec "$WUYONG_TEST_REAL_PYTHON" "$@"
@@ -332,10 +300,46 @@ def case_static_all_installers_have_scope_contract() -> None:
     )
     for installer in installers:
         text = installer.read_text(encoding="utf-8")
+        if installer == ROOT / "wuyong-code-review/scripts/macos/install.sh":
+            # This fixed macOS entry delegates to the same Skill's POSIX
+            # implementation. Verify the complete wrapper and its target,
+            # rather than requiring a second copy of the scope parser.
+            expected_wrapper = (
+                '#!/usr/bin/env bash',
+                'set -euo pipefail',
+                'script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+                'exec bash "$script_dir/../linux/install.sh" "$@"',
+            )
+            if tuple(line.strip() for line in text.splitlines() if line.strip()) != expected_wrapper:
+                problems.append(f"{installer.relative_to(ROOT).as_posix()}: invalid same-Skill scope delegation")
+                continue
+            delegate = installer.parent.parent / "linux/install.sh"
+            assert_true(delegate.is_file() and not delegate.is_symlink(), "scope delegate must be the direct same-Skill Linux installer")
+            text = delegate.read_text(encoding="utf-8")
         for pattern in required_patterns:
             if pattern not in text:
                 problems.append(f"{installer.relative_to(ROOT).as_posix()}: missing {pattern}")
     assert_true(not problems, "\n".join(problems))
+
+
+def case_macos_scope_wrapper_preserves_arguments() -> None:
+    artifacts = ROOT / "codex_artifact"
+    artifacts.mkdir(exist_ok=True)
+    assert_true(not artifacts.is_symlink(), "scope fixture artifact root must be direct")
+    with tempfile.TemporaryDirectory(prefix="macos-scope-wrapper-", dir=artifacts) as temporary:
+        root = Path(temporary).resolve(strict=True)
+        environment = {**os.environ, "HOME": str(root / "home"), "CODEX_HOME": str(root / "codex"),
+                       "AISKILL_SKILLS_ROOT": str(root / "skills")}
+        installer = ROOT / "wuyong-code-review/scripts/macos/install.sh"
+        for arguments, expected_exit in ((["--scope", "repo"], 0), (["--scope=repo"], 0),
+                                         (["--scope", "unsupported"], 2), (["--unrecognized-scope-argument"], 2)):
+            result = subprocess.run(["bash", str(installer), *arguments], cwd=root, env=environment,
+                                    capture_output=True, text=True, timeout=30, check=False)
+            assert_true(result.returncode == expected_exit, f"macOS scope wrapper changed {arguments}: {result.stderr}")
+            if expected_exit == 0:
+                assert_true("Repo-scope install is intentionally not automatic." in result.stdout,
+                            "macOS wrapper did not execute the real repo-scope branch")
+            assert_true(not list(root.iterdir()), "read-only scope wrapper invocation wrote its isolated roots")
 
 
 def case_default_user_scope() -> None:
@@ -711,8 +715,6 @@ def case_default_root_installer_keeps_ralph_optional() -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-install-bootstrap-") as tmp:
         tmpdir = Path(tmp)
         record_path, env_overrides = write_bootstrap_recorder(tmpdir)
-        expected = expected_skill_names()
-
         run_install(
             tmpdir,
             skip_external_dependencies=False,
@@ -720,24 +722,28 @@ def case_default_root_installer_keeps_ralph_optional() -> None:
         )
 
         record = json.loads(record_path.read_text(encoding="utf-8"))
-        assert_true(record["main_exit_code"] == 0, f"bootstrap failed: {record}")
-        assert_true(not record["error"], f"bootstrap recorder failed: {record}")
+        assert_true(record["main_exit_code"] == 0, f"Provider Manager CLI fixture failed: {record}")
+        assert_true(not record["error"], f"Provider Manager CLI recorder failed: {record}")
+        assert_true(record["target"] == str((ROOT / "scripts/provider_manager.py").resolve()), "root installer did not call the formal Manager")
+        assert_true(
+            record["argv"] == ["--mode", "ensure", "--scope", "user", "--format", "text", "--install-skills", "--install-mode", "link"],
+            f"default root installer changed its Manager scope/mode/Skill contract: {record}",
+        )
         assert_true("--provider" not in record["argv"], "default root install must not select an optional provider")
+        assert_true(len(record["install_calls"]) == 1, f"root install must dispatch Manager install exactly once: {record}")
+        parsed = record["install_calls"][0]
         assert_true(
-            record["detect"] == ["cli-anything", "ralph-loop"],
-            f"default bootstrap must perform bounded metadata detect: {record}",
+            parsed["mode"] == "ensure" and parsed["scope"] == "user" and parsed["install_skills"] is True
+            and parsed["install_mode"] == "link" and parsed["skip_legacy_providers"] is False,
+            f"formal Manager parser changed root defaults: {record}",
         )
         assert_true(
-            record["leases"] == ["cli-anything"],
-            f"default bootstrap must not acquire a Ralph install lease: {record}",
+            record["required_legacy_providers"] == ["cli-anything"] and record["optional_legacy_providers"] == ["ralph-loop"],
+            f"canonical legacy manifest changed the default required/optional boundary: {record}",
         )
         assert_true(
-            not record["execute_plans"],
-            f"default bootstrap must not download or execute an optional provider plan: {record}",
-        )
-        assert_true(
-            not record["runtime_smokes"],
-            f"default bootstrap must not execute the Ralph runtime: {record}",
+            not record["subprocess_calls"],
+            f"scope CLI fixture must not install Providers or execute their runtimes: {record}",
         )
         assert_true(
             record["home"] == str(tmpdir / "home")
@@ -748,10 +754,9 @@ def case_default_root_installer_keeps_ralph_optional() -> None:
             not (tmpdir / "codex-home" / "external-providers" / "ralph-loop").exists(),
             "default root install must not materialize a Ralph environment",
         )
-        assert_installed_exact(
+        assert_no_wuyong_skills(
             tmpdir / "home" / ".agents" / "skills",
-            expected,
-            "default install with bootstrap recorder",
+            "root-to-Manager CLI recorder must not pretend to install Skills",
         )
 
 
@@ -771,6 +776,8 @@ def main() -> int:
         raise AssertionError("bash is required for POSIX install scope selftest")
 
     case_static_all_installers_have_scope_contract()
+
+    case_macos_scope_wrapper_preserves_arguments()
 
     case_default_user_scope()
 

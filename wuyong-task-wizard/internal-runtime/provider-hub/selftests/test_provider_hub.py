@@ -307,7 +307,7 @@ def main() -> int:
     assert runner._contained_descendants_live(reported_background) is True
     assert runner._contained_descendants_live(reported_clean) is False
     with tempfile.TemporaryDirectory() as raw:
-        temp = Path(raw)
+        temp = Path(raw).resolve(strict=True)
         (temp / "src").mkdir()
         (temp / "src" / "fixture.py").write_text("def fixture():\n    return 1\n", encoding="utf-8")
         install = temp / "install"
@@ -833,6 +833,11 @@ def main() -> int:
                 raise AssertionError("indirect Graphify target_file was accepted")
             except (ValueError, runner.ProviderRunError):
                 pass
+            finally:
+                # This negative candidate-path fixture must not become an
+                # unrelated document input for the later byte-budget checks.
+                assert linked_target.is_symlink()
+                linked_target.unlink()
         path_bounded_bundle = {
             "candidate_nodes": [],
             "candidate_edges": [{
@@ -1055,7 +1060,7 @@ def main() -> int:
                 assert "max_output_bytes" in str(exc)
     finally:
         shutil.rmtree(byte_limit_root)
-    lock_root = Path(tempfile.mkdtemp())
+    lock_root = Path(tempfile.mkdtemp()).resolve(strict=True)
     try:
         lock_owner = {"provider_id": "codegraph", "workspace_root": str(lock_root), "installation_id": "fixture-install"}
         first_lease = runner._StateRunLease(lock_root / "state", lock_root, lock_owner)
