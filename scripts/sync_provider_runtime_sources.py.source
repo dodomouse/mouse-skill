@@ -67,6 +67,9 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
             "79166ab6a27cf4eb9e2ded78ff0f6fe691569a2504765915cdffaf973f8ebb14",
             "122df17ce5c672886ecb5e8d6d78b54d07bdddd1319845bc0c444ad3d8669f77",
             "f55171f869bac8f7e4f97f301f9467470008faf482dc3c1bb4b3fee45c6219b3",
+            # 已核对 a8527b5 维护源及其 Windows CRLF 投影。
+            "42db1184eb8647511e4b5c12f90f81b01fee1e44d7e5c4e9a0beae99c9322afa",
+            "15f0a6dfac03f6b601178d38e720b8de4241917f461a46d48fa5bd823865486b",
         }
     ),
     "test/test_external_dependency_bootstrap.py": frozenset(

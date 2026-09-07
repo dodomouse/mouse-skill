@@ -841,7 +841,7 @@ def validate(repository: Path, root: Path, *, install_root: Path | None = None, 
         name = path.relative_to(root).as_posix()
         require(name not in evidence.files, "duplicate artifact manifest entry")
         evidence.files[name] = row
-        total += path.stat().st_size
+        total += len(path.read_bytes()) if os.name == "nt" else path.stat().st_size
     require(total == manifest.get("total_bytes") and total <= MAX_ARTIFACT_BYTES, "artifact manifest total is invalid")
     required_paths = {name: recovery_report if name == "provider-real-recovery.json" else name for name in REQUIRED_REPORTS}
     require(set(required_paths.values()) <= set(evidence.files), "required named report missing from artifact manifest")

@@ -115,7 +115,8 @@ class RequiredResultTests(unittest.TestCase):
         path = self.artifacts / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-        return {"path": name, "sha256": acceptance.digest(path.read_bytes()), "bytes": path.stat().st_size}
+        payload = path.read_bytes()
+        return {"path": name, "sha256": acceptance.digest(payload), "bytes": len(payload)}
 
     def get(self, name):
         return json.loads((self.artifacts / name).read_text())
@@ -232,7 +233,8 @@ class RequiredResultTests(unittest.TestCase):
         files = []
         for path in sorted(self.artifacts.rglob("*")):
             if path.is_file() and path.name != "provider-artifact-manifest.json":
-                files.append({"path": path.relative_to(self.artifacts).as_posix(), "bytes": path.stat().st_size, "sha256": acceptance.digest(path.read_bytes())})
+                payload = path.read_bytes()
+                files.append({"path": path.relative_to(self.artifacts).as_posix(), "bytes": len(payload), "sha256": acceptance.digest(payload)})
         self.put("provider-artifact-manifest.json", {"schema_version": acceptance.MANIFEST_SCHEMA, "status": "sealed", "installation_id": self.installation_id,
                                                    "files": files, "total_bytes": sum(row["bytes"] for row in files)})
 
@@ -293,8 +295,9 @@ class RequiredResultTests(unittest.TestCase):
         self.mutate("recovery/R2-stage.json", lambda row: row.update(status="success", operation="same-lock-no-op"))
         # Change the reference too, proving semantic verification rejects it.
         report = self.get("provider-real-recovery.json")
-        report["scenarios"][2]["stage_evidence"]["sha256"] = acceptance.digest((self.artifacts / "recovery/R2-stage.json").read_bytes())
-        report["scenarios"][2]["stage_evidence"]["bytes"] = (self.artifacts / "recovery/R2-stage.json").stat().st_size
+        payload = (self.artifacts / "recovery/R2-stage.json").read_bytes()
+        report["scenarios"][2]["stage_evidence"]["sha256"] = acceptance.digest(payload)
+        report["scenarios"][2]["stage_evidence"]["bytes"] = len(payload)
         self.put("provider-real-recovery.json", report)
         self.reseal()
         with self.assertRaisesRegex(acceptance.AcceptanceError, "no-op or success"):
@@ -358,7 +361,8 @@ class RequiredResultTests(unittest.TestCase):
                 if "path" in value and "sha256" in value:
                     path = self.artifacts / value["path"]
                     if path.is_file():
-                        value.update(sha256=acceptance.digest(path.read_bytes()), bytes=path.stat().st_size)
+                        payload = path.read_bytes()
+                        value.update(sha256=acceptance.digest(payload), bytes=len(payload))
                 for child in value.values():
                     repair(child)
             elif isinstance(value, list):
@@ -715,7 +719,7 @@ class ActualSourceIdentityTests(unittest.TestCase):
                 result = subprocess.run(["git", "-C", str(repo), *args], input=input, capture_output=True, env=env, check=True)
                 return result.stdout.decode().strip()
             git("init", "--quiet")
-            (repo / "source.py").write_text("print('source')\n")
+            (repo / "source.py").write_bytes(b"print('source')\n")
             git("add", "source.py")
             tree = git("write-tree")
             commit = git("commit-tree", tree, "-m", "detached synthetic source identity fixture")
@@ -724,7 +728,7 @@ class ActualSourceIdentityTests(unittest.TestCase):
             clean = acceptance.source_identity(repo)
             self.assertEqual(clean["head_tree"], tree)
             self.assertEqual(clean["worktree_tree"], tree)
-            (repo / "new-test.py").write_text("assert True\n")
+            (repo / "new-test.py").write_bytes(b"assert True\n")
             changed = acceptance.source_identity(repo)
             self.assertEqual(changed["head_sha"], commit)
             self.assertNotEqual(changed["worktree_tree"], clean["worktree_tree"])

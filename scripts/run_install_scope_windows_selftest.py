@@ -430,7 +430,9 @@ def _case_link_fallback_missing_graph_ir_preserves_existing_install(
         installer = ROOT / skill_name / "scripts" / "windows" / "install.ps1"
         ps_command = (
             "function New-Item { throw 'forced link failure' }; "
+            "try { "
             f"& '{installer}' --scope user --link"
+            " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
         )
         result = run_powershell(
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_command],

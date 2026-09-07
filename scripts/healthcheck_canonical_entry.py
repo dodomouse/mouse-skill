@@ -200,7 +200,7 @@ def validate_contract_texts(documents: Mapping[str, str]) -> list[str]:
         problems.append("behavior suite still executes the protected mirror as root healthcheck")
 
     cluster_audit = documents["scripts/audit_skill_cluster.py.source"]
-    if "load_effective_runner" not in cluster_audit:
+    if "effective_runner_session" not in cluster_audit:
         problems.append("cluster audit include-all path does not use the effective healthcheck runner")
     if "from run_all_checks import run_checks" in cluster_audit:
         problems.append("cluster audit include-all path still bypasses the effective healthcheck plan")

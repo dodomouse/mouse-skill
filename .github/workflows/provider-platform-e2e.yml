@@ -72,7 +72,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          New-Item -ItemType Directory -Force -Path $env:HOME, $env:APPDATA, $env:LOCALAPPDATA, $env:WUYONG_E2E_ARTIFACT_ROOT | Out-Null
+          New-Item -ItemType Directory -Force -Path $env:HOME, $env:APPDATA, $env:LOCALAPPDATA, $env:WUYONG_E2E_ARTIFACT_ROOT, (Join-Path $env:HOME 'Documents'), (Join-Path $env:APPDATA 'npm') | Out-Null
           python -B scripts/provider_side_effect_probe.py selftest
           if ($LASTEXITCODE -ne 0) { throw "Provider side-effect probe selftest failed with exit code $LASTEXITCODE" }
           python -B scripts/provider_side_effect_probe.py capture --repository . --home "${{ runner.temp }}/wuyong-home" --output "${{ runner.temp }}/wuyong-e2e-artifacts/global-side-effect-baseline.json"

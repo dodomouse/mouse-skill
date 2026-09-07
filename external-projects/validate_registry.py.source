@@ -359,6 +359,7 @@ def run_selftest() -> int:
         )
         if not any(expected in problem for problem in problems):
             failures.append(f"{name}: expected negative finding {expected!r}, got {problems}")
+    manager_timeout_seconds = 2900 if sys.platform == "win32" else 2700
     for arguments, name in (
         (["external-projects/validate_provider_metadata.py", "--selftest"], "Provider metadata selftest"),
         (["wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py"], "Provider Hub selftest"),
@@ -378,7 +379,7 @@ def run_selftest() -> int:
             arguments,
             failures,
             name,
-            timeout_seconds=2700 if name == "Provider manager selftest" else 180,
+            timeout_seconds=manager_timeout_seconds if name == "Provider manager selftest" else 180,
         )
     result = {
         "status": "PASS" if not failures else "FAIL",

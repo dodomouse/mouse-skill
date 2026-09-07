@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import importlib.machinery
 import importlib.util
 import io
@@ -89,9 +89,9 @@ Windows: py -3 scripts/run_all_checks_protected.py
 argv=(sys.executable, ROOT_HEALTHCHECK_ENTRY, "--mode", "quick")
 """,
         "scripts/audit_skill_cluster.py.source": """def run_all_checks_compat():
-    from run_all_checks_effective_protected import load_effective_runner
-    runner = load_effective_runner()
-    return runner.run_checks(mode="quick")
+    from run_all_checks_effective_protected import effective_runner_session
+    with effective_runner_session() as runner:
+        return runner.run_checks(mode="quick")
 """,
         "docs/project-map/CODE_LOGIC_MAP.md": """## Verification Gate
 scripts/run_all_checks.py.source scripts/run_all_checks.py scripts/run_all_checks_protected.py
@@ -169,14 +169,22 @@ class OfficialEntryExecutionContractTests(unittest.TestCase):
         name = "_wuyong_healthcheck_cluster_audit_test"
         module = _load_module(name, ROOT / "scripts" / "audit_skill_cluster.py.source")
         observed: dict[str, object] = {}
+        session_events: list[str] = []
 
         def fake_run_checks(**kwargs):
+            self.assertEqual(session_events, ["enter"])
             observed.update(kwargs)
             return {"status": "PASS", "checks": []}
 
-        bridge = SimpleNamespace(
-            load_effective_runner=lambda: SimpleNamespace(run_checks=fake_run_checks)
-        )
+        @contextmanager
+        def fake_effective_runner_session():
+            session_events.append("enter")
+            try:
+                yield SimpleNamespace(run_checks=fake_run_checks)
+            finally:
+                session_events.append("exit")
+
+        bridge = SimpleNamespace(effective_runner_session=fake_effective_runner_session)
         audit = {"problems": []}
         try:
             with mock.patch.dict(
@@ -186,7 +194,10 @@ class OfficialEntryExecutionContractTests(unittest.TestCase):
                 module.run_all_checks_compat(audit)
 
             self.assertEqual(audit["all_checks"]["status"], "PASS")
+            self.assertEqual(session_events, ["enter", "exit"])
             self.assertEqual(observed["mode"], "quick")
+            self.assertIs(observed["include_install"], False)
+            self.assertIs(observed["include_composite_audit"], False)
             self.assertNotIn("check_timeout_seconds", observed)
         finally:
             sys.modules.pop(name, None)
@@ -200,21 +211,24 @@ class OfficialEntryExecutionContractTests(unittest.TestCase):
         required = (object(),)
         projections = (object(),)
         reports = (object(),)
+        load_contract = mock.Mock(return_value=(required, projections, reports))
+        install_contract = mock.Mock()
+        plan = SimpleNamespace(
+            load_and_assert_current_plan=load_contract,
+            install_effective_protected_plan=install_contract,
+        )
+        expected_runner = SimpleNamespace()
         try:
-            with mock.patch.object(
-                module.protected_healthcheck_plan,
-                "load_and_assert_current_plan",
-                return_value=(required, projections, reports),
-            ) as load_contract, mock.patch.object(
-                module.protected_healthcheck_plan,
-                "install_effective_protected_plan",
-            ) as install_contract:
+            with mock.patch.dict(
+                sys.modules,
+                {"protected_healthcheck_plan": plan, "run_all_checks": expected_runner},
+            ):
                 runner = module.load_effective_runner()
 
-            self.assertIs(runner, module.run_all_checks)
-            load_contract.assert_called_once_with(module.ROOT, module.run_all_checks)
+            self.assertIs(runner, expected_runner)
+            load_contract.assert_called_once_with(module.ROOT, expected_runner)
             install_contract.assert_called_once_with(
-                module.run_all_checks,
+                expected_runner,
                 required,
                 projections,
                 source_root=module.ROOT,
