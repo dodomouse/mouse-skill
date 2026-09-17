@@ -401,15 +401,17 @@ def _discover_sessions(
     working_directory: Path,
     context_sessions: Path,
     artifact_sessions: Path,
-) -> tuple[list[dict[str, Any]], list[str]]:
+    *,
+    excluded_session_ids: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     names: set[str] = set()
     for root in (context_sessions, artifact_sessions):
         for entry in root.iterdir():
             if SESSION_ID_RE.fullmatch(entry.name):
                 names.add(entry.name)
     sessions: list[dict[str, Any]] = []
-    problems: list[str] = []
-    for session_id in sorted(names):
+    warnings: list[dict[str, str]] = []
+    for session_id in sorted(names - (excluded_session_ids or set())):
         context_dir, artifact_dir = _session_paths(context_sessions, artifact_sessions, session_id)
         try:
             context_marker = _load_marker(context_dir, working_directory, session_id)
@@ -419,6 +421,9 @@ def _discover_sessions(
             state = _load_state(context_dir, artifact_dir, session_id)
             if state.get("created_at") != context_marker.get("created_at"):
                 raise SessionStoreError("Wizard session state creation identity mismatch")
+            _ensure_plain_directory(artifact_dir / "files")
+            _validate_plain_tree(context_dir)
+            _validate_plain_tree(artifact_dir)
             sessions.append(
                 {
                     "session_id": session_id,
@@ -426,12 +431,26 @@ def _discover_sessions(
                     "marker": context_marker,
                     "context_directory": context_dir,
                     "artifact_directory": artifact_dir,
+                    "state": state,
                 }
             )
-        except (OSError, SessionStoreError) as exc:
-            problems.append(f"{session_id}: {exc}")
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
+            # Malformed control data may also fail JSON depth, Unicode or
+            # field-type checks. This boundary performs no cleanup writes.
+            warnings.append(_history_warning(session_id, "discovery", exc))
     sessions.sort(key=lambda item: (_parse_timestamp(item["created_at"], label="created_at"), item["session_id"]))
-    return sessions, problems
+    return sessions, warnings
+
+
+def _history_warning(session_id: str, phase: str, exc: Exception) -> dict[str, str]:
+    return {
+        "session_id": session_id,
+        "phase": phase,
+        # POSIX filenames can contain surrogateescaped bytes; diagnostics
+        # must remain serializable without changing canonical store encoding.
+        "detail": str(exc).encode("utf-8", "backslashreplace").decode("utf-8"),
+        "action": "preserved",
+    }
 
 
 def _prune_intent(marker: Mapping[str, Any]) -> dict[str, Any]:
@@ -497,6 +516,21 @@ def _safe_remove_subtree(path: Path) -> None:
     path.rmdir()
 
 
+def _validate_plain_tree(path: Path) -> None:
+    """Inspect historical deletion candidates without modifying or following links."""
+    info = path.lstat()
+    if _is_reparse(path) or not stat.S_ISDIR(info.st_mode):
+        raise SessionStoreError("historical session is not a plain directory")
+    for entry in path.iterdir():
+        child_info = entry.lstat()
+        if _is_reparse(entry):
+            raise SessionStoreError(f"historical session contains a link or reparse point: {entry.name}")
+        if stat.S_ISDIR(child_info.st_mode):
+            _validate_plain_tree(entry)
+        elif not stat.S_ISREG(child_info.st_mode):
+            raise SessionStoreError(f"historical session contains a special file: {entry.name}")
+
+
 def _pending_session_ids(context_sessions: Path, artifact_sessions: Path) -> list[str]:
     result: set[str] = set()
     for root in (context_sessions, artifact_sessions):
@@ -505,18 +539,28 @@ def _pending_session_ids(context_sessions: Path, artifact_sessions: Path) -> lis
             candidate = name[len(".pruning-") :] if name.startswith(".pruning-") else name
             if not SESSION_ID_RE.fullmatch(candidate):
                 continue
-            intent = entry / ".prune-intent.json"
-            if name.startswith(".pruning-") or intent.exists() or intent.is_symlink():
+            if name.startswith(".pruning-"):
                 result.add(candidate)
+                continue
+            # Do not probe through an untrusted historical directory link.
+            # Ordinary malformed entries are reported by discovery instead.
+            try:
+                if _is_reparse(entry) or not stat.S_ISDIR(entry.lstat().st_mode):
+                    continue
+                intent = entry / ".prune-intent.json"
+                if intent.exists() or intent.is_symlink():
+                    result.add(candidate)
+            except OSError:
+                continue
     return sorted(result)
 
 
-def _cleanup_pending_session(
+def _validated_pending_candidates(
     working_directory: Path,
     context_sessions: Path,
     artifact_sessions: Path,
     session_id: str,
-) -> None:
+) -> list[tuple[Path, int, int]]:
     candidates = [
         context_sessions / session_id,
         context_sessions / f".pruning-{session_id}",
@@ -525,9 +569,13 @@ def _cleanup_pending_session(
     ]
     intents: list[dict[str, Any]] = []
     markers: list[dict[str, Any]] = []
+    verified: list[tuple[Path, int, int]] = []
     for directory in candidates:
         if not directory.exists() and not directory.is_symlink():
             continue
+        if any(item[0].parent == directory.parent for item in verified):
+            raise SessionStoreError(f"pending prune {session_id} has ambiguous duplicate directories")
+        identity = directory.lstat()
         marker = _load_marker(directory, working_directory, session_id)
         markers.append(marker)
         intent_path = directory / ".prune-intent.json"
@@ -535,13 +583,37 @@ def _cleanup_pending_session(
             intent = _read_json(intent_path, label="prune intent")
             _validate_prune_intent(intent, session_id)
             intents.append(intent)
+        _validate_plain_tree(directory)
+        current = directory.lstat()
+        if (current.st_dev, current.st_ino) != (identity.st_dev, identity.st_ino):
+            raise SessionStoreError(f"pending prune {session_id} directory identity changed")
+        verified.append((directory, identity.st_dev, identity.st_ino))
     if not intents:
         raise SessionStoreError(f"pending prune {session_id} has no valid intent")
     marker_digests = {item.get("integrity_sha256") for item in markers}
     intent_digests = {item.get("marker_integrity_sha256") for item in intents}
     if len(marker_digests) != 1 or intent_digests != marker_digests:
         raise SessionStoreError(f"pending prune {session_id} marker binding mismatch")
-    for directory in candidates:
+    return verified
+
+
+def _cleanup_pending_session(
+    working_directory: Path,
+    context_sessions: Path,
+    artifact_sessions: Path,
+    session_id: str,
+    *,
+    expected_candidates: list[tuple[Path, int, int]] | None = None,
+) -> None:
+    candidates = _validated_pending_candidates(
+        working_directory, context_sessions, artifact_sessions, session_id
+    )
+    if expected_candidates is not None and candidates != expected_candidates:
+        raise SessionStoreError(f"pending prune {session_id} candidates changed after validation")
+    for directory, device, inode in candidates:
+        identity = directory.lstat()
+        if (identity.st_dev, identity.st_ino) != (device, inode):
+            raise SessionStoreError(f"pending prune {session_id} directory identity changed")
         parent = directory.parent
         _safe_remove_tree(directory, allowed_parent=parent, session_id=session_id)
 
@@ -550,14 +622,42 @@ def _cleanup_pending(
     working_directory: Path,
     context_sessions: Path,
     artifact_sessions: Path,
-) -> list[str]:
+) -> tuple[list[str], list[dict[str, str]]]:
     cleaned: list[str] = []
+    warnings: list[dict[str, str]] = []
     for session_id in _pending_session_ids(context_sessions, artifact_sessions):
+        try:
+            candidates = _validated_pending_candidates(
+                working_directory, context_sessions, artifact_sessions, session_id
+            )
+        except (OSError, ValueError, TypeError, RecursionError) as exc:
+            warnings.append(_history_warning(session_id, "pending_prune", exc))
+            continue
+        # Validation failures are historical warnings. Once ownership is
+        # verified, cleanup (including its recheck) must still fail closed.
         _cleanup_pending_session(
-            working_directory, context_sessions, artifact_sessions, session_id
+            working_directory, context_sessions, artifact_sessions, session_id,
+            expected_candidates=candidates,
         )
         cleaned.append(session_id)
-    return cleaned
+    return cleaned, warnings
+
+
+def _session_history(
+    working_directory: Path,
+    context_sessions: Path,
+    artifact_sessions: Path,
+) -> tuple[list[dict[str, Any]], list[str], list[dict[str, str]]]:
+    recovered, pending_warnings = _cleanup_pending(
+        working_directory, context_sessions, artifact_sessions
+    )
+    sessions, discovery_warnings = _discover_sessions(
+        working_directory,
+        context_sessions,
+        artifact_sessions,
+        excluded_session_ids={item["session_id"] for item in pending_warnings},
+    )
+    return sessions, recovered, [*pending_warnings, *discovery_warnings]
 
 
 def _prune_session(
@@ -975,12 +1075,9 @@ def start_session(
     summary = _validate_summary(context_summary, required=True)
     context_sessions, artifact_sessions = _store_roots(working)
     with _runtime_lock(context_sessions):
-        recovered_prunes = _cleanup_pending(working, context_sessions, artifact_sessions)
-        existing, problems = _discover_sessions(working, context_sessions, artifact_sessions)
-        if problems:
-            raise SessionStoreError(
-                "Wizard session ownership is ambiguous: " + "; ".join(problems)
-            )
+        existing, recovered_prunes, history_warnings = _session_history(
+            working, context_sessions, artifact_sessions
+        )
         requested_time = _utc(_now)
         if existing:
             latest = _parse_timestamp(existing[-1]["created_at"], label="created_at")
@@ -989,7 +1086,7 @@ def start_session(
         context_directory, artifact_directory = _session_paths(
             context_sessions, artifact_sessions, session_id
         )
-        if context_directory.exists() or artifact_directory.exists():
+        if any(path.exists() or path.is_symlink() for path in (context_directory, artifact_directory)):
             raise SessionStoreError("generated Wizard session identity already exists")
         marker = _marker(working, session_id, requested_time)
         marker_bytes = stable_json_bytes(marker)
@@ -1045,6 +1142,7 @@ def start_session(
             "retained_session_ids": retained,
             "pruned_session_ids": pruned,
             "recovered_prune_session_ids": recovered_prunes,
+            "history_warnings": history_warnings,
             **checkpoint,
         }
 
@@ -1061,7 +1159,14 @@ def checkpoint_session(
     safe_id = _validate_session_id(session_id)
     context_sessions, artifact_sessions = _store_roots(working)
     with _runtime_lock(context_sessions):
-        _cleanup_pending(working, context_sessions, artifact_sessions)
+        _, recovered_prunes, history_warnings = _session_history(
+            working, context_sessions, artifact_sessions
+        )
+        current_warnings = [item for item in history_warnings if item["session_id"] == safe_id]
+        if current_warnings:
+            raise SessionStoreError(
+                "current Wizard session failed validation: " + current_warnings[0]["detail"]
+            )
         context_directory, artifact_directory = _session_paths(
             context_sessions, artifact_sessions, safe_id
         )
@@ -1079,6 +1184,8 @@ def checkpoint_session(
                     "session_id": safe_id,
                     "checkpoint_index": state["checkpoint_index"],
                     "final_status": state["final_status"],
+                    "recovered_prune_session_ids": recovered_prunes,
+                    "history_warnings": history_warnings,
                 }
             raise SessionStoreError("closed Wizard session cannot be updated")
         summary = (
@@ -1106,6 +1213,8 @@ def checkpoint_session(
             "session_id": safe_id,
             "context_file": str(context_directory / "current-context.md"),
             "artifact_manifest": str(artifact_directory / "manifest.json"),
+            "recovered_prune_session_ids": recovered_prunes,
+            "history_warnings": history_warnings,
             **checkpoint,
         }
 
@@ -1114,17 +1223,12 @@ def list_sessions(working_directory: str | Path | None) -> dict[str, Any]:
     working = _canonical_working_directory(working_directory)
     context_sessions, artifact_sessions = _store_roots(working)
     with _runtime_lock(context_sessions):
-        recovered = _cleanup_pending(working, context_sessions, artifact_sessions)
-        sessions, problems = _discover_sessions(working, context_sessions, artifact_sessions)
-        if problems:
-            raise SessionStoreError(
-                "Wizard session ownership is ambiguous: " + "; ".join(problems)
-            )
+        sessions, recovered, history_warnings = _session_history(
+            working, context_sessions, artifact_sessions
+        )
         rows: list[dict[str, Any]] = []
         for item in sessions:
-            state = _load_state(
-                item["context_directory"], item["artifact_directory"], item["session_id"]
-            )
+            state = item["state"]
             rows.append(
                 {
                     "session_id": item["session_id"],
@@ -1142,6 +1246,7 @@ def list_sessions(working_directory: str | Path | None) -> dict[str, Any]:
             "session_count": len(rows),
             "sessions": rows,
             "recovered_prune_session_ids": recovered,
+            "history_warnings": history_warnings,
         }
 
 

@@ -44,7 +44,7 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
 | `I10` | Internal runtime packages | foundation、execution adapter、scope/test/verification helpers，以及 Managed Workflow 按需 Decision 因果追踪 | 不可路由、不对用户可见；旧 Decision Session 已删除，新图只记录关系且可重建 |
 | `I11` | Agent Map Context | 主 Agent/helper 按任务获得低 token 的实现、业务和外部知识切片 | 只读、临时、预算受控；不 BUILD/refresh/research，不替代三类 Map authority 或 Verification |
-| `I12` | Wizard Session Store | 每次激活在工作目录保存成对 bounded context/artifact，并自动清理最早组 | 仅保留最新 3 个 marker 完整 pair；不明/损坏/旧布局/Managed state 不删除；无 task id、Resume 或完成权限 |
+| `I12` | Wizard Session Store | 每次激活在工作目录保存成对 bounded context/artifact，并自动清理最早有效组 | 保留最新 3 个已验证 pair；异常历史原样保留、报告警告且不阻断新任务；旧布局/Managed state 不删除；无 task id、Resume 或完成权限 |
 
 其中 I01、I10、I11 和 I12 是非注册 package；I02–I09 对应 8 个注册内部 Module。
 
@@ -56,7 +56,9 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 当前 workspace baseline；模型直接修改真正必要的项目内文件并运行风险相关验证，在重要边界更新
 bounded context/manifest，最后依据实际 Git diff 收口并 finish session。没有 path/Dirty/expansion
 二次授权、route 选择、完整计划、task id、Managed snapshot/workflow state 或 reviewer cohort。
-Session Store 按不可变创建顺序只保留最新 3 组，清理只触碰 marker 一致的自身 namespace。
+Session Store 按不可变创建顺序保留最新 3 组已验证会话，清理只触碰 marker 一致的自身 namespace。
+缺少配对目录、损坏记录或无法验证的未完成清理原样保留并报告警告，不计入这 3 组；
+当前会话无法保存、根/锁不安全或已验证清理执行失败仍阻断。
 development write task 在 code freeze 后自动执行
 touched-scope Code Map sync 和 material Business Map admission；无 material knowledge 是正常 no-op，显式
 full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime

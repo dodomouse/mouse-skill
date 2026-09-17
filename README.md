@@ -71,7 +71,8 @@ Architecture、Code Map、Business Map 与 Business Knowledge 保持用户可直
 Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可分别得到每个 Skill 的 catalog-resident、activation、conditional-reference、active-total、比较 token、accepted-baseline delta 与 historical milestone delta；生成 Registry 保存兼容投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
 
 每次 Wizard 激活都会在调用时工作目录下保存一组 bounded context 与中间产物 manifest，并只保留
-`codex_context/wizard-sessions`、`codex_artifact/wizard-sessions` 中 marker 完整的最新 3 组。
+`codex_context/wizard-sessions`、`codex_artifact/wizard-sessions` 中已验证的最新 3 组。
+异常历史原样保留并报告警告，不计入轮换、不阻断新任务；当前持久化及已验证清理执行失败仍阻断。
 Direct Execution 仍不创建 task id、Managed snapshot 或 workflow state；写任务记录真实 workspace
 baseline（Git worktree 使用 Git evidence，普通目录使用递归 filesystem evidence），最终由 actual
 Diff、Scope 与 Verification Gate 判定。Managed Workflow admission 和临时宿主委派的

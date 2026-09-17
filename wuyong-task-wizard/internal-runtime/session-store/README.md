@@ -41,16 +41,22 @@ python3 wizard_session_store.py finish \
 ```
 
 `start` 在其他任务动作前执行；用户输入边界、重要进度、验证结果和最终报告前执行 checkpoint，
-最终报告前用 `finish` 收口。任一持久化或清理失败均返回 `blocked`，不得把未保存状态报告为成功。
+最终报告前用 `finish` 收口。当前 session 自身的创建、checkpoint、finish 失败，store 根/锁安全失败，
+以及已验证归属并进入实际清理后的失败仍返回 `blocked`，不得把未保存状态报告为成功。
 
 ## 最近三次保留合同
 
-- 每次成功 `start` 后，只保留按不可变 `created_at`、再按 `session_id` 排序的最新 3 组。
-- Context 与 Artifact 作为同一 session pair 清理；prune intent 支持崩溃后的有界续删。
+- 每次成功 `start` 后，只保留按不可变 `created_at`、再按 `session_id` 排序的最新 3 组已验证 pair。
+- Context 与 Artifact 作为同一 session pair 清理；已验证归属的 prune intent 支持崩溃后的有界续删。
 - 只识别并删除 `wizard-sessions/` 下拥有一致 `.wuyong-session.json` 的目录。
+- 历史损坏、不完整、身份不匹配及无法验证的 pending prune 原样保留并返回 `history_warnings`；
+  不自动移动、删除或伪造记录，不计入最新 3 组已验证 pair，也不阻断新任务及有效当前会话。
 - 其他 `codex_context` / `codex_artifact` 内容、Managed Workflow canonical snapshot/state、未知目录、
-  symlink、junction、reparse point 或损坏 marker 永不猜测删除；存在归属歧义时 fail closed。
+  symlink、junction、reparse point 或损坏 marker 永不猜测删除；历史归属歧义按上述 warning 保留。
 - 已有旧布局不会自动迁移或纳入三次保留；需要迁移时必须另行设计显式、可验证的迁移合同。
+
+`history_warnings` 的每项包含 `session_id`、`phase`（`discovery|pending_prune`）、`detail` 与
+`action: preserved`。warning 仅报告被保留的历史记录，不能掩盖当前 session 或真实清理失败。
 
 每个 artifact 文件上限 64 MiB、每个 session 合计上限 256 MiB；更大或受限材料必须使用已有的
 专用 Artifact/平台能力，不能放宽本 store 的边界。

@@ -4,10 +4,16 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import errno
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
+import stat
+import sys
 import tempfile
 from types import SimpleNamespace
 from unittest import mock
@@ -33,10 +39,447 @@ def check(condition: bool, message: str, problems: list[str]) -> None:
         problems.append(message)
 
 
+def check_warnings(result, expected, problems, label):
+    warnings = result.get("history_warnings")
+    check(isinstance(warnings, list), f"{label}: history_warnings is not an array", problems)
+    if not isinstance(warnings, list):
+        return
+    actual = []
+    for warning in warnings:
+        if not isinstance(warning, dict):
+            problems.append(f"{label}: history warning is not an object")
+            continue
+        check(
+            set(warning) == {"session_id", "phase", "detail", "action"}
+            and warning.get("action") == "preserved"
+            and warning.get("phase") in {"discovery", "pending_prune"}
+            and isinstance(warning.get("detail"), str)
+            and bool(warning.get("detail", "").strip()),
+            f"{label}: history warning contract is invalid: {warning}",
+            problems,
+        )
+        actual.append((warning.get("session_id"), warning.get("phase")))
+    check(sorted(actual) == sorted(expected), f"{label}: unexpected warnings {actual}", problems)
+
+
+def expect_failure(store, operation, problems, label, *, error_text=None):
+    try:
+        operation()
+        problems.append(f"{label}: unsafe operation succeeded")
+    except (store.SessionStoreError, OSError) as exc:
+        if error_text is not None:
+            check(error_text in str(exc), f"{label}: failed for the wrong reason: {exc}", problems)
+
+
+def tree_snapshot(paths):
+    """Compare preserved fixture bytes and links without following any link."""
+    result = {}
+
+    def visit(path):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            result[str(path)] = ("absent",)
+            return
+        mode = stat.S_IMODE(info.st_mode)
+        if stat.S_ISLNK(info.st_mode):
+            result[str(path)] = ("link", mode, os.readlink(path))
+        elif stat.S_ISDIR(info.st_mode):
+            result[str(path)] = ("directory", mode)
+            for child in sorted(path.iterdir()):
+                visit(child)
+        else:
+            result[str(path)] = ("file", mode, path.read_bytes())
+
+    for path in paths:
+        visit(path)
+    return result
+
+
+def write_integrity_json(path, value):
+    material = dict(value)
+    material.pop("integrity_sha256", None)
+
+    def encode(payload):
+        return (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+    material["integrity_sha256"] = "sha256:" + hashlib.sha256(encode(material)).hexdigest()
+    path.write_bytes(encode(material))
+
+
+def session_pair(session):
+    return Path(session["context_directory"]), Path(session["artifact_directory"])
+
+
+def write_prune_intent(store, session):
+    context, artifact = session_pair(session)
+    marker = json.loads((context / ".wuyong-session.json").read_text(encoding="utf-8"))
+    intent = {
+        "schema_version": store.PRUNE_SCHEMA,
+        "session_id": session["session_id"],
+        "marker_integrity_sha256": marker["integrity_sha256"],
+        "requested_at": "2026-08-29T01:03:03.000000Z",
+    }
+    for directory in (context, artifact):
+        write_integrity_json(directory / ".prune-intent.json", intent)
+
+
+def historical_anomaly_cases(store, working, base_time, problems, cases, skips):
+    working.mkdir()
+    broken_paths = []
+    expected = []
+    variants = (
+        "missing-context-directory", "missing-artifact-directory", "missing-context-file",
+        "missing-state", "missing-manifest", "missing-marker", "malformed-marker",
+        "foreign-workspace-marker", "linked-context-directory",
+        "surrogate-marker", "deeply-nested-marker-json", "unhashable-state-status",
+        "missing-artifact-files-directory", "artifact-files-is-regular-file",
+    )
+    if os.name == "posix":
+        probe = working / os.fsdecode(b"filename-probe-\xff")
+        try:
+            probe.symlink_to(working, target_is_directory=True)
+        except OSError as exc:
+            if exc.errno != errno.EILSEQ:
+                raise
+            skips.append("raw invalid UTF-8 filename fixture: filesystem rejects illegal byte sequences; equivalent warning fault injection is covered")
+        else:
+            probe.unlink()
+            variants += ("undecodable-linked-artifact-name",)
+    linked_target = working / "unrelated-linked-target"
+    linked_target.mkdir()
+    (linked_target / "keep.txt").write_text("unrelated directory must survive\n", encoding="utf-8")
+    for index, variant in enumerate(variants):
+        session = store.start_session(
+            working, "fixture before historical interruption",
+            _now=base_time + timedelta(seconds=index), _nonce=f"{index + 100:012x}",
+        )
+        context, artifact = session_pair(session)
+        if variant == "missing-context-directory":
+            shutil.rmtree(context)
+        elif variant == "missing-artifact-directory":
+            shutil.rmtree(artifact)
+        elif variant == "missing-context-file":
+            (context / "current-context.md").unlink()
+        elif variant == "missing-state":
+            (context / "state.json").unlink()
+        elif variant == "missing-manifest":
+            (artifact / "manifest.json").unlink()
+        elif variant == "missing-marker":
+            (artifact / ".wuyong-session.json").unlink()
+        elif variant == "malformed-marker":
+            (context / ".wuyong-session.json").write_text("{}\n", encoding="utf-8")
+        elif variant == "foreign-workspace-marker":
+            for directory in (context, artifact):
+                path = directory / ".wuyong-session.json"
+                marker = json.loads(path.read_text(encoding="utf-8"))
+                marker["working_directory"] = str(working / "another-workspace")
+                write_integrity_json(path, marker)
+        elif variant == "linked-context-directory":
+            shutil.rmtree(context)
+            context.symlink_to(linked_target, target_is_directory=True)
+        elif variant == "surrogate-marker":
+            path = context / ".wuyong-session.json"
+            marker = json.loads(path.read_text(encoding="utf-8"))
+            marker["working_directory"] = "\ud800"
+            path.write_text(json.dumps(marker, ensure_ascii=True), encoding="utf-8")
+        elif variant == "deeply-nested-marker-json":
+            depth = sys.getrecursionlimit() + 100
+            (context / ".wuyong-session.json").write_bytes(b'{"nested":' + b'[' * depth + b'0' + b']' * depth + b'}')
+        elif variant == "unhashable-state-status":
+            path = context / "state.json"
+            state = json.loads(path.read_text(encoding="utf-8"))
+            state["lifecycle_status"] = []
+            write_integrity_json(path, state)
+        elif variant == "undecodable-linked-artifact-name":
+            (artifact / "files" / os.fsdecode(b"bad-\xff")).symlink_to(linked_target, target_is_directory=True)
+        else:
+            (artifact / "files").rmdir()
+            if variant == "artifact-files-is-regular-file":
+                (artifact / "files").write_text("preserve unexpected user content\n", encoding="utf-8")
+        broken_paths.extend((context, artifact))
+        expected.append((session["session_id"], "discovery"))
+
+    before = tree_snapshot([*broken_paths, linked_target])
+    healthy = []
+    for index in range(4):
+        result = store.start_session(
+            working, "healthy work continues despite interrupted history",
+            _now=base_time + timedelta(minutes=1, seconds=index), _nonce=f"{index + 200:012x}",
+        )
+        healthy.append(result)
+        check_warnings(result, expected, problems, "mixed-history start")
+    check(
+        healthy[-1]["pruned_session_ids"] == [healthy[0]["session_id"]]
+        and healthy[-1]["retained_session_ids"] == [item["session_id"] for item in healthy[1:]],
+        "historical anomalies consumed retention slots or changed creation ordering", problems,
+    )
+    check(not any(path.exists() for path in session_pair(healthy[0])), "healthy oldest pair was not pruned", problems)
+    listed = store.list_sessions(working)
+    check_warnings(listed, expected, problems, "mixed-history list")
+    check(listed["session_count"] == 3, "invalid history was included in normal session_count", problems)
+    current = healthy[-1]["session_id"]
+    checkpoint = store.checkpoint_session(working, current, "current write remains available")
+    check_warnings(checkpoint, expected, problems, "mixed-history checkpoint")
+    finished = store.checkpoint_session(working, current, "completed safely", final_status="pass")
+    check_warnings(finished, expected, problems, "mixed-history finish")
+    repeated = store.checkpoint_session(working, current, final_status="pass")
+    check_warnings(repeated, expected, problems, "mixed-history idempotent finish")
+    for response in (healthy[-1], listed, checkpoint, finished, repeated):
+        try:
+            store.stable_json_bytes(response)
+        except UnicodeError as exc:
+            problems.append(f"history warning cannot be serialized to UTF-8: {exc}")
+    for session_id, _ in expected:
+        for final_status in (None, "pass"):
+            expect_failure(
+                store,
+                lambda sid=session_id, final=final_status: store.checkpoint_session(
+                    working, sid, "cannot repair an invalid target implicitly", final_status=final,
+                ),
+                problems, "explicit update of invalid historical session",
+            )
+    check(tree_snapshot([*broken_paths, linked_target]) == before, "historical anomalies or linked target were changed", problems)
+    cases.append("mixed-history-retention-orphans-and-link-preservation")
+    cases.append("historical-unicode-recursion-and-type-errors-are-warnings")
+
+
+def warning_encoding_case(store, working, base_time, problems, cases):
+    if os.name != "posix":
+        return
+    working.mkdir()
+    history = store.start_session(working, "history before filesystem warning", _now=base_time, _nonce="000000000290")
+    historical_context, historical_artifact = session_pair(history)
+    before = tree_snapshot((historical_context, historical_artifact))
+    original_load = store._load_marker
+
+    def undecodable_historical_name(directory, *args, **kwargs):
+        if directory == historical_context:
+            # APFS rejects raw invalid UTF-8 names. Inject the equivalent
+            # filesystem-validation error at the read boundary on all POSIX
+            # platforms so serialization is still tested there.
+            raise store.SessionStoreError("historical session contains a link: " + os.fsdecode(b"bad-\xff"))
+        return original_load(directory, *args, **kwargs)
+
+    expected = [(history["session_id"], "discovery")]
+    with mock.patch.object(store, "_load_marker", side_effect=undecodable_historical_name):
+        current = store.start_session(working, "safe current session", _now=base_time + timedelta(seconds=1), _nonce="000000000291")
+        responses = (
+            current,
+            store.list_sessions(working),
+            store.checkpoint_session(working, current["session_id"], "safe current checkpoint"),
+            store.checkpoint_session(working, current["session_id"], "safe current finish", final_status="pass"),
+        )
+        for response in responses:
+            check_warnings(response, expected, problems, "surrogateescape filesystem warning")
+            try:
+                store.stable_json_bytes(response)
+            except UnicodeError as exc:
+                problems.append(f"surrogateescape warning cannot be serialized: {exc}")
+        expect_failure(store, lambda: store.checkpoint_session(working, history["session_id"], "cannot update anomalous history"), problems, "surrogateescape historical target")
+    check(tree_snapshot((historical_context, historical_artifact)) == before, "surrogateescape historical fixture was altered", problems)
+    cases.append("surrogateescape-history-warning-serializes-as-utf8")
+
+
+def pending_prune_cases(store, working, base_time, problems, cases):
+    working.mkdir()
+    bad_paths = []
+    expected = []
+    linked_target = working / "pending-link-target"
+    linked_target.mkdir()
+    (linked_target / "keep.txt").write_text("pending cleanup must not follow this directory\n", encoding="utf-8")
+    variants = (
+        "normal-invalid-intent", "tombstone-no-intent", "unbound-intent",
+        "linked-prune-content", "duplicate-context-candidates", "duplicate-artifact-candidates",
+        "surrogate-intent", "deeply-nested-intent-json", "unhashable-intent-binding",
+    )
+    for index, variant in enumerate(variants):
+        session = store.start_session(
+            working, "interrupted prune fixture", _now=base_time + timedelta(seconds=index),
+            _nonce=f"{index + 300:012x}",
+        )
+        context, artifact = session_pair(session)
+        if variant == "normal-invalid-intent":
+            (context / ".prune-intent.json").write_text("{}\n", encoding="utf-8")
+        elif variant == "tombstone-no-intent":
+            tombstone = context.with_name(f".pruning-{session['session_id']}")
+            context.rename(tombstone)
+            context = tombstone
+        elif variant == "unbound-intent":
+            write_prune_intent(store, session)
+            for directory in (context, artifact):
+                path = directory / ".prune-intent.json"
+                intent = json.loads(path.read_text(encoding="utf-8"))
+                intent["marker_integrity_sha256"] = "sha256:" + "0" * 64
+                write_integrity_json(path, intent)
+        elif variant == "linked-prune-content":
+            write_prune_intent(store, session)
+            (artifact / "files" / "unrelated-link").symlink_to(linked_target, target_is_directory=True)
+        elif variant in {"duplicate-context-candidates", "duplicate-artifact-candidates"}:
+            write_prune_intent(store, session)
+            duplicate = context if variant == "duplicate-context-candidates" else artifact
+            tombstone = duplicate.with_name(f".pruning-{session['session_id']}")
+            shutil.copytree(duplicate, tombstone)
+            bad_paths.append(tombstone)
+        else:
+            write_prune_intent(store, session)
+            path = context / ".prune-intent.json"
+            if variant == "deeply-nested-intent-json":
+                depth = sys.getrecursionlimit() + 100
+                path.write_bytes(b'{"nested":' + b'[' * depth + b'0' + b']' * depth + b'}')
+            else:
+                intent = json.loads(path.read_text(encoding="utf-8"))
+                if variant == "surrogate-intent":
+                    intent["marker_integrity_sha256"] = "\ud800"
+                    path.write_text(json.dumps(intent, ensure_ascii=True), encoding="utf-8")
+                else:
+                    intent["marker_integrity_sha256"] = []
+                    write_integrity_json(path, intent)
+        bad_paths.extend((context, artifact))
+        expected.append((session["session_id"], "pending_prune"))
+    bad_paths.append(linked_target)
+    before = tree_snapshot(bad_paths)
+    healthy = []
+    for index in range(4):
+        result = store.start_session(
+            working, "valid work with an untrusted old prune intent",
+            _now=base_time + timedelta(minutes=1, seconds=index), _nonce=f"{index + 400:012x}",
+        )
+        healthy.append(result)
+        check_warnings(result, expected, problems, "invalid pending start")
+    check(healthy[-1]["pruned_session_ids"] == [healthy[0]["session_id"]], "invalid pending history entered retention", problems)
+    listed = store.list_sessions(working)
+    check_warnings(listed, expected, problems, "invalid pending list")
+    check(listed["session_count"] == 3 and listed["recovered_prune_session_ids"] == [], "invalid prune was reported as recovered or valid", problems)
+    for final_status in (None, "pass"):
+        updated = store.checkpoint_session(working, healthy[-1]["session_id"], "safe current progress", final_status=final_status)
+        check_warnings(updated, expected, problems, "invalid pending current update")
+        for session_id, _ in expected:
+            expect_failure(
+                store,
+                lambda sid=session_id, final=final_status: store.checkpoint_session(
+                    working, sid, "invalid pending target must remain unchanged", final_status=final,
+                ),
+                problems, "explicit update of invalid pending target",
+            )
+    check(tree_snapshot(bad_paths) == before, "invalid pending prune was altered or partially removed", problems)
+    cases.append("invalid-pending-prune-preservation-and-retention-exclusion")
+    cases.append("pending-unicode-recursion-and-type-errors-are-warnings")
+
+    for variant in ("paired-tombstones", "split-rename", "one-side-deleted"):
+        recovery_working = working / variant
+        recovery_working.mkdir()
+        pending = store.start_session(recovery_working, "valid interrupted prune", _now=base_time, _nonce="000000000500")
+        survivor = store.start_session(recovery_working, "remaining valid session", _now=base_time + timedelta(seconds=1), _nonce="000000000501")
+        write_prune_intent(store, pending)
+        context, artifact = session_pair(pending)
+        tombstone = context.with_name(f".pruning-{pending['session_id']}")
+        context.rename(tombstone)
+        if variant == "paired-tombstones":
+            artifact.rename(artifact.with_name(tombstone.name))
+        elif variant == "one-side-deleted":
+            shutil.rmtree(artifact)
+        recovered = store.list_sessions(recovery_working)
+        check_warnings(recovered, [], problems, f"valid pending {variant}")
+        check(recovered["recovered_prune_session_ids"] == [pending["session_id"]], f"valid {variant} was not recovered", problems)
+        check([item["session_id"] for item in recovered["sessions"]] == [survivor["session_id"]], f"valid {variant} changed survivor", problems)
+        check(
+            not any(path.exists() for path in (context, artifact, tombstone, artifact.with_name(tombstone.name))),
+            f"valid {variant} left pending paths", problems,
+        )
+    cases.append("valid-pending-prune-recovery")
+
+    failed_working = working / "deletion-failure"
+    failed_working.mkdir()
+    pending = store.start_session(failed_working, "valid pending with removal failure", _now=base_time, _nonce="000000000600")
+    current = store.start_session(failed_working, "current valid session", _now=base_time + timedelta(seconds=1), _nonce="000000000601")
+    write_prune_intent(store, pending)
+    context, artifact = session_pair(pending)
+    before = tree_snapshot((context, artifact))
+    with mock.patch.object(store, "_safe_remove_tree", side_effect=PermissionError("verified deletion denied")) as remove:
+        for operation in (
+            lambda: store.list_sessions(failed_working),
+            lambda: store.start_session(failed_working, "must report deletion failure"),
+            lambda: store.checkpoint_session(failed_working, current["session_id"], "must report deletion failure"),
+            lambda: store.checkpoint_session(failed_working, current["session_id"], final_status="pass"),
+        ):
+            expect_failure(store, operation, problems, "verified pending deletion failure", error_text="verified deletion denied")
+        check(remove.call_count == 4, "valid pending did not reach the real deletion boundary", problems)
+    check(tree_snapshot((context, artifact)) == before, "failed deletion unexpectedly changed the pending pair", problems)
+    check(store.list_sessions(failed_working)["recovered_prune_session_ids"] == [pending["session_id"]], "pending pair did not recover after deletion became available", problems)
+    cases.append("verified-pending-deletion-failure-is-not-a-warning")
+
+    race_working = working / "candidate-identity-race"
+    race_working.mkdir()
+    pending = store.start_session(race_working, "valid pending before identity replacement", _now=base_time, _nonce="000000000650")
+    write_prune_intent(store, pending)
+    context, artifact = session_pair(pending)
+    before = tree_snapshot((context, artifact))
+    saved_context = race_working / "original-context-during-race"
+    original_cleanup = store._cleanup_pending_session
+    original_remove = store._safe_remove_tree
+
+    def replace_candidate_after_preflight(*args, **kwargs):
+        # Change only directory identity: the replacement still carries all
+        # original bytes, valid marker bindings, and valid prune intent.
+        context.rename(saved_context)
+        shutil.copytree(saved_context, context)
+        check(context.stat().st_ino != saved_context.stat().st_ino, "race fixture did not replace directory identity", problems)
+        return original_cleanup(*args, **kwargs)
+
+    with mock.patch.object(store, "_cleanup_pending_session", side_effect=replace_candidate_after_preflight), mock.patch.object(store, "_safe_remove_tree", wraps=original_remove) as remove:
+        expect_failure(
+            store, lambda: store.list_sessions(race_working), problems,
+            "pending candidate replaced after successful preflight",
+            error_text="candidates changed after validation",
+        )
+        check(remove.call_count == 0, "pending identity mismatch reached deletion", problems)
+    check(tree_snapshot((context, artifact)) == before, "pending recheck partially removed the replacement or paired side", problems)
+    shutil.rmtree(context)
+    saved_context.rename(context)
+    recovered = store.list_sessions(race_working)
+    check(recovered["recovered_prune_session_ids"] == [pending["session_id"]], "restored pending identity did not recover", problems)
+    check_warnings(recovered, [], problems, "pending identity race recovery")
+    cases.append("pending-identity-change-after-preflight-remains-fail-closed")
+
+
+def current_boundary_cases(store, working, base_time, problems, cases):
+    working.mkdir()
+    current = store.start_session(working, "active boundary test", _now=base_time, _nonce="000000000700")
+    context, artifact = session_pair(current)
+    before = tree_snapshot((context, artifact))
+    with mock.patch.object(store, "_atomic_write", side_effect=PermissionError("current persistence denied")):
+        for operation in (
+            lambda: store.start_session(working, "new write must fail", _now=base_time + timedelta(seconds=1), _nonce="000000000701"),
+            lambda: store.checkpoint_session(working, current["session_id"], "checkpoint must fail"),
+            lambda: store.checkpoint_session(working, current["session_id"], final_status="pass"),
+        ):
+            expect_failure(store, operation, problems, "current persistence failure", error_text="current persistence denied")
+    check(tree_snapshot((context, artifact)) == before, "failed current write changed durable session state", problems)
+    listed = store.list_sessions(working)
+    check_warnings(listed, [], problems, "current persistence failure cleanup")
+    check(listed["session_count"] == 1, "failed start left an incomplete session", problems)
+    for unsafe_id in ("../outside", current["session_id"] + "/child"):
+        expect_failure(store, lambda sid=unsafe_id: store.checkpoint_session(working, sid, "safe summary"), problems, "session path traversal")
+    external = working / "external-content.txt"
+    external.write_text("must not be followed or changed\n", encoding="utf-8")
+    artifact_link = artifact / "files" / "external.txt"
+    artifact_link.symlink_to(external)
+    before_link = tree_snapshot((artifact_link, external))
+    expect_failure(store, lambda: store.checkpoint_session(working, current["session_id"], "safe summary"), problems, "current artifact link")
+    check(tree_snapshot((artifact_link, external)) == before_link, "current artifact symlink target was changed", problems)
+    artifact_link.unlink()
+    linked_workspace = working / "workspace-link"
+    linked_workspace.symlink_to(working, target_is_directory=True)
+    expect_failure(store, lambda: store.start_session(linked_workspace, "unsafe linked workspace"), problems, "linked workspace")
+    cases.append("current-persistence-and-path-boundaries-remain-fail-closed")
+
+
 def main() -> int:
     store = load_source()
     problems: list[str] = []
     cases: list[str] = []
+    skips: list[str] = []
     base_time = datetime(2026, 8, 29, 1, 2, 3, tzinfo=timezone.utc)
 
     with tempfile.TemporaryDirectory(prefix="wizard-session-store-") as directory:
@@ -58,6 +501,7 @@ def main() -> int:
                     _nonce=f"{index + 1:012x}",
                 )
             )
+            check_warnings(sessions[-1], [], problems, "normal start")
         first = sessions[0]["session_id"]
         retained = [item["session_id"] for item in sessions[1:]]
         context_sessions = working / "codex_context" / "wizard-sessions"
@@ -83,6 +527,7 @@ def main() -> int:
             "implementation complete; targeted verification passed",
             _now=base_time + timedelta(minutes=1),
         )
+        check_warnings(checkpoint, [], problems, "normal checkpoint")
         manifest = json.loads(Path(checkpoint["artifact_manifest"]).read_text(encoding="utf-8"))
         context = Path(checkpoint["context_file"]).read_text(encoding="utf-8")
         check(manifest["artifact_count"] == 1, "artifact manifest did not capture one file", problems)
@@ -95,7 +540,9 @@ def main() -> int:
             _now=base_time + timedelta(minutes=2),
         )
         check(finished["status"] == "finished", "finish did not close the session", problems)
+        check_warnings(finished, [], problems, "normal finish")
         listed = store.list_sessions(working)
+        check_warnings(listed, [], problems, "normal list")
         row = next(item for item in listed["sessions"] if item["session_id"] == current["session_id"])
         check(row["lifecycle_status"] == "closed" and row["final_status"] == "pass", "closed state was not listed", problems)
         cases.append("checkpoint-manifest-and-finish")
@@ -103,14 +550,22 @@ def main() -> int:
         context_path = Path(current["context_file"])
         original_context = context_path.read_bytes()
         context_path.write_bytes(original_context + b"tampered\n")
-        try:
-            store.list_sessions(working)
-            problems.append("context/state digest mismatch was accepted")
-        except store.SessionStoreError:
-            pass
+        tampered_snapshot = tree_snapshot(session_pair(current))
+        listed = store.list_sessions(working)
+        check_warnings(listed, [(current["session_id"], "discovery")], problems, "tampered historical context")
+        check(listed["session_count"] == 2, "tampered context/state digest was accepted as valid history", problems)
+        for final_status in (None, "pass"):
+            expect_failure(
+                store,
+                lambda final=final_status: store.checkpoint_session(
+                    working, current["session_id"], "must not overwrite tampered context", final_status=final,
+                ),
+                problems, "tampered explicit session update",
+            )
+        check(tree_snapshot(session_pair(current)) == tampered_snapshot, "tampered history was changed implicitly", problems)
         context_path.write_bytes(original_context)
         check(store.list_sessions(working)["session_count"] == 3, "repaired context did not validate", problems)
-        cases.append("cross-file-integrity-fail-closed")
+        cases.append("cross-file-integrity-warning-and-explicit-update-fail-closed")
 
         try:
             store.start_session(
@@ -195,18 +650,22 @@ def main() -> int:
         corrupt_artifact.mkdir()
         (corrupt_context / ".wuyong-session.json").write_text("{}\n", encoding="utf-8")
         (corrupt_artifact / ".wuyong-session.json").write_text("{}\n", encoding="utf-8")
-        try:
-            store.start_session(
-                working,
-                "another safe summary",
-                _now=base_time + timedelta(minutes=4),
-                _nonce="0000000000bb",
-            )
-            problems.append("ambiguous owned-looking directories did not fail closed")
-        except store.SessionStoreError:
-            pass
+        corrupt_before = tree_snapshot((corrupt_context, corrupt_artifact))
+        continued = store.start_session(
+            working,
+            "another safe summary",
+            _now=base_time + timedelta(minutes=4),
+            _nonce="0000000000bb",
+        )
+        check_warnings(continued, [(corrupt_id, "discovery")], problems, "corrupt marker start")
         check(corrupt_context.is_dir() and corrupt_artifact.is_dir(), "corrupt directories were guessed and deleted", problems)
-        cases.append("corrupt-marker-fail-closed")
+        check(tree_snapshot((corrupt_context, corrupt_artifact)) == corrupt_before, "corrupt marker directories were modified", problems)
+        cases.append("corrupt-marker-preserved-with-warning")
+
+        historical_anomaly_cases(store, working / "history-cases", base_time, problems, cases, skips)
+        warning_encoding_case(store, working / "warning-encoding-case", base_time, problems, cases)
+        pending_prune_cases(store, working / "pending-cases", base_time, problems, cases)
+        current_boundary_cases(store, working / "current-boundary-cases", base_time, problems, cases)
 
     check(SOURCE.read_bytes() == TARGET.read_bytes(), "source/runtime projection differs", problems)
     cases.append("source-projection-parity")
@@ -215,6 +674,7 @@ def main() -> int:
         "status": "PASS" if not problems else "FAIL",
         "cases": cases,
         "problems": problems,
+        "skips": skips,
         "retention_limit": store.RETENTION_LIMIT,
     }
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))

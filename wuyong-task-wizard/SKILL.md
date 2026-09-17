@@ -67,9 +67,9 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 `internal-runtime/session-store/wizard_session_store.py start --working-directory <cwd> --context-summary <bounded-summary>`；
 保存目标、决策、进度、验证和下一步等 context-safe 摘要，并把可观察的中间产物写入返回的本次
 artifact `files/`。用户输入边界、重要进度与验证后执行 `checkpoint`，最终报告前执行 `finish`。
-不得保存 secret、raw payload 或私有思维链；创建、checkpoint 或最早 session 清理失败时 `blocked`。
-Store 只删除带一致运行时 marker 的最早 session pair，按 `created_at+session_id` 仅保留最新 3 组；
-其他既有目录、损坏/不明目录和 Managed canonical state 不猜测删除。
+不得保存 secret、raw payload 或私有思维链；当前会话持久化、根/锁安全或已验证归属后清理失败仍 `blocked`。
+Store 按 `created_at+session_id` 保留最新 3 组已验证 pair；历史异常及未验证 pending prune 原样保留并返回
+`history_warnings`，不计数、不阻断。其他既有目录与 Managed canonical state 不猜测删除。
 
 Direct Execution 是默认路径：
 

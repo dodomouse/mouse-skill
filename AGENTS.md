@@ -60,9 +60,11 @@ Instruction Analysis → Risk/Authorization → Native Execution → Verificatio
 `wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py start`，在调用时工作目录的
 `codex_context/wizard-sessions/<session_id>` 与
 `codex_artifact/wizard-sessions/<session_id>` 自动保存 bounded operational context 和可观察中间产物。
-重要边界 checkpoint，最终报告前 finish；只保留按不可变创建顺序最新 3 组。清理只允许删除
-marker 一致的 Session Store pair，其他既有目录、损坏/不明目录和 Managed canonical state 不猜测
-删除；持久化或清理失败必须 `blocked`。Context 不得保存 secret、raw payload 或私有思维链。
+重要边界 checkpoint，最终报告前 finish；按不可变创建顺序仅保留最新 3 组已验证 Session Store pair。
+历史损坏、不完整、身份不匹配及无法验证的 pending prune 原样保留并返回 `history_warnings`，不计入
+三组保留、不阻断新任务及有效当前会话，不自动移动、删除或伪造。其他既有目录与 Managed canonical
+state 不猜测删除；当前 session 创建/checkpoint/finish、store 根/锁安全或已验证归属后实际清理失败仍
+必须 `blocked`。Context 不得保存 secret、raw payload 或私有思维链。
 
 Direct Execution 不创建 task id、Managed snapshot、runtime ledger 或 worktree，不加载 Managed
 Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动 reviewer。通用 session

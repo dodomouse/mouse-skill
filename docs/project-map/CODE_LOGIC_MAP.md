@@ -49,9 +49,11 @@ Instruction Analysis 的方案讨论以事实核验为先：用户判断只作�
 每次激活都在工作目录创建
 `codex_context/wizard-sessions/<session_id>` 与
 `codex_artifact/wizard-sessions/<session_id>` pair，保存 bounded operational summary、artifact files
-及其 manifest。Store 按 immutable `created_at+session_id` 只保留最新 3 组，且只删除 marker 完整匹配
-的自身目录；不明、损坏、旧布局或 Managed canonical state 不猜测删除。创建/checkpoint/prune/finish
-失败即 blocked，Context 禁止 secret、raw payload 和私有思维链。
+及其 manifest。Store 按 immutable `created_at+session_id` 保留最新 3 组已验证 pair，且只删除 marker
+完整匹配的自身目录。损坏、不完整或无法验证的历史会话和 pending prune 原样保留，返回
+`history_warnings` 并排除轮换计数，不阻断新会话或健康当前会话；旧布局和 Managed canonical state
+不猜测删除。显式更新异常当前会话、当前持久化、根/锁安全及已验证归属后的实际清理失败仍 blocked。
+清理预检只读检查候选树，执行前重核候选身份；Context 禁止 secret、raw payload 和私有思维链。
 
 Direct 不创建 task id、Managed snapshot、runtime ledger、worktree 或完整计划；不加载 Workflow
 Runtime、Task Context、Habit、Correction 或 Knowledge Module。普通 direct route 的启动 references
@@ -560,9 +562,9 @@ inventory。生成 Registry 对 schema 1.2 只投影这四类正式事实，不�
 classification 覆盖它们。需要 `invocation.user_entry=true` 的集合直接复用
 `DIRECT_ACTIVATION_ALLOWED`（由 `DISCOVERABLE_CONTRACTS` 唯一派生）；因此 Architecture 与 Workflow
 Runtime 若把显式用户入口误标为 false，会在 capability 校验时被阻断。`context_governance.py` 分别计算 catalog-resident、activation、conditional 和
-active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。Wizard 入口
-新增通用 Session Store 后，以 `wizard-session-store-v1` 显式接纳当前 Skill 成本；Wizard 与 Workflow
-Runtime 相对该基线的 active-total 增量均为 0，Registry 的 context governance 状态为 `PASS`。
+active-total cost；CI 只对显式 accepted baseline 做 regression，历史 milestone 独立报告。当前 accepted
+baseline 为 `provider-integration-v1`；Wizard 4.24.1 的 active-total 增量为 54 bytes、约 4 token，
+Workflow Runtime 增量为 0，Registry 的 context governance 状态为 `PASS`。
 Context Pointer 由单一 registry owner 和 Skill compact reachability 连接；Vocabulary、
 environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta 由静态审计。Candidate
 不自动删除，authorization/path/state invariant 受负向 fixture 保护。
