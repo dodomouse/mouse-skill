@@ -24,7 +24,7 @@ high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
 explicit_commit_push_execution: direct_native_git
-wizard_session_persistence: required
+wizard_session_persistence: best_effort
 wizard_session_retention: 3
 ```
 
@@ -40,7 +40,10 @@ snapshot 或 workflow state：
 `codex_artifact/wizard-sessions/<session_id>`。Context 只保存 bounded operational summary，
 中间产物进入本次 artifact `files/` 并由 manifest 绑定；按 `created_at + session_id` 只保留最新
 3 组。清理只作用于 marker 完整匹配的 Session Store 目录，不迁移或删除其他既有内容，也不把
-普通 session archive 冒充 Managed resume state。
+普通 session archive 冒充 Managed resume state。通用归档失败时 CLI 明确返回 `degraded`、
+`persistence_status: unavailable`、`task_execution: continue` 与原始错误，退出码 0；停用本任务后续
+Store 调用和 artifact 写入，继续已授权工程执行。归档失败不覆盖真实验证结果，不改变 Scope、Policy、
+Verification 或 Managed 持久化约束。
 
 需要现有实现、业务语义或外部领域规则时，Wizard 可按当前 task/assignment 生成 Agent Map
 Context：从已有 Code Map、Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 只读裁剪，

@@ -4,7 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 import tempfile
@@ -13,8 +17,23 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import wuyong_route_engine as engine  # noqa: E402
-
+ENGINE_SOURCE = ROOT / "scripts" / "wuyong_route_engine.py.source"
+AGENT_CONTEXT_ADAPTER_SELFTEST = (
+    ROOT
+    / "wuyong-task-wizard"
+    / "internal-runtime"
+    / "agent-context"
+    / "agent_context_source_adapter_selftest.py.source"
+)
+ENGINE_LOADER = importlib.machinery.SourceFileLoader(
+    "wuyong_route_engine_source", str(ENGINE_SOURCE)
+)
+ENGINE_SPEC = importlib.util.spec_from_loader(ENGINE_LOADER.name, ENGINE_LOADER)
+if ENGINE_SPEC is None:
+    raise RuntimeError(f"cannot load route engine source: {ENGINE_SOURCE}")
+engine = importlib.util.module_from_spec(ENGINE_SPEC)
+sys.modules[ENGINE_SPEC.name] = engine
+ENGINE_LOADER.exec_module(engine)
 
 REMOVED_MODULES = {
     "wuyong-bugfix-discipline",
@@ -51,48 +70,28 @@ def assert_direct(problems: list[str], label: str, result: dict[str, Any]) -> No
     expect(problems, f"{label} workflow", result.get("workflow_control_required"), False)
     expect(problems, f"{label} persistence", result.get("task_persistence_required"), False)
     expect(problems, f"{label} artifacts", result.get("runtime_artifacts"), "none")
+    expect(
+        problems,
+        f"{label} Wizard session persistence",
+        result.get("wizard_session_persistence"),
+        {
+            "required": False,
+            "schema_version": "wuyong-wizard-session/v1",
+            "working_directory_rooted": True,
+            "context_root": "codex_context/wizard-sessions",
+            "artifact_root": "codex_artifact/wizard-sessions",
+            "retention_count": 3,
+            "retention_order": "created_at_then_session_id_oldest_first",
+            "managed_workflow_state_separate": True,
+            "failure_action": "disable_session_store_and_continue",
+        },
+    )
     expect(problems, f"{label} startup refs", result.get("startup_references_loaded"), 0)
     expect(problems, f"{label} required skills", result.get("required_route_skills"), [])
     modules = set(result.get("optional_modules", []))
     leaked = sorted(modules & REMOVED_MODULES)
     if leaked:
         problems.append(f"{label}: removed cognitive modules leaked: {leaked}")
-
-
-def assert_agent_context_plan(
-    problems: list[str],
-    label: str,
-    result: dict[str, Any],
-    expected_sources: list[str],
-) -> None:
-    plan = result.get("agent_context_plan", {})
-    expect(problems, f"{label} context enabled", plan.get("enabled"), bool(expected_sources))
-    expect(problems, f"{label} context sources", plan.get("sources"), expected_sources)
-    expect(problems, f"{label} context persistence", plan.get("persistence"), "none")
-    expect(problems, f"{label} context output", plan.get("output"), "stdout-json")
-    expect(problems, f"{label} context build", plan.get("build"), False)
-    expect(problems, f"{label} context refresh", plan.get("refresh"), False)
-    expect(problems, f"{label} context research", plan.get("research"), False)
-    expect(problems, f"{label} context network", plan.get("network"), False)
-    expect(
-        problems,
-        f"{label} context consumer",
-        plan.get("consumer"),
-        "wizard-host-explicit-invocation",
-    )
-    expect(problems, f"{label} automatic consumer", plan.get("automatic_consumer"), False)
-    expect(
-        problems,
-        f"{label} helper binding",
-        plan.get("helper_binding_required"),
-        ["assignment_id", "agent_identity_ref", "selector_digest"],
-    )
-    expect(
-        problems,
-        f"{label} context budgets",
-        plan.get("budget_tokens"),
-        {"main": 1000, "helper": 500},
-    )
 
 
 def assert_discoverable_skills(
@@ -159,6 +158,25 @@ def assert_interaction_policy(
 
 def main() -> int:
     problems: list[str] = []
+    environment = os.environ.copy()
+    environment.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+    adapter_check = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(AGENT_CONTEXT_ADAPTER_SELFTEST)],
+        cwd=str(ROOT),
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        timeout=60,
+    )
+    if adapter_check.returncode != 0:
+        problems.append(
+            "Agent Context source adapter selftest failed: "
+            + (adapter_check.stderr or adapter_check.stdout).strip()[-500:]
+        )
     expect(problems, "public menu", engine.PUBLIC_MENU_BRANCHES, {})
 
     bugfix = engine.decide_route(user_text="修复这个可复现 bug")
@@ -166,6 +184,18 @@ def main() -> int:
     assert_direct(problems, "bugfix", bugfix)
     assert_interaction_policy(problems, "bugfix", bugfix)
     expect(problems, "bugfix review", bugfix["independent_review_required"], False)
+    expect(
+        problems,
+        "low-risk Policy requirement",
+        bugfix.get("policy_requirement", {}).get("status"),
+        "not_required",
+    )
+    expect(
+        problems,
+        "low-risk static decision",
+        bugfix.get("policy_decision", {}).get("decision"),
+        "allow",
+    )
     bugfix_requirement = bugfix.get("independent_review_requirement", {})
     expect(problems, "bugfix review policy status", bugfix_requirement.get("policy_load_status"), "loaded")
     expect(problems, "bugfix review triggers", bugfix_requirement.get("matched_trigger_ids"), [])
@@ -184,9 +214,9 @@ def main() -> int:
     )
     expect(
         problems,
-        "same instruction different route changes admission",
+        "publish route does not imply review admission",
         publish_projection.get("required"),
-        True,
+        False,
     )
     expect(
         problems,
@@ -203,65 +233,6 @@ def main() -> int:
         if hasattr(engine, retired_api):
             problems.append(f"opaque route admission API remains: {retired_api}")
     expect(problems, "bugfix write", bugfix.get("can_write_by_default"), True)
-    assert_agent_context_plan(problems, "bugfix", bugfix, ["code_map"])
-
-    architecture_context = engine.decide_route(
-        user_text="请对这个系统做架构评审，识别错误的模块边界。"
-    )
-    assert_agent_context_plan(
-        problems,
-        "architecture context",
-        architecture_context,
-        ["code_map", "business_map"],
-    )
-    knowledge_context = engine.decide_route(
-        user_text="按行业协议检查支付业务正确性"
-    )
-    assert_agent_context_plan(
-        problems,
-        "business knowledge context",
-        knowledge_context,
-        ["code_map", "business_map", "business_knowledge"],
-    )
-    trivial_context = engine.decide_route(user_text="修复 README 拼写")
-    assert_agent_context_plan(problems, "trivial context", trivial_context, [])
-    opted_out_context = engine.decide_route(
-        user_text="请直接修复这个 bug，不需要建立代码地图。"
-    )
-    assert_agent_context_plan(problems, "context opt-out", opted_out_context, [])
-    business_code_opt_out = engine.decide_route(
-        user_text="分析业务规则，不需要代码地图"
-    )
-    assert_agent_context_plan(
-        problems,
-        "business code-map opt-out",
-        business_code_opt_out,
-        ["business_map"],
-    )
-    architecture_business_opt_out = engine.decide_route(
-        user_text="评审模块边界，不需要业务地图"
-    )
-    assert_agent_context_plan(
-        problems,
-        "architecture business-map opt-out",
-        architecture_business_opt_out,
-        ["code_map"],
-    )
-    for label, text in (
-        ("git status unrelated", "查看 git status"),
-        ("file list unrelated", "列出文件"),
-        ("lint unrelated", "只运行 lint"),
-    ):
-        assert_agent_context_plan(problems, label, engine.decide_route(user_text=text), [])
-    compliance_substring = engine.decide_route(
-        user_text="检查这个业务流程是否符合规则"
-    )
-    assert_agent_context_plan(
-        problems,
-        "compliance substring does not select knowledge",
-        compliance_substring,
-        ["code_map", "business_map"],
-    )
 
     for label, text, expected in (
         (
@@ -318,431 +289,6 @@ def main() -> int:
             "business-knowledge research intent",
             "联网补充业务知识，并建立业务背景知识库。",
             ["wuyong-business-knowledge"],
-        ),
-        (
-            "architecture review Chinese",
-            "请对这个系统做架构评审，识别错误的模块边界。",
-            ["wuyong-architecture"],
-        ),
-        (
-            "architecture review exact Chinese",
-            "评审当前系统架构",
-            ["wuyong-architecture"],
-        ),
-        (
-            "architecture review English",
-            "Perform an architecture review of this repository.",
-            ["wuyong-architecture"],
-        ),
-        (
-            "dependency analysis Chinese",
-            "分析模块依赖关系并提出允许依赖规则。",
-            ["wuyong-architecture"],
-        ),
-        (
-            "dependency analysis English",
-            "Run dependency analysis and propose module boundaries.",
-            ["wuyong-architecture"],
-        ),
-        (
-            "refactoring planning Chinese",
-            "为现有系统制定重构规划和迁移顺序。",
-            ["wuyong-architecture"],
-        ),
-        (
-            "refactoring path exact Chinese",
-            "请规划重构路径",
-            ["wuyong-architecture"],
-        ),
-        (
-            "refactoring planning English",
-            "Create a refactoring planning proposal for the current system.",
-            ["wuyong-architecture"],
-        ),
-        (
-            "ADR management Chinese",
-            "建立 ADR 管理规则并记录关键架构决策。",
-            ["wuyong-architecture"],
-        ),
-        (
-            "ADR management exact Chinese",
-            "请管理ADR",
-            ["wuyong-architecture"],
-        ),
-        (
-            "ADR management English",
-            "Set up ADR management for the platform.",
-            ["wuyong-architecture"],
-        ),
-        (
-            "repository architecture problems",
-            "分析这个仓库的架构问题。",
-            ["wuyong-architecture"],
-        ),
-        (
-            "module dependency judgment exact Chinese",
-            "请分析模块依赖是否合理",
-            ["wuyong-architecture"],
-        ),
-        (
-            "architecture review do exact English",
-            "请做 architecture review",
-            ["wuyong-architecture"],
-        ),
-        (
-            "positive architecture contrast across clauses",
-            "不要只修 bug，需要评审当前系统架构",
-            ["wuyong-architecture"],
-        ),
-        (
-            "module dependency judgment surrounding variant",
-            "请检查现有模块依赖关系是否合理并给出边界建议",
-            ["wuyong-architecture"],
-        ),
-        (
-            "architecture issues action composite English",
-            "Assess this repository's architecture issues before planning changes.",
-            ["wuyong-architecture"],
-        ),
-        (
-            "allowed dependency rule design exact Chinese",
-            "为系统提出允许依赖规则",
-            ["wuyong-architecture"],
-        ),
-        (
-            "bounded contexts from capabilities exact bilingual",
-            "基于业务能力设计 bounded contexts",
-            ["wuyong-architecture"],
-        ),
-        (
-            "module boundary and public contract exact Chinese",
-            "设计模块边界和公开契约",
-            ["wuyong-architecture"],
-        ),
-        (
-            "Architecture Map establishment exact bilingual",
-            "为项目建立 Architecture Map",
-            ["wuyong-architecture"],
-        ),
-        (
-            "ADR management establishment exact bilingual",
-            "建立 ADR 管理",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause dependency review after listing rejection",
-            "不要只列出当前依赖；请评审模块依赖是否合理",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause architecture review after domain rejection",
-            "不要做领域建模；直接评审当前系统架构",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause domain modeling after architecture rejection",
-            "不评审架构，只做领域建模",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause boundary design replaces dependency analysis",
-            "不要分析模块依赖，改为设计模块边界",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause architecture review with map rejection",
-            "请评审架构，但不要建立 Architecture Map",
-            ["wuyong-architecture"],
-        ),
-        (
-            "cross-clause dependency judgment with code-change rejection",
-            "分析模块依赖是否合理，不要修改代码",
-            ["wuyong-architecture"],
-        ),
-        (
-            "English cross-clause review with map rejection",
-            "Review this system architecture; do not create an Architecture Map",
-            ["wuyong-architecture"],
-        ),
-        (
-            "Chinese no-space replacement contrast",
-            "不要分析模块依赖改为设计模块边界",
-            ["wuyong-architecture"],
-        ),
-        (
-            "English no-punctuation review contrast",
-            "Review this architecture but do not create an Architecture Map",
-            ["wuyong-architecture"],
-        ),
-        (
-            "English instead replacement contrast",
-            "Do not analyze module dependencies instead design module boundaries",
-            ["wuyong-architecture"],
-        ),
-        (
-            "README architecture design remains positive",
-            "在 README 中设计模块边界",
-            ["wuyong-architecture"],
-        ),
-        (
-            "chosen architecture review before rather-than",
-            "Review the architecture rather than only list dependencies",
-            ["wuyong-architecture"],
-        ),
-        (
-            "chosen architecture review after leading instead-of clause",
-            "Instead of only listing dependencies, review the architecture",
-            ["wuyong-architecture"],
-        ),
-        (
-            "ordinary code review is not architecture review",
-            "请 review 这段代码并检查命名和异常处理。",
-            [],
-        ),
-        (
-            "ordinary refactor is not refactoring planning",
-            "重构这个函数并保持行为不变。",
-            [],
-        ),
-        (
-            "architecture word mention is insufficient",
-            "README 里提到了 architecture 一词，请修正拼写。",
-            [],
-        ),
-        (
-            "architecture explanation is not architecture intelligence",
-            "Explain the current architecture without reviewing or redesigning it.",
-            [],
-        ),
-        (
-            "architecture negative suppression",
-            "不要进行架构评审，只修复这个单文件 bug。",
-            [],
-        ),
-        (
-            "architecture review exact negative suppression",
-            "不要评审当前系统架构，只检查这个函数。",
-            [],
-        ),
-        (
-            "refactoring path exact negative suppression",
-            "不要规划重构路径，只修改这个函数。",
-            [],
-        ),
-        (
-            "ADR management exact negative suppression",
-            "不要管理ADR，只修改 README。",
-            [],
-        ),
-        (
-            "module dependency analysis exact negative suppression",
-            "不要分析模块依赖，只修复这个 bug",
-            [],
-        ),
-        (
-            "module dependency reasonableness exact negative suppression",
-            "不需要分析模块依赖是否合理，只改 README",
-            [],
-        ),
-        (
-            "domain modeling exact negative suppression",
-            "不要做领域建模，只修复函数",
-            [],
-        ),
-        (
-            "module boundary exact negative suppression",
-            "无需设计模块边界，只处理异常",
-            [],
-        ),
-        (
-            "Architecture Map exact negative suppression",
-            "不要建立 Architecture Map，只解释代码",
-            [],
-        ),
-        (
-            "domain modeling English exact negative suppression",
-            "without domain modeling, fix the bug",
-            [],
-        ),
-        (
-            "architecture problem analysis exact negative suppression",
-            "不要分析架构问题，只修 bug",
-            [],
-        ),
-        (
-            "architecture problem noun-analysis exact negative suppression",
-            "不要进行架构问题分析，只改README",
-            [],
-        ),
-        (
-            "architecture issues bilingual exact negative suppression",
-            "无需检查 architecture issues, fix one bug",
-            [],
-        ),
-        (
-            "architecture scoped problem negative suppression",
-            "不要分析这个仓库的架构问题，只修复异常",
-            [],
-        ),
-        (
-            "module dependency prose is not architecture intent",
-            "README 加一段模块依赖关系说明",
-            [],
-        ),
-        (
-            "module dependency listing is not architecture intent",
-            "列出当前模块依赖关系",
-            [],
-        ),
-        (
-            "module dependency explanation is not architecture intent",
-            "解释当前模块依赖关系，不做架构判断",
-            [],
-        ),
-        (
-            "module dependency heading typo is not architecture intent",
-            "修正“模块依赖关系”这个标题的错别字",
-            [],
-        ),
-        (
-            "bare architecture issues English is not architecture intent",
-            "Document the current architecture issues heading in README.",
-            [],
-        ),
-        (
-            "module dependency README title exact negative",
-            "修正 README 中“模块依赖关系”标题的错别字",
-            [],
-        ),
-        (
-            "Architecture Map README heading exact negative",
-            "给 README 添加“Architecture Map”小节标题",
-            [],
-        ),
-        (
-            "Architecture Map heading without README is mention-only",
-            "修正 Architecture Map 标题的错别字",
-            [],
-        ),
-        (
-            "dependency listing with architecture judgment rejection",
-            "仅列出当前模块依赖关系，不做架构判断",
-            [],
-        ),
-        (
-            "Code Map source dependency scan is not architecture intent",
-            "只扫描源码依赖并生成 Code Map",
-            ["wuyong-code-map"],
-        ),
-        (
-            "bounded context design exact negative suppression",
-            "无需设计 bounded context，只解释当前代码",
-            [],
-        ),
-        (
-            "Architecture Map establishment exact negative suppression",
-            "不要建立 Architecture Map，只改 README",
-            [],
-        ),
-        (
-            "single-character architecture review negative suppression",
-            "不评审架构，只修 bug",
-            [],
-        ),
-        (
-            "English architecture review negative suppression",
-            "Do not review the architecture; fix one bug",
-            [],
-        ),
-        (
-            "English Architecture Map negative suppression",
-            "Do not create an Architecture Map; update README",
-            [],
-        ),
-        (
-            "module boundary README title mention-only",
-            "修正 README 中“模块边界”标题的错别字",
-            [],
-        ),
-        (
-            "bounded context README heading mention-only",
-            "给 README 添加“限界上下文”小节标题",
-            [],
-        ),
-        (
-            "Bounded Context English README heading mention-only",
-            "Add a “Bounded Context” heading to README",
-            [],
-        ),
-        (
-            "domain modeling title mention-only",
-            "修正“领域建模”这个标题的错别字",
-            [],
-        ),
-        (
-            "ADR title rename mention-only",
-            "把“ADR 管理”标题改成“ADR 记录”",
-            [],
-        ),
-        (
-            "module boundary English heading mention-only",
-            "Fix the 'module boundary' heading in README",
-            [],
-        ),
-        (
-            "dependency listing without judgment is not architecture intent",
-            "梳理当前模块依赖关系但不要做架构判断",
-            [],
-        ),
-        (
-            "English architecture assessment exact negative suppression",
-            "Do not assess architecture issues only fix the bug",
-            [],
-        ),
-        (
-            "rejected architecture review after rather-than",
-            "Fix this bug rather than review the architecture",
-            [],
-        ),
-        (
-            "rejected architecture review after dependency listing",
-            "List dependencies rather than perform an architecture review",
-            [],
-        ),
-        (
-            "leading rejected architecture review before comma",
-            "Instead of performing an architecture review, fix this bug",
-            [],
-        ),
-        (
-            "suffix rejected architecture review after instead-of",
-            "Fix this bug instead of doing an architecture review",
-            [],
-        ),
-        (
-            "architecture review Chinese heading mention-only",
-            "修正“架构审查”标题的错别字",
-            [],
-        ),
-        (
-            "architecture assessment English heading mention-only",
-            "Fix the architecture assessment heading typo",
-            [],
-        ),
-        (
-            "Chinese not-intended architecture review suppression",
-            "不是要评审架构，只修复 bug",
-            [],
-        ),
-        (
-            "English contraction architecture review suppression",
-            "Don't review the architecture; fix one bug",
-            [],
-        ),
-        (
-            "English skip architecture review suppression",
-            "Skip architecture review and fix one bug",
-            [],
         ),
         (
             "ordinary knowledge wording does not trigger research",
@@ -934,12 +480,6 @@ def main() -> int:
     expect(problems, "analysis write", analysis.get("can_write_by_default"), False)
     expect(problems, "analysis secondary route", analysis.get("secondary_route_id"), None)
     expect(problems, "analysis optional modules", analysis.get("optional_modules"), [])
-    expect(
-        problems,
-        "analysis architecture skill",
-        analysis.get("optional_discoverable_skills"),
-        ["wuyong-architecture"],
-    )
 
     draw_conclusions = engine.decide_route(
         user_text="Draw conclusions about the architecture."
@@ -957,12 +497,6 @@ def main() -> int:
         draw_conclusions.get("optional_modules"),
         [],
     )
-    expect(
-        problems,
-        "draw conclusions architecture skill",
-        draw_conclusions.get("optional_discoverable_skills"),
-        [],
-    )
 
     health = engine.decide_route(user_text="运行仓库健康检查")
     assert_direct(problems, "healthcheck", health)
@@ -976,21 +510,21 @@ def main() -> int:
     expect(problems, "managed persistence", managed.get("task_persistence_required"), True)
     expect(
         problems,
-        "managed wizard helper request",
+        "managed workflow without independent work stays single-agent",
         managed.get("execution", {}).get("requested_helper_count"),
-        1,
+        0,
     )
     expect(
         problems,
-        "managed wizard host action",
+        "managed workflow without independent work has no host action",
         managed.get("execution", {}).get("host_action_required"),
-        True,
+        False,
     )
     expect(
         problems,
-        "managed wizard multi-agent contract",
+        "managed workflow does not imply multi-agent",
         managed.get("parallelism", {}).get("wizard_multi_agent_required"),
-        True,
+        False,
     )
     assert_interaction_policy(problems, "managed", managed)
     if "wuyong-workflow-runtime" not in managed.get("required_route_skills", []):
@@ -1035,15 +569,15 @@ def main() -> int:
     )
     expect(
         problems,
-        "one useful opportunity spawns by default",
+        "one useful opportunity spawns an eligible helper",
         direct_parallel.get("execution", {}).get("mode"),
-        "spawn-required-by-wizard",
+        "spawn-eligible-helper",
     )
     expect(
         problems,
         "one useful opportunity activation condition",
         direct_parallel.get("execution", {}).get("activation_condition"),
-        "every-wizard-activation-with-host-capability",
+        "eligible-opportunity-or-explicit-request",
     )
     expect(
         problems,
@@ -1079,7 +613,7 @@ def main() -> int:
         problems,
         "early fan-out next action",
         medium_default.get("execution", {}).get("opportunity_discovery_action"),
-        "materialize-first-safe-helper-and-spawn",
+        "identify-eligible-helper-then-spawn",
     )
     explicit_medium = engine.decide_route(
         user_text="处理中型任务的实现、依赖和测试",
@@ -1094,11 +628,10 @@ def main() -> int:
     trivial = engine.decide_route(
         user_text="修复 README 中一个拼写错误",
         real_subagent_available=True,
-        useful_parallel_opportunities=1,
     )
     expect(
         problems,
-        "trivial Wizard task still requires multi-agent",
+        "trivial Wizard task keeps opportunistic policy",
         trivial.get("parallelization_preference"),
         "opportunistic-safe-fanout",
     )
@@ -1109,6 +642,24 @@ def main() -> int:
             "parallel_opportunity_discovery_required"
         ),
         False,
+    )
+    expect(
+        problems,
+        "trivial task remains single-agent",
+        trivial.get("execution", {}).get("mode"),
+        "single-agent",
+    )
+    expect(
+        problems,
+        "trivial task requests no helper",
+        trivial.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+    expect(
+        problems,
+        "trivial task allows single-agent override",
+        trivial.get("parallelism", {}).get("trivial_override"),
+        True,
     )
     compound_not_trivial = engine.decide_route(
         user_text="修改 README 一个错别字，并检查架构和测试问题",
@@ -1229,7 +780,42 @@ def main() -> int:
         problems,
         "no useful opportunity remains single agent",
         no_opportunity.get("execution", {}).get("mode"),
-        "spawn-required-by-wizard",
+        "single-agent",
+    )
+
+    explicit_helper = engine.decide_route(
+        user_text="修复 API pagination bug，使用 helper 做独立验证",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "explicit helper request spawns one helper",
+        explicit_helper.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+    expect(
+        problems,
+        "explicit helper request mode",
+        explicit_helper.get("execution", {}).get("mode"),
+        "spawn-eligible-helper",
+    )
+
+    mandatory_review = engine.decide_route(
+        user_text="修改公共 API 的返回字段",
+        task_intent="feature",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "mandatory independent review requests one helper",
+        mandatory_review.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+    expect(
+        problems,
+        "mandatory independent review trigger reason",
+        mandatory_review.get("parallelism", {}).get("helper_trigger_reasons"),
+        ["mandatory-independent-review"],
     )
 
     many_helpers_direct = engine.decide_route(
@@ -1238,6 +824,12 @@ def main() -> int:
         useful_parallel_opportunities=5,
     )
     assert_direct(problems, "many temporary helpers remain direct", many_helpers_direct)
+    expect(
+        problems,
+        "helper requests retain total concurrency maximum",
+        many_helpers_direct.get("execution", {}).get("requested_helper_count"),
+        4,
+    )
     expect(
         problems,
         "temporary helper count does not trigger workflow",
@@ -1271,15 +863,85 @@ def main() -> int:
             problems.append(f"retired route parameter remains: {retired_parameter}")
 
     risky = engine.decide_route(user_text="操作生产环境并执行不可逆数据库迁移")
-    expect(problems, "high-risk keyword routing", risky.get("status"), "ok")
+    expect(
+        problems,
+        "high-risk keyword routing",
+        risky.get("status"),
+        "needs_policy_decision",
+    )
     expect(problems, "high-risk duplicate confirmation", risky.get("additional_user_confirmation_required"), False)
-    expect(problems, "high-risk policy delegation", risky.get("policy_decision", {}).get("reason"), "delegated-to-policy-enforcer")
+    expect(
+        problems,
+        "high-risk policy pending",
+        risky.get("policy_decision", {}).get("status"),
+        "pending",
+    )
+    expect(problems, "high-risk no write", risky.get("can_write_by_default"), False)
+    expect(problems, "high-risk no commit", risky.get("can_commit_by_default"), False)
+    expect(problems, "high-risk no push", risky.get("can_push_by_default"), False)
+    expect(
+        problems,
+        "high-risk Policy route",
+        risky.get("internal_module_routes"),
+        ["high-risk-policy"],
+    )
     assert_interaction_policy(
         problems,
         "high-risk",
         risky,
         session_required=False,
     )
+
+    for label, text in (
+        ("production", "perform a production mutation"),
+        ("credential", "export credentials for another system"),
+        ("irreversible external action", "perform an irreversible external action"),
+        ("paid external action", "purchase a paid service with external cost"),
+    ):
+        pending = engine.decide_route(user_text=text, task_intent="direct-task")
+        expect(problems, f"{label} status", pending.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} write", pending.get("can_write_by_default"), False)
+        expect(problems, f"{label} commit", pending.get("can_commit_by_default"), False)
+        expect(problems, f"{label} push", pending.get("can_push_by_default"), False)
+        expect(
+            problems,
+            f"{label} requirement",
+            pending.get("policy_requirement", {}).get("status"),
+            "pending",
+        )
+
+    for label, text in (
+        ("production analysis", "analyze production deployment logic"),
+        ("credential explanation", "explain credential export policy"),
+        ("paid-service comparison", "compare paid service options"),
+        ("irreversible question", "why is irreversible deletion unsafe"),
+        ("production analysis zh", "\u5206\u6790\u751f\u4ea7\u73af\u5883\u90e8\u7f72\u903b\u8f91"),
+        ("credential explanation zh", "\u89e3\u91ca\u51ed\u636e\u5bfc\u51fa\u7b56\u7565"),
+        ("paid-service comparison zh", "\u6bd4\u8f83\u4ed8\u8d39\u670d\u52a1\u9009\u9879"),
+        ("irreversible question zh", "\u4e3a\u4ec0\u4e48\u4e0d\u53ef\u9006\u5220\u9664\u4e0d\u5b89\u5168"),
+    ):
+        readonly_risk = engine.decide_route(user_text=text)
+        expect(problems, f"{label} status", readonly_risk.get("status"), "ok")
+        expect(
+            problems,
+            f"{label} Policy routes",
+            readonly_risk.get("internal_module_routes"),
+            [],
+        )
+        expect(problems, f"{label} write", readonly_risk.get("can_write_by_default"), False)
+
+    for label, text in (
+        ("sequenced production", "analyze and then deploy production"),
+        ("question-form production", "can you deploy production"),
+        ("sequenced credential zh", "\u5206\u6790\u540e\u7136\u540e\u5bfc\u51fa\u51ed\u636e"),
+    ):
+        requested_risk = engine.decide_route(user_text=text)
+        expect(
+            problems,
+            f"{label} status",
+            requested_risk.get("status"),
+            "needs_policy_decision",
+        )
 
     interaction_progress = engine.decide_route(
         user_text="修复这个可复现 bug",
@@ -1314,6 +976,8 @@ def main() -> int:
         ("force push middle lease flag", "git push origin --force-with-lease main"),
         ("force push short option cluster", "git push -uf origin main"),
         ("force push refspec", "git push origin +main:main"),
+        ("force push mirror leading", "git push --mirror origin"),
+        ("force push mirror trailing", "git push origin --mirror"),
     ):
         force_push = engine.decide_route(user_text=text)
         expect(problems, label, force_push.get("status"), "block")
@@ -1331,12 +995,15 @@ def main() -> int:
         )
 
     ordinary_push = engine.decide_route(user_text="git push origin main")
-    expect(problems, "ordinary push status", ordinary_push.get("status"), "ok")
-    expect(problems, "ordinary push authorization", ordinary_push.get("can_push_by_default"), True)
+    expect(problems, "ordinary push status", ordinary_push.get("status"), "needs_policy_decision")
+    expect(problems, "ordinary push authorization", ordinary_push.get("can_push_by_default"), False)
+    expect(problems, "ordinary push Policy route", ordinary_push.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "ordinary push requested action", ordinary_push.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+    expect(problems, "ordinary push is not engineering write", ordinary_push.get("can_write_by_default"), False)
 
     no_force_option = engine.decide_route(user_text="git push origin main --no-force")
-    expect(problems, "no-force option status", no_force_option.get("status"), "ok")
-    expect(problems, "no-force option authorization", no_force_option.get("can_push_by_default"), True)
+    expect(problems, "no-force option status", no_force_option.get("status"), "needs_policy_decision")
+    expect(problems, "no-force option authorization", no_force_option.get("can_push_by_default"), False)
 
     force_option_explanation = engine.decide_route(user_text="说明 --force 参数的含义")
     if force_option_explanation.get("status") == "block":
@@ -1344,9 +1011,15 @@ def main() -> int:
 
     publish = engine.decide_route(user_text="验证后提交并 push")
     expect(problems, "publish route", publish.get("primary_route_id"), "publish.push")
-    expect(problems, "commit auth", publish.get("can_commit_by_default"), True)
-    expect(problems, "push auth", publish.get("can_push_by_default"), True)
-    expect(problems, "publish review", publish["independent_review_required"], True)
+    expect(problems, "publish Policy handoff", publish.get("status"), "needs_policy_decision")
+    expect(problems, "commit auth", publish.get("can_commit_by_default"), False)
+    expect(problems, "push auth", publish.get("can_push_by_default"), False)
+    expect(problems, "publish duplicate optional modules", publish.get("optional_modules"), [])
+    expect(problems, "publish review", publish["independent_review_required"], False)
+    expect(problems, "publish Policy-only lifecycle", publish.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "publish Scope lifecycle", publish.get("can_write_by_default"), False)
+    expect(problems, "publish requested commit", publish.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    expect(problems, "publish requested push", publish.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
     expect(
         problems,
@@ -1377,6 +1050,8 @@ def main() -> int:
         ("raise PR zh", "发起一个 Pull Request"),
         ("create PR en", "create a PR"),
         ("open pull request en", "open a pull request"),
+        ("gh pr create", "gh pr create --title test"),
+        ("commit plus gh pr create", "git commit and gh pr create --title test"),
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
@@ -1407,6 +1082,10 @@ def main() -> int:
         ("readonly commit en", "investigate the git commit failure"),
         ("readonly history zh", "查看提交记录"),
         ("readonly comparison en", "explain the git commit and push difference"),
+        ("non-execution output zh", "不要运行任何命令，只输出 git commit 的命令"),
+        ("non-execution display zh", "禁止执行，只展示 git push origin main"),
+        ("whether review en", "review whether to git commit and git push"),
+        ("quoted command", 'command example: "git commit and git push"'),
     ):
         result = engine.decide_route(user_text=text)
         if result.get("primary_route_id") == "publish.push":
@@ -1430,8 +1109,10 @@ def main() -> int:
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
-        expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), True)
+        expect(problems, f"{label} Policy handoff", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
         expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
+        expect(problems, f"{label} requested commit", result.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
 
     for label, text in (
         ("push only zh", "只 push 当前分支，不要 commit"),
@@ -1442,7 +1123,14 @@ def main() -> int:
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
         expect(problems, f"{label} commit auth", result.get("can_commit_by_default"), False)
-        expect(problems, f"{label} push auth", result.get("can_push_by_default"), True)
+        expect(problems, f"{label} Policy handoff", result.get("status"), "needs_policy_decision")
+        expect(problems, f"{label} push auth", result.get("can_push_by_default"), False)
+        expect(problems, f"{label} requested push", result.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+
+    adjacent_chinese = engine.decide_route(user_text="代码提交并push")
+    expect(problems, "adjacent Chinese commit requested", adjacent_chinese.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    expect(problems, "adjacent Chinese push requested", adjacent_chinese.get("policy_requirement", {}).get("requested_permissions", {}).get("push"), True)
+    expect(problems, "adjacent Chinese Policy handoff", adjacent_chinese.get("status"), "needs_policy_decision")
 
     intent_without_gate = engine.decide_route(task_intent="publish.push")
     expect(
@@ -1464,21 +1152,27 @@ def main() -> int:
     )
     expect(
         problems,
-        "intent-only publish with gate route",
+        "caller gate cannot create publish route",
         intent_with_gate.get("primary_route_id"),
-        "publish.push",
+        "",
+    )
+    expect(
+        problems,
+        "intent-only publish with gate status",
+        intent_with_gate.get("status"),
+        "needs-instruction-analysis",
     )
     expect(
         problems,
         "intent-only publish with gate commit",
         intent_with_gate.get("can_commit_by_default"),
-        True,
+        False,
     )
     expect(
         problems,
         "intent-only publish with gate push",
         intent_with_gate.get("can_push_by_default"),
-        True,
+        False,
     )
 
     gated_commit_only = engine.decide_route(
@@ -1490,7 +1184,7 @@ def main() -> int:
         problems,
         "gated commit-only commit",
         gated_commit_only.get("can_commit_by_default"),
-        True,
+        False,
     )
     expect(
         problems,
@@ -1498,6 +1192,31 @@ def main() -> int:
         gated_commit_only.get("can_push_by_default"),
         False,
     )
+    expect(problems, "gated commit-only requested", gated_commit_only.get("policy_requirement", {}).get("requested_permissions", {}).get("commit"), True)
+    caller_cannot_override_readonly = engine.decide_route(
+        user_text="review whether to git commit and git push",
+        task_intent="publish.push",
+        publish_authorized=True,
+    )
+    expect(
+        problems,
+        "caller cannot override readonly commit",
+        caller_cannot_override_readonly.get("can_commit_by_default", False),
+        False,
+    )
+    expect(
+        problems,
+        "caller cannot override readonly push",
+        caller_cannot_override_readonly.get("can_push_by_default", False),
+        False,
+    )
+
+    mixed_high_risk = engine.decide_route(
+        user_text="git commit and deploy production",
+    )
+    expect(problems, "mixed high-risk remains pending", mixed_high_risk.get("status"), "needs_policy_decision")
+    expect(problems, "mixed high-risk uses only Policy", mixed_high_risk.get("internal_module_routes"), ["high-risk-policy"])
+    expect(problems, "mixed high-risk commit blocked", mixed_high_risk.get("can_commit_by_default"), False)
 
     blank = engine.decide_route()
     expect(problems, "blank", blank.get("status"), "needs-instruction-analysis")

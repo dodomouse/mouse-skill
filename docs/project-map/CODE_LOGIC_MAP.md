@@ -52,7 +52,10 @@ Instruction Analysis 的方案讨论以事实核验为先：用户判断只作�
 及其 manifest。Store 按 immutable `created_at+session_id` 保留最新 3 组已验证 pair，且只删除 marker
 完整匹配的自身目录。损坏、不完整或无法验证的历史会话和 pending prune 原样保留，返回
 `history_warnings` 并排除轮换计数，不阻断新会话或健康当前会话；旧布局和 Managed canonical state
-不猜测删除。显式更新异常当前会话、当前持久化、根/锁安全及已验证归属后的实际清理失败仍 blocked。
+不猜测删除。当前持久化、根/锁安全及实际清理失败由 CLI 返回 `degraded`、`persistence_status: unavailable`、
+`task_execution: continue` 和原始错误（退出码 0）；宿主停用本任务 Store 调用和 artifact 写入，继续已授权
+工程执行，不重试初始化或补调 finish，不覆盖 Gate 结果。Scope、Policy、Verification、Managed canonical
+持久化约束不变。Store 与 Scope 原子写入保留目标扩展名，避免 Windows 扩展名过滤层跨虚拟卷替换错误；不使用覆盖复制。
 清理预检只读检查候选树，执行前重核候选身份；Context 禁止 secret、raw payload 和私有思维链。
 
 Direct 不创建 task id、Managed snapshot、runtime ledger、worktree 或完整计划；不加载 Workflow

@@ -58,7 +58,8 @@ bounded context/manifest，最后依据实际 Git diff 收口并 finish session�
 二次授权、route 选择、完整计划、task id、Managed snapshot/workflow state 或 reviewer cohort。
 Session Store 按不可变创建顺序保留最新 3 组已验证会话，清理只触碰 marker 一致的自身 namespace。
 缺少配对目录、损坏记录或无法验证的未完成清理原样保留并报告警告，不计入这 3 组；
-当前会话无法保存、根/锁不安全或已验证清理执行失败仍阻断。
+当前会话无法保存、根/锁不安全或清理失败仅停用本任务通用归档并报告原始错误，继续已授权工程执行；
+不再重试初始化或补调 finish，不伪造保存成功或验证 PASS。Scope、Policy、Verification 与 Managed 恢复状态约束保持不变。
 development write task 在 code freeze 后自动执行
 touched-scope Code Map sync 和 material Business Map admission；无 material knowledge 是正常 no-op，显式
 full BUILD 与外部 Business Knowledge research 仍保持按需。目标开销：startup references 0、runtime

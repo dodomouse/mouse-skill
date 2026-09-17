@@ -129,7 +129,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(
             route["wizard_session_persistence"],
             {
-                "required": True,
+                "required": False,
                 "schema_version": "wuyong-wizard-session/v1",
                 "working_directory_rooted": True,
                 "context_root": "codex_context/wizard-sessions",
@@ -137,7 +137,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
                 "retention_count": 3,
                 "retention_order": "created_at_then_session_id_oldest_first",
                 "managed_workflow_state_separate": True,
-                "failure_action": "blocked",
+                "failure_action": "disable_session_store_and_continue",
             },
         )
         self.assertEqual(route["startup_references_loaded"], 0)

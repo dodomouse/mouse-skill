@@ -1923,7 +1923,9 @@ def _session_lock(path: Path) -> Iterator[None]:
 
 def _atomic_write_session(path: Path, session: Mapping[str, Any]) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    # Keep the target extension for extension-sensitive Windows file filters.
+    # Atomic replacement and persistence failure handling remain mandatory.
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp{path.suffix}")
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     descriptor = os.open(temporary, flags, 0o600)
     try:

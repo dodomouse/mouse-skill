@@ -41,8 +41,16 @@ python3 wizard_session_store.py finish \
 ```
 
 `start` 在其他任务动作前执行；用户输入边界、重要进度、验证结果和最终报告前执行 checkpoint，
-最终报告前用 `finish` 收口。当前 session 自身的创建、checkpoint、finish 失败，store 根/锁安全失败，
-以及已验证归属并进入实际清理后的失败仍返回 `blocked`，不得把未保存状态报告为成功。
+Store 可用时在最终报告前用 `finish` 收口。通用归档不构成任务门禁：当前 session 的创建、checkpoint、
+finish、store 根/锁安全或实际清理失败时，CLI 返回 `status: degraded`、`persistence_status: unavailable`、
+`task_execution: continue`、`next_action: disable_session_store_for_current_task`、原始 `detail` 与
+`operation/errno/winerror`，退出码 0。宿主必须读取结构化结果，停用本任务后续 Store 调用及 artifact 写入，
+继续已授权工程任务；不反复初始化、不补调 finish，不向不安全存储写入或删除。库 API 仍抛出错误，
+未保存状态不得报告成功。归档退出码不构成 Verification PASS，Managed canonical persistence 不适用此降级。
+
+原子写入在目标同目录使用保留目标扩展名的临时文件，避免扩展名敏感 Windows 文件过滤层把 `.tmp`
+和 `.json/.md` 分到不同虚拟卷而触发 WinError 17。仍使用 `os.replace`；失败不降级为覆盖复制，保留
+原有完整性和路径检查。部分 checkpoint 或清理结果可能不完整，后续按历史校验处理，不伪造完成状态。
 
 ## 最近三次保留合同
 
@@ -56,7 +64,8 @@ python3 wizard_session_store.py finish \
 - 已有旧布局不会自动迁移或纳入三次保留；需要迁移时必须另行设计显式、可验证的迁移合同。
 
 `history_warnings` 的每项包含 `session_id`、`phase`（`discovery|pending_prune`）、`detail` 与
-`action: preserved`。warning 仅报告被保留的历史记录，不能掩盖当前 session 或真实清理失败。
+`action: preserved`。warning 仅报告被保留的历史记录；当前 session 或真实清理失败由顶层 `degraded`
+单独报告，不能伪报为已保存或已清理。
 
 每个 artifact 文件上限 64 MiB、每个 session 合计上限 256 MiB；更大或受限材料必须使用已有的
 专用 Artifact/平台能力，不能放宽本 store 的边界。

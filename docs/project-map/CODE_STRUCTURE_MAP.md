@@ -175,7 +175,8 @@ Provider 原始输出先转成 Candidate Bundle，不能直接写入 Code Map、
 `session-store/` 是每次 Wizard 激活都会调用的未注册 package：在工作目录下创建相同 `session_id`
 的 Context/Artifact pair，使用跨进程锁、原子控制文件、不可变 marker、基础 secret scan 与可恢复
 prune intent；按 `created_at+session_id` 只保留最新 3 组。它只删除自身 namespace 中 marker 完整
-匹配的 session，未知/损坏目录 fail closed；不分配 task id，不提供 Resume/CAS workflow state，
+匹配的 session，未知/损坏目录原样保留；归档故障只停用本任务 Store，不阻断已授权工程执行。
+不分配 task id，不提供 Resume/CAS workflow state，
 也不删除 Managed Workflow canonical state。
 
 `agent-context/` 是 Direct Execution 可用的只读、stdout-only Map 切片 package：按当前

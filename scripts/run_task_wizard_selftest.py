@@ -32,7 +32,7 @@ CORE_CONTRACT = (
 )
 DIRECT_MINIMAL_LOAD = (
     "runtime_modules_loaded: 0",
-    "runtime_artifacts_created: wizard-session-pair",
+    "runtime_artifacts_created: wizard-session-pair-if-available",
     "task_id_created: false",
     "task_context_loaded: false",
     "workflow_loaded: false",

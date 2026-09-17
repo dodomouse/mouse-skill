@@ -21,7 +21,7 @@ high_risk_policy_gate: true
 completion_authority: verification_gate
 publish_requires_explicit_authorization: true
 explicit_commit_push_execution: direct_native_git
-wizard_session_persistence: required
+wizard_session_persistence: best_effort
 wizard_session_retention: 3
 ```
 
@@ -67,7 +67,11 @@ Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization B
 `internal-runtime/session-store/wizard_session_store.py start --working-directory <cwd> --context-summary <bounded-summary>`；
 保存目标、决策、进度、验证和下一步等 context-safe 摘要，并把可观察的中间产物写入返回的本次
 artifact `files/`。用户输入边界、重要进度与验证后执行 `checkpoint`，最终报告前执行 `finish`。
-不得保存 secret、raw payload 或私有思维链；当前会话持久化、根/锁安全或已验证归属后清理失败仍 `blocked`。
+不得保存 secret、raw payload 或私有思维链。通用归档不是任务门禁：创建、checkpoint、finish、根/锁安全或清理失败时，
+CLI 返回 `status: degraded`、`persistence_status: unavailable`、`task_execution: continue` 和原始错误，退出码为 0；
+立即停用本任务后续 Store 调用及其 artifact 写入，不反复初始化、不补调 finish、不向故障/不安全路径继续写入或删除。
+继续已授权的编码、编译、运行和验证；在最终报告说明归档未保存，不能以 Store 退出码宣称验证 PASS。
+Scope、Policy、Verification 与已准入 Managed canonical persistence 的强约束保持不变。
 Store 按 `created_at+session_id` 保留最新 3 组已验证 pair；历史异常及未验证 pending prune 原样保留并返回
 `history_warnings`，不计数、不阻断。其他既有目录与 Managed canonical state 不猜测删除。
 
@@ -75,7 +79,7 @@ Direct Execution 是默认路径：
 
 ```yaml
 runtime_modules_loaded: 0
-runtime_artifacts_created: wizard-session-pair
+runtime_artifacts_created: wizard-session-pair-if-available
 session_roots: [codex_context, codex_artifact]
 task_id_created: false
 task_context_loaded: false
@@ -115,7 +119,9 @@ pass | partial | blocked | unverified | waived_by_user
 
 简短报告实际结果/范围、验证状态、跳过项与 residual risk；仅在用户授权时报告 publish 结果。最终可见行必须是在报告完成时采样的 Host-local `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM`，其后无内容。
 
-所有路径先用 Session Store `finish` 保存最终 bounded context、artifact manifest 与 Gate 状态；它不分配 task id、恢复状态或完整计划。Managed 另把 canonical 摘要写 `CONTEXT_ROOT`、raw/二进制证据写 `ARTIFACT_ROOT`。知识仅从稳定有来源材料提 proposal，不自动 verified。
+Store 可用时先尝试 `finish` 保存最终 bounded context、artifact manifest 与 Gate 状态；失败仅报告归档降级，不覆盖真实 Gate 结果。
+本任务已停用 Store 时跳过 finish；不得伪造 session id 或保存成功。它不分配 task id、恢复状态或完整计划。
+Managed 另把 canonical 摘要写 `CONTEXT_ROOT`、raw/二进制证据写 `ARTIFACT_ROOT`，其失败处理不变。知识仅从稳定有来源材料提 proposal，不自动 verified。
 
 ## Canonical implementations
 

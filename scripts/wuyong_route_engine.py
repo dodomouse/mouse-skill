@@ -24,7 +24,7 @@ MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
 MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES = 1
 WIZARD_SESSION_RETENTION = 3
 WIZARD_SESSION_PERSISTENCE = {
-    "required": True,
+    "required": False,
     "schema_version": "wuyong-wizard-session/v1",
     "working_directory_rooted": True,
     "context_root": "codex_context/wizard-sessions",
@@ -32,7 +32,7 @@ WIZARD_SESSION_PERSISTENCE = {
     "retention_count": WIZARD_SESSION_RETENTION,
     "retention_order": "created_at_then_session_id_oldest_first",
     "managed_workflow_state_separate": True,
-    "failure_action": "blocked",
+    "failure_action": "disable_session_store_and_continue",
 }
 AGENT_CONTEXT_ENTRYPOINT = (
     "wuyong-task-wizard/internal-runtime/agent-context/"
@@ -1309,7 +1309,7 @@ def _unique(values: list[str]) -> list[str]:
 def _decision_metadata(
     current_user_interactions: int = 0,
 ) -> dict[str, Any]:
-    """Return conversation UX policy plus the mandatory session-store contract."""
+    """Return conversation UX policy plus the best-effort session-store contract."""
     current = max(0, min(int(current_user_interactions), MAX_USER_INTERACTIONS_PER_TASK))
     return {
         "interaction_policy": {

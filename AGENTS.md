@@ -63,8 +63,11 @@ Instruction Analysis → Risk/Authorization → Native Execution → Verificatio
 重要边界 checkpoint，最终报告前 finish；按不可变创建顺序仅保留最新 3 组已验证 Session Store pair。
 历史损坏、不完整、身份不匹配及无法验证的 pending prune 原样保留并返回 `history_warnings`，不计入
 三组保留、不阻断新任务及有效当前会话，不自动移动、删除或伪造。其他既有目录与 Managed canonical
-state 不猜测删除；当前 session 创建/checkpoint/finish、store 根/锁安全或已验证归属后实际清理失败仍
-必须 `blocked`。Context 不得保存 secret、raw payload 或私有思维链。
+state 不猜测删除。通用归档创建/checkpoint/finish、store 根/锁安全或清理失败返回 `degraded` 与
+`persistence_status: unavailable`，停止本任务后续 Store 调用和相关 artifact 写入；继续已授权工程任务，
+不反复初始化或补调 finish，不把归档退出码计作验证 PASS。报告原始错误及归档缺失，不绕过安全检查或向
+故障路径继续写入/删除。Scope、Policy、Verification 和 Managed canonical persistence 的强约束不变。
+Context 不得保存 secret、raw payload 或私有思维链。
 
 Direct Execution 不创建 task id、Managed snapshot、runtime ledger 或 worktree，不加载 Managed
 Workflow、Task Context、habit、correction 或 knowledge Module，也不例行启动 reviewer。通用 session
@@ -187,5 +190,5 @@ Linux、macOS 与普通 POSIX 工作区直接执行人工维护的 `.source` 正
 `py -3 scripts/run_all_checks_protected.py`；该 wrapper 不放宽测试。无法运行另一平台专项测试时，
 只能记录 SKIP，不得伪造 PASS。
 
-最终答复前先 finish 当前 Wizard session，再使用简体中文列出实际变更、验证命令与结果、地图影响
+最终答复前在 Store 可用时尝试 finish 当前 Wizard session；已降级停用时跳过并报告归档缺失，再使用简体中文列出实际变更、验证命令与结果、地图影响
 及剩余风险。未验证项明确标记 `unverified`。

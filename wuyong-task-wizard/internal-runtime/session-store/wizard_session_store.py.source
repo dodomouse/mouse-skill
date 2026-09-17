@@ -231,7 +231,10 @@ def _atomic_write(path: Path, value: bytes) -> None:
     _ensure_plain_directory(path.parent)
     if path.exists() or path.is_symlink():
         _plain_file_stat(path, label=str(path))
-    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
+    # Extension-sensitive Windows filters can place .tmp and .json/.md on
+    # different virtual volumes even in one directory (WinError 17). Keep
+    # the destination suffix and retain atomic replace; never copy over state.
+    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp{path.suffix}"
     descriptor: int | None = None
     try:
         descriptor = os.open(
@@ -1307,12 +1310,21 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, SessionStoreError) as exc:
         _emit(
             {
-                "status": "blocked",
+                "status": "degraded",
                 "reason": "wizard_session_persistence_failed",
                 "detail": str(exc),
+                "operation": args.command,
+                "errno": getattr(exc, "errno", None),
+                "winerror": getattr(exc, "winerror", None),
+                "persistence_status": "unavailable",
+                "task_execution": "continue",
+                "next_action": "disable_session_store_for_current_task",
             }
         )
-        return 1
+        # This archive is optional operational context, not a task gate. The
+        # failed storage action still raises in the library and is never
+        # reported as persisted, finished, or Verification PASS.
+        return 0
 
 
 if __name__ == "__main__":

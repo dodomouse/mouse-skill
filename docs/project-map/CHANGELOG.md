@@ -3,6 +3,12 @@
 本文件只记录会改变代码结构、执行链、业务能力或地图事实的仓库变更。它是地图事实账本，
 不是每次普通修改的强制流水账、release note，也不替代 Git 历史。
 
+## 2026-09-17：Wizard 通用归档故障降级与 Windows 原子替换修复（4.24.3）
+
+- Session Store 与 Scope 临时文件保留目标扩展名，修复本机可复现的同目录 `.tmp` → `.json` WinError 17；保留原子替换，不以覆盖复制削弱持久化。
+- 通用归档在创建、checkpoint、finish、根/锁或清理失败时返回结构化降级结果，宿主停用本任务 Store 并继续已授权工程执行；归档失败不冒充保存成功、不覆盖验证结果。
+- Scope、Policy、Verification 与 Managed canonical persistence 约束保持不变。更新逻辑图、业务图及入口合同，结构图同步说明归档边界；结构拓扑未变。
+
 ## 2026-09-17：Wizard 历史异常不再阻断新任务（4.24.1）
 
 - Session Store 将历史归属/完整性检查失败与实际清理失败分开：异常历史及无法验证的 pending prune 原样保留、返回 `history_warnings`、排除最新三组计数；新任务和健康当前会话可以继续。

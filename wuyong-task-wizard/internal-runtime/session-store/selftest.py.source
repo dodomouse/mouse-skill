@@ -124,7 +124,21 @@ def write_prune_intent(store, session):
         write_integrity_json(directory / ".prune-intent.json", intent)
 
 
-def historical_anomaly_cases(store, working, base_time, problems, cases, skips):
+def symlinks_available(working, skips):
+    probe = working / "symlink-capability-probe"
+    try:
+        probe.symlink_to(working, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314 and exc.errno not in {errno.EPERM, errno.ENOTSUP}:
+            raise
+        skips.append("真实符号链接用例（历史目录、pending prune、当前 artifact 与 workspace）：宿主无创建权限或不支持")
+        return False
+    else:
+        probe.unlink()
+        return True
+
+
+def historical_anomaly_cases(store, working, base_time, problems, cases, skips, can_link=True):
     working.mkdir()
     broken_paths = []
     expected = []
@@ -135,6 +149,8 @@ def historical_anomaly_cases(store, working, base_time, problems, cases, skips):
         "surrogate-marker", "deeply-nested-marker-json", "unhashable-state-status",
         "missing-artifact-files-directory", "artifact-files-is-regular-file",
     )
+    if not can_link:
+        variants = tuple(item for item in variants if item != "linked-context-directory")
     if os.name == "posix":
         probe = working / os.fsdecode(b"filename-probe-\xff")
         try:
@@ -281,7 +297,7 @@ def warning_encoding_case(store, working, base_time, problems, cases):
     cases.append("surrogateescape-history-warning-serializes-as-utf8")
 
 
-def pending_prune_cases(store, working, base_time, problems, cases):
+def pending_prune_cases(store, working, base_time, problems, cases, can_link=True):
     working.mkdir()
     bad_paths = []
     expected = []
@@ -294,6 +310,8 @@ def pending_prune_cases(store, working, base_time, problems, cases):
         "surrogate-intent", "deeply-nested-intent-json", "unhashable-intent-binding",
     )
     for index, variant in enumerate(variants):
+        if variant == "linked-prune-content" and not can_link:
+            continue
         session = store.start_session(
             working, "interrupted prune fixture", _now=base_time + timedelta(seconds=index),
             _nonce=f"{index + 300:012x}",
@@ -443,7 +461,7 @@ def pending_prune_cases(store, working, base_time, problems, cases):
     cases.append("pending-identity-change-after-preflight-remains-fail-closed")
 
 
-def current_boundary_cases(store, working, base_time, problems, cases):
+def current_boundary_cases(store, working, base_time, problems, cases, can_link=True):
     working.mkdir()
     current = store.start_session(working, "active boundary test", _now=base_time, _nonce="000000000700")
     context, artifact = session_pair(current)
@@ -461,6 +479,9 @@ def current_boundary_cases(store, working, base_time, problems, cases):
     check(listed["session_count"] == 1, "failed start left an incomplete session", problems)
     for unsafe_id in ("../outside", current["session_id"] + "/child"):
         expect_failure(store, lambda sid=unsafe_id: store.checkpoint_session(working, sid, "safe summary"), problems, "session path traversal")
+    cases.append("current-persistence-and-path-traversal-remain-fail-closed")
+    if not can_link:
+        return
     external = working / "external-content.txt"
     external.write_text("must not be followed or changed\n", encoding="utf-8")
     artifact_link = artifact / "files" / "external.txt"
@@ -475,6 +496,67 @@ def current_boundary_cases(store, working, base_time, problems, cases):
     cases.append("current-persistence-and-path-boundaries-remain-fail-closed")
 
 
+def nonblocking_archive_cases(store, working, problems, cases):
+    working.mkdir()
+    original_replace = os.replace
+
+    def extension_filtered_replace(source, target):
+        if Path(source).suffix != Path(target).suffix:
+            error = OSError(errno.EXDEV, "extension-sensitive virtual volume")
+            error.winerror = 17
+            raise error
+        return original_replace(source, target)
+
+    with mock.patch.object(store.os, "replace", side_effect=extension_filtered_replace):
+        started = store.start_session(working, "filtered filesystem lifecycle")
+        store.checkpoint_session(working, started["session_id"], "checkpoint saved")
+        finished = store.checkpoint_session(working, started["session_id"], final_status="pass")
+        check(finished["status"] == "finished", "extension-preserving lifecycle failed", problems)
+    cases.append("extension-sensitive-volume-start-checkpoint-finish")
+
+    commands = (
+        ["start", "--context-summary", "safe summary"],
+        ["checkpoint", "--session-id", started["session_id"]],
+        ["finish", "--session-id", started["session_id"], "--status", "pass"],
+        ["list"],
+    )
+    for failure in (OSError(errno.EXDEV, "cross-volume replace"),
+                    PermissionError("archive unavailable"),
+                    store.SessionStoreError("unsafe root or lock")):
+        for command in commands:
+            with mock.patch.object(store, "_store_roots", side_effect=failure), mock.patch.object(store, "_emit") as emit:
+                code = store.main([*command, "--working-directory", str(working)])
+            result = emit.call_args.args[0]
+            check(code == 0 and result["status"] == "degraded"
+                  and result["persistence_status"] == "unavailable"
+                  and result["task_execution"] == "continue"
+                  and result["next_action"] == "disable_session_store_for_current_task"
+                  and result["operation"] == command[0]
+                  and "final_status" not in result,
+                  f"archive failure blocked or claimed completion: {result}", problems)
+
+    for operation in ("_commit_checkpoint", "_prune_session", "_cleanup_pending_session"):
+        # Exercise real failures after entering storage, including retention.
+        extra = working / operation
+        extra.mkdir()
+        for _ in range(3):
+            prior = store.start_session(extra, "retention fixture")
+        if operation == "_cleanup_pending_session":
+            write_prune_intent(store, prior)
+        with mock.patch.object(store, operation, side_effect=PermissionError("injected storage failure")), mock.patch.object(store, "_emit") as emit:
+            code = store.main(["start", "--working-directory", str(extra), "--context-summary", "continue task"])
+        check(code == 0 and emit.call_args.args[0]["status"] == "degraded",
+              f"{operation} failure blocked task", problems)
+    cases.append("archive-cli-degrades-storage-lock-and-cleanup-errors-without-false-pass")
+
+    context, artifact = session_pair(started)
+    state_before = tree_snapshot((context, artifact))
+    with mock.patch.object(store.os, "replace", side_effect=OSError(errno.EXDEV, "still unavailable")):
+        expect_failure(store, lambda: store._atomic_write(context / "state.json", b"invalid"), problems, "no non-atomic fallback")
+    check(tree_snapshot((context, artifact)) == state_before, "replace failure overwrote durable state", problems)
+    cases.append("failed-atomic-replace-preserves-state")
+
+
 def main() -> int:
     store = load_source()
     problems: list[str] = []
@@ -484,6 +566,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="wizard-session-store-") as directory:
         working = Path(directory).resolve()
+        can_link = symlinks_available(working, skips)
         foreign_context = working / "codex_context" / "foreign-layout"
         foreign_artifact = working / "codex_artifact" / "foreign-layout"
         foreign_context.mkdir(parents=True)
@@ -662,10 +745,11 @@ def main() -> int:
         check(tree_snapshot((corrupt_context, corrupt_artifact)) == corrupt_before, "corrupt marker directories were modified", problems)
         cases.append("corrupt-marker-preserved-with-warning")
 
-        historical_anomaly_cases(store, working / "history-cases", base_time, problems, cases, skips)
+        historical_anomaly_cases(store, working / "history-cases", base_time, problems, cases, skips, can_link)
         warning_encoding_case(store, working / "warning-encoding-case", base_time, problems, cases)
-        pending_prune_cases(store, working / "pending-cases", base_time, problems, cases)
-        current_boundary_cases(store, working / "current-boundary-cases", base_time, problems, cases)
+        pending_prune_cases(store, working / "pending-cases", base_time, problems, cases, can_link)
+        current_boundary_cases(store, working / "current-boundary-cases", base_time, problems, cases, can_link)
+        nonblocking_archive_cases(store, working / "nonblocking-cases", problems, cases)
 
     check(SOURCE.read_bytes() == TARGET.read_bytes(), "source/runtime projection differs", problems)
     cases.append("source-projection-parity")

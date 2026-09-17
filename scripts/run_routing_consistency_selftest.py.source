@@ -330,12 +330,13 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
         problems.append("ordinary task unexpectedly creates Managed runtime artifacts")
     session_persistence = direct.get("wizard_session_persistence", {})
     if (
-        session_persistence.get("required") is not True
+        session_persistence.get("required") is not False
+        or session_persistence.get("failure_action") != "disable_session_store_and_continue"
         or session_persistence.get("retention_count") != 3
         or session_persistence.get("context_root") != "codex_context/wizard-sessions"
         or session_persistence.get("artifact_root") != "codex_artifact/wizard-sessions"
     ):
-        problems.append("ordinary task lost mandatory three-session persistence")
+        problems.append("ordinary task lost best-effort three-session archive contract")
     if direct.get("startup_references_loaded") != 0:
         problems.append("ordinary task loads startup references")
 

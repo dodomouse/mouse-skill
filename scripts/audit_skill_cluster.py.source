@@ -332,7 +332,7 @@ def audit_wizard_contract(problems: list[dict[str, str]]) -> None:
             "publish_requires_explicit_authorization: true",
             "startup_references_loaded: 0",
             "runtime_modules_loaded: 0",
-            "runtime_artifacts_created: wizard-session-pair",
+            "runtime_artifacts_created: wizard-session-pair-if-available",
             "wizard_session_retention: 3",
         ),
         "wuyong-task-wizard/SKILL.md",

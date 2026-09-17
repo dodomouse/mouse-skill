@@ -170,6 +170,25 @@ def acceptance_pass(repo: Path) -> tuple[str, dict]:
 
 
 class ScopeDriftTests(unittest.TestCase):
+    def test_atomic_session_write_preserves_extension_and_failure_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scope.json"
+            original_replace = os.replace
+
+            def filtered_replace(source, target):
+                if Path(source).suffix != Path(target).suffix:
+                    raise OSError(18, "extension-sensitive virtual volume")
+                return original_replace(source, target)
+
+            with mock.patch.object(guard.git_scope.os, "replace", side_effect=filtered_replace):
+                guard.git_scope._atomic_write_session(path, {"baseline": "preserved"})
+            before = path.read_bytes()
+            with mock.patch.object(guard.git_scope.os, "replace", side_effect=PermissionError("denied")):
+                with self.assertRaises(PermissionError):
+                    guard.git_scope._atomic_write_session(path, {"baseline": "changed"})
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
+
     def _legacy_session_payload(self, session: dict) -> dict:
         repository = Path(session["repository_root"])
         baseline = {
