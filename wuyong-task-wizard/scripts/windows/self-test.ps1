@@ -19,6 +19,10 @@ function Invoke-Python3 {
 foreach ($relative in @(
   "SKILL.md",
   "VERSION",
+  "references\natural-prose.md",
+  "internal-runtime\natural-prose\natural_prose.py",
+  "internal-runtime\natural-prose\naturalness_rules.py",
+  "internal-runtime\natural-prose\selftest.py",
   "internal-runtime\agent-context\agent_context.py",
   "internal-runtime\agent-context\agent-context-pack-v1.schema.json",
   "internal-runtime\agent-context\selftest.py",
@@ -34,6 +38,7 @@ foreach ($relative in @(
 }
 
 Invoke-Python3 (Join-Path $skillDir "internal-runtime\agent-context\selftest.py") | Out-Null
+Invoke-Python3 (Join-Path $skillDir "internal-runtime\natural-prose\selftest.py") | Out-Null
 Invoke-Python3 (Join-Path $skillDir "internal-runtime\session-store\selftest.py.source") | Out-Null
 
 $wizard = Get-Content -Raw -Encoding UTF8 (Join-Path $skillDir "SKILL.md")

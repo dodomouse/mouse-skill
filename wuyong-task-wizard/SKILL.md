@@ -25,26 +25,27 @@ wizard_session_persistence: best_effort
 wizard_session_retention: 3
 ```
 
-Wizard 恰好承担 Instruction Analysis、Risk Classification、Authorization Boundary、Optional Runtime Admission、Verification Gate 与 Final Reporting。
+职责仅限六项。
 
 ## 1. Instruction Analysis
 
-从用户指令和工作区事实中确定 Acceptance、授权边界和真实业务歧义。当前任务已授权完成目标所需的工作区内（Git worktree 或普通目录）读写、测试、构建、格式化、codegen 和本任务进程生命周期；只有答案会改变业务结果，或涉及未请求的生产、支付、凭据、不可逆外部动作时才询问一个最小问题。
+从指令和工作区确定 Acceptance、授权及业务歧义。当前任务已授权目标所需的工作区内（Git 或普通目录）读写、测试、构建、格式化、codegen 及本任务进程生命周期；仅当答案改变业务结果，或涉及未请求生产、支付、凭据、不可逆外部动作时询问最小问题。
 
-方案讨论以证据而非迎合为准。用户判断是待验证输入，不默认正确；必须检验前提，报告反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，且不得借挑战改写已授权目标。
+用户判断是待验证输入；方案讨论须检验前提，以证据说明反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，不得借挑战改写已授权目标。
+
+文章、技术说明、介绍文案的生成／润色及去 AI 味任务，默认使用
+[`自然表达`](./references/natural-prose.md)；保留事实和工程证据，短对话不启动文稿工具。
 
 旧名称只由 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 无状态归一化；归一化本身不加载旧组件、创建额外 artifact 或调用外部 provider，进入规范 Wizard 生命周期后仍只创建一组当前 session。
 
 ## 2. Risk Classification
 
-默认低风险 Direct Execution。以下边界提升风险并触发相应的确定性检查：
+默认低风险 Direct Execution；以下边界触发确定性检查：
 
 - 安全、认证、授权、凭据、生产环境或不可逆迁移；
 - 未经当前用户指令授权的 commit、push、publish、外部付费或当前工作区外写入；
 - 公共 API、协议、持久化格式、并发、资源生命周期、状态机、数据迁移或大范围跨模块重构；
 - raw browser credential、当前工作区外 knowledge/context root 或其他真实外部系统风险。
-
-风险分类为验证深度和真正的外部边界提供信号；普通本地可逆工程动作默认已由当前任务授权。
 
 ## 3. Authorization Boundary
 
@@ -119,16 +120,16 @@ pass | partial | blocked | unverified | waived_by_user
 
 简短报告实际结果/范围、验证状态、跳过项与 residual risk；仅在用户授权时报告 publish 结果。最终可见行必须是在报告完成时采样的 Host-local `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM`，其后无内容。
 
-Store 可用时先尝试 `finish` 保存最终 bounded context、artifact manifest 与 Gate 状态；失败仅报告归档降级，不覆盖真实 Gate 结果。
-本任务已停用 Store 时跳过 finish；不得伪造 session id 或保存成功。它不分配 task id、恢复状态或完整计划。
+Store 可用时 `finish` 保存 bounded context、manifest 与 Gate 状态；失败报告归档降级，不覆盖 Gate。
+已停用则跳过，不伪造 session id 或保存成功；Store 无 task id、恢复状态或完整计划。
 Managed 另把 canonical 摘要写 `CONTEXT_ROOT`、raw/二进制证据写 `ARTIFACT_ROOT`，其失败处理不变。知识仅从稳定有来源材料提 proposal，不自动 verified。
 
 ## Canonical implementations
 
 仅按 `../registry/context-pointers.json` 的 `load_when` 读 reference。肯定的绘图意图由路由判断逻辑
-按需加载 `wuyong-diagram-designer`：按需用仓内 DiagramSpec（可版本化的图形规格）的
-validate/patch 入口检查或编辑内容，绘制与交付默认经伴随运行包解析器（负责定位已验证的 Archify
-安装）调用其公开命令；否定或普通任务不得加载该 Module、建图形产物或启动相关子进程。
+按需加载 `wuyong-diagram-designer`：仓内 DiagramSpec 的 validate/patch 入口用于检查或编辑内容；
+绘制与交付默认经伴随运行包解析器调用已验证 Archify 安装的公开命令；否定或普通任务不得加载该 Module、
+建图形产物或启动相关子进程。
 
 - Scope Lock: `internal-runtime/scope-lock/`
 - Every-activation session persistence: `internal-runtime/session-store/`

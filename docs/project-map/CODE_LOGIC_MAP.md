@@ -98,6 +98,16 @@ commit/push 以及 Session Store `finish` 全部结束后才读取 Host OS local
 `系统时间：YYYY-MM-DD HH:MM:SS ±HH:MM` 作为用户可见最后一行；读取失败如实输出 `unavailable`，
 不改变产品任务 Verification 状态，且该行之后不得再输出内容。
 
+## 文章自然表达
+
+文章生成、技术说明、介绍文案和明确去 AI 味任务按条件加载 `references/natural-prose.md`；当前模型负责
+写作，未注册 `natural-prose` 工具只读文稿，报告五类中文表达聚集与精确位置。常用单词不直接构成错误，
+引用、代码及显式事实段不作为表达改写目标；普通短对话不启动文稿工具，工程报告保留验收状态和风险。
+
+`check` 的退出码 0 仅代表扫描完成，提示不构成诊断门禁；`compare` 按顺序核对字面保护，变化返回 1，
+输入错误返回 2。修订保护通过仍保持 `semantic_preservation: unverified`，由模型对照来源复核否定、因果及
+事实归属。工具不自动改文、不检测作者身份、不联网、不建立另一个 Session，最终完成权威仍为 Verification Gate。
+
 ## Diagram Designer
 
 公开 `$wuyong-task-wizard` 接收用户任务后，只有明确绘图意图（diagram intent）命中才按需加载

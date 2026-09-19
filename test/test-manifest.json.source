@@ -1104,6 +1104,25 @@
       ],
       "type": "cross-layer-contract",
       "updated_at": "2026-09-05"
+    },
+    {
+      "case_id": "wizard-natural-prose-001",
+      "type": "behavior",
+      "acceptance": [
+        "Article prose reports grounded wording clusters without treating ordinary words as bans.",
+        "Code, quotations, links, lexical facts and explicit constraints remain protected during wording-only revision.",
+        "The copied stdlib-only runtime executes without mouse-writer and never claims authorship detection or semantic verification."
+      ],
+      "source_change": [
+        "wuyong-task-wizard/internal-runtime/natural-prose/natural_prose.py",
+        "wuyong-task-wizard/internal-runtime/natural-prose/naturalness_rules.py",
+        "wuyong-task-wizard/references/natural-prose.md"
+      ],
+      "test_files": [
+        "wuyong-task-wizard/internal-runtime/natural-prose/selftest.py",
+        "test/test_natural_prose.py"
+      ],
+      "command": "python3 -B wuyong-task-wizard/internal-runtime/natural-prose/selftest.py"
     }
   ],
   "project": "aiskill",

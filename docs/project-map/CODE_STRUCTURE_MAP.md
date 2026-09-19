@@ -113,7 +113,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.24.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.25.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达检查、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -155,6 +155,7 @@ wuyong-task-wizard/internal-runtime/
   provider-hub/
   project-intelligence/
   session-store/
+  natural-prose/
   scope-lock/
   agent-context/
   graph-ir/
@@ -171,6 +172,10 @@ Provider 原始输出先转成 Candidate Bundle，不能直接写入 Code Map、
 
 `project-intelligence/` 只重建 Code Map、Business Map 与 Architecture 的联合查询投影。代码业务
 关联由 Code Map 提供实现观察，Business Map 负责正式接纳；共享图结构继续只使用既有 Graph IR。
+
+`natural-prose/` 是 Wizard 文章生成／润色使用的未注册标准库 package；`naturalness_rules.py` 保存从
+mouse-writer 提炼的表达模式与 Markdown 保护，`natural_prose.py` 提供只读 `check`／`compare`，条件合同
+位于 `references/natural-prose.md`。随 Wizard 安装，无原工程路径、外部模型或持久状态依赖，不拥有完成权限。
 
 `session-store/` 是每次 Wizard 激活都会调用的未注册 package：在工作目录下创建相同 `session_id`
 的 Context/Artifact pair，使用跨进程锁、原子控制文件、不可变 marker、基础 secret scan 与可恢复

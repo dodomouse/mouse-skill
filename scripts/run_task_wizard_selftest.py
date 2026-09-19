@@ -132,6 +132,10 @@ def main() -> int:
 
     selftests = (
         (
+            "Natural Prose",
+            WIZARD / "internal-runtime" / "natural-prose" / "selftest.py",
+        ),
+        (
             "Agent Map Context",
             WIZARD / "internal-runtime" / "agent-context" / "selftest.py",
         ),
