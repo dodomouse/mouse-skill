@@ -111,8 +111,8 @@ test('Route variant decorates only a finite canonical clone with dedicated stati
 
 test('clone-only Route styling retains context and distinguishes start, middle, and end without motion', () => {
   const html = render('dataflow', CASES.dataflow);
-  assert.match(html, /svg\[data-share-route\] \[data-node-id\], svg\[data-share-route\] \[data-edge-from\] \{ opacity: 0\.18; \}/);
-  assert.match(html, /svg\[data-share-route\] \[data-share-route-match\] \{ opacity: 1; \}/);
+  assert.match(html, /svg\[data-share-route\] \[data-node-id\], svg\[data-share-route\] \[data-edge-from\], svg\[data-share-route\] \[data-graph-role=\\?"automatic-crossover-underlay\\?"\] \{ opacity: 0\.18; \}/);
+  assert.match(html, /svg\[data-share-route\] \[data-share-route-match\], svg\[data-share-route\] \[data-graph-role=\\?"automatic-crossover\\?"\]:has\(> \[data-share-route-match\]\) > \[data-graph-role=\\?"automatic-crossover-underlay\\?"\] \{ opacity: 1; \}/);
   assert.match(html, /data-share-route-start[\s\S]*?stroke-dasharray: 5 3/);
   assert.match(html, /data-share-route-middle[\s\S]*?stroke-width: 2\.2/);
   assert.match(html, /data-share-route-end[\s\S]*?stroke-width: 3\.4/);
@@ -127,14 +127,16 @@ test('Route Share Card reuses one 1200x630 variant seam and publishes a truthful
   assert.match(html, /renderShareCard\(\{ routeSnapshot: snapshot \}\)/);
   assert.doesNotMatch(html, /function rasterizeRouteShareCard|routeShareCard:/);
   assert.match(html, /var title = titleNode \? titleNode\.textContent : document\.title;/);
-  assert.match(html, /'Route: ' \+ routeSnapshot\.source\.label \+ ' → ' \+ routeSnapshot\.target\.label \+ ' · ' \+ routeSnapshot\.hops \+ ' directed hops'/);
+  assert.match(html, /viewerCount\('viewer\.export\.card\.routeSummary', routeSnapshot\.hops/);
+  assert.match(html, /source: routeSnapshot\.source\.label/);
+  assert.match(html, /target: routeSnapshot\.target\.label/);
   assert.match(html, /recordExportReceipt\('share-card', blob, false, \{ width: SHARE_CARD_WIDTH, height: SHARE_CARD_HEIGHT \}, 'route', true\)/);
   assert.match(html, /diagramFilename\(\) \+ '-route-share-card\.png'/);
   assert.match(html, /data-last-export-variant/);
   assert.match(html, /data-last-export-route-state-clean/);
   assert.match(html, /clearExportReceipt\(\);[\s\S]*?var snapshot = Archify\.routeProbe/);
   assert.match(html, /function runExport\(format\)[\s\S]*?clearExportReceipt\(\);/);
-  assert.match(html, /var ctx = canvas2dOrThrow\(canvas, 'Share Card'\)/);
+  assert.match(html, /var ctx = canvas2dOrThrow\(canvas, viewerText\('viewer\.export\.shareCard'\)\)/);
 });
 
 test('skill and READMEs describe the optional Export variant and show one real card without changing the hero', () => {
@@ -145,7 +147,7 @@ test('skill and READMEs describe the optional Export variant and show one real c
   assert.match(viewer, /data-share-route-\*/);
   assert.match(viewer, /download-only/i);
 
-  for (const readme of ['README.md', 'README_EN.md', 'README_ZH.md']) {
+  for (const readme of ['README.md', 'README_EN.md', 'README_ZH.md', 'README_JA.md']) {
     const text = fs.readFileSync(path.join(repoRoot, readme), 'utf8');
     assert.match(text, /Export → Route Share Card/, readme);
     assert.match(text, /docs\/assets\/archify-route-share-card\.png/, readme);
@@ -156,8 +158,6 @@ test('skill and READMEs describe the optional Export variant and show one real c
   assert.equal(png.readUInt32BE(16), 1200);
   assert.equal(png.readUInt32BE(20), 630);
 
-  const buildZip = fs.readFileSync(path.join(repoRoot, 'scripts/build-zip.sh'), 'utf8');
-  assert.match(buildZip, /--exclude '\.validator-check-\*'/, 'concurrent validator scratch must never leak into archify.zip');
 });
 
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));

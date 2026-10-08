@@ -99,10 +99,10 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 | Provider | 激活版本 | 官方来源 | 运行要求 |
 | --- | --- | --- | --- |
-| Graphify | `0.9.53` | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Python `>=3.10`，独立环境 |
-| code-review-graph | `2.3.8` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10`，独立环境 |
-| CodeGraph | `1.6.0` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
-| Archify | `2.15.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
+| Graphify | `0.9.80` | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Python `>=3.10`，独立环境 |
+| code-review-graph | `2.3.9` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10`，独立环境 |
+| CodeGraph | `1.6.2` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
+| Archify | `3.0.1` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
@@ -175,7 +175,7 @@ py -3 scripts\provider_manager.py cache-prune --cache-root <CacheRoot> --active-
 
 两个 Python Provider 的缓存依赖清单不能由缓存自行声明：仓内 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 和固定 extras 生成，正式检查在离线环境重跑固定的 `uv export --frozen --no-header` 并逐字比较。缺失或自造的 requirements 即使内部摘要自洽也会被拒绝。
 
-Graphify `0.9.53` 的必需离线能力由两条确定性路径组成：代码使用 `--code-only` 提取，Markdown 和 PDF 由仓内受审查桥接器调用其本地提取器，并保留工作区相对路径、行定位或页码。需要模型参与的语义增强属于可选能力，不是标准安装、健康检查或离线运行的成功条件。
+Graphify `0.9.80` 的必需离线能力由两条确定性路径组成：代码使用 `--code-only` 提取，Markdown 和 PDF 由仓内受审查桥接器调用其本地提取器，并保留工作区相对路径、行定位或页码。需要模型参与的语义增强属于可选能力，不是标准安装、健康检查或离线运行的成功条件。
 
 普通 Wizard 任务不会因为 Provider 缺失而自动联网安装，也不会自动检查或激活上游新版本。上游变化检查、
 候选准备、兼容性测试和激活必须通过 Provider Manager 的显式子命令分别执行。安装事务内的失败会自动恢复

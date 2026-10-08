@@ -65,9 +65,14 @@ def request(provider_id: str, capability: str, workspace: Path, artifacts: Path,
     return {"schema_version": "wuyong-provider-request/v1", "provider_id": provider_id, "capability": capability, "workspace_root": str(workspace), "revision": {"base": "a", "head": "b"}, "scope": {"include": ["src"], "exclude": [], "no_touch": ["vendor"]}, "limits": {"max_files": 100, "max_nodes": 1000, "max_output_bytes": maximum, "timeout_seconds": timeout}, "network_policy": "offline", "background_policy": "forbidden", "artifact_root": str(artifacts)}
 
 
+def locked_provider(provider_id: str):
+    lock = json.loads((REPO / "external-projects" / "provider-lock.json").read_text(encoding="utf-8"))
+    return next(row for row in lock["providers"] if row["id"] == provider_id)
+
+
 def create_runtime(install: Path, provider_id: str = "codegraph"):
-    identities = {"graphify": ("0.9.53", "33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2"), "code-review-graph": ("2.3.8", "2c6dae32643572ee528eb9b77dbcc17f58f3a8c9"), "codegraph": ("1.6.0", "dfccdf62547fcd76d343344d823a0e1998d3a89f"), "archify": ("2.15.0", "98648ce928d2bda5516ec85b699e0b1ae8530885")}
-    version, source_revision = identities[provider_id]
+    identity = locked_provider(provider_id)
+    version, source_revision = identity["version"], identity["git_commit"]
     managed = install / ".wuyong-third-party"
     runtime = managed / "providers" / provider_id / "fixture"
     runtime.mkdir(parents=True)
@@ -100,9 +105,9 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
         distribution = "graphifyy" if provider_id == "graphify" else "code-review-graph"
         package_name = "graphify" if provider_id == "graphify" else "code_review_graph"
         distribution_directory = (
-            "graphifyy-0.9.53.dist-info"
+            f"graphifyy-{version}.dist-info"
             if provider_id == "graphify"
-            else "code_review_graph-2.3.8.dist-info"
+            else f"code_review_graph-{version}.dist-info"
         )
         site_packages = runtime / "venv" / "Lib" / "site-packages"
         package_root = site_packages / package_name
@@ -150,7 +155,7 @@ def create_runtime(install: Path, provider_id: str = "codegraph"):
         f"{name}_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
         for name, path in platform_identities.items()
     }
-    platform_package = "@colbymchenry/codegraph-platform-fixture@1.6.0"
+    platform_package = f"@colbymchenry/codegraph-platform-fixture@{version}"
     platform_package_integrity = "sha512-fixture-platform-package-integrity"
     catalog = json.loads((REPO / "external-projects" / "provider-catalog.json").read_text(encoding="utf-8"))
     lock = json.loads((REPO / "external-projects" / "provider-lock.json").read_text(encoding="utf-8"))
@@ -281,6 +286,162 @@ def create_abandoned_verification_diagnostic(install_root: Path) -> tuple[Path, 
     return transaction_root, durable_failure
 
 
+def test_codegraph_upgrade(runner, root: Path) -> int:
+    """1.6.2 definition output and normal-index/fixture bridge separation."""
+    root.mkdir(parents=True)
+    adapter = runner._adapter("codegraph")
+    definitions = {
+        "symbol": "normalize",
+        "ambiguous": True,
+        "limit": 20,
+        # The top-level union loses IDs and must not override definitions.
+        "callers": [{"name": "execute", "filePath": "service.js", "startLine": 2}],
+        "definitions": [
+            {"definition": {"id": "function:normalize-js", "name": "normalize", "filePath": "helper.js", "startLine": 1},
+             "callers": [{"id": "function:execute-js", "name": "execute", "filePath": "service.js", "startLine": 2}, {"id": "file:helper.js", "name": "helper.js", "filePath": "helper.js", "startLine": 1}],
+             "affected": [{"id": "function:execute-js", "name": "execute", "filePath": "service.js", "startLine": 2}],
+             "edges": [{"source": "function:execute-js", "target": "function:normalize-js", "kind": "calls", "line": 2, "column": 12}, {"source": "function:execute-js", "target": "function:normalize-js", "kind": "calls", "line": 3, "column": 12}, {"source": "file:helper.js", "target": "function:normalize-js", "kind": "references", "line": 2, "column": 19}],
+             "truncated": True},
+            {"definition": {"id": "function:normalize-py", "name": "normalize", "filePath": "helper.py", "startLine": 1},
+             "callers": [{"id": "file:service.py", "name": "service.py", "filePath": "service.py", "startLine": 1}],
+             "edges": [{"source": "file:service.py", "target": "function:normalize-py", "kind": "imports", "line": 1, "column": 0}]},
+        ],
+    }
+    bundle = adapter.normalize("receipt:cg-definition", definitions)
+    assert {item["provider_node_id"] for item in bundle["candidate_nodes"]} == {"function:normalize-js", "function:execute-js", "file:helper.js", "function:normalize-py", "file:service.py"}
+    assert {item["type"] for item in bundle["candidate_edges"]} == {"calls", "references", "imports"}
+    assert len(bundle["candidate_edges"]) == 4 and len({item["provider_edge_id"] for item in bundle["candidate_edges"]}) == 4
+    assert all(item["to"].startswith("function:") for item in bundle["candidate_edges"])
+    assert bundle["candidate_impacts"][0]["provider_local_identity"] == "function:execute-js"
+    assert bundle["normalization_warnings"] and runner._provider_reported_truncation(bundle["truncation"])
+    assert all(item["wuyong_status"] == "candidate" for item in bundle["candidate_nodes"])
+    legacy = adapter.normalize("receipt:cg-legacy", {"symbol": "entry", "callees": [{"name": "helper", "filePath": "same.js", "startLine": 1}, {"name": "helper", "filePath": "same.js", "startLine": 8}]})
+    assert len(legacy["candidate_nodes"]) == 2 and len(legacy["candidate_edges"]) == 2
+    malformed = json.loads(json.dumps(definitions))
+    malformed["definitions"][0]["edges"][0].pop("source")
+    try:
+        adapter.normalize("receipt:cg-malformed", malformed)
+        raise AssertionError("CodeGraph definition edge without source was accepted")
+    except ValueError:
+        pass
+    collision = json.loads(json.dumps(definitions))
+    collision["definitions"][1]["definition"].update(id="function:normalize-js", filePath="different.js")
+    try:
+        adapter.normalize("receipt:cg-collision", collision)
+        raise AssertionError("CodeGraph definition node identity collision was accepted")
+    except ValueError:
+        pass
+    shape_checks = 0
+    for field in ("nodes", "edges", "impacts"):
+        for malformed_value in ({"id": "not-an-array"}, ["not-an-object"], None):
+            malformed = json.loads(json.dumps(definitions))
+            malformed[field] = malformed_value
+            try:
+                adapter.normalize("receipt:cg-invalid-array", malformed)
+                raise AssertionError(f"CodeGraph definitions accepted malformed {field}")
+            except ValueError as exc:
+                assert f"{field} must be an object array" in str(exc), exc
+            shape_checks += 1
+    existing_impact = json.loads(json.dumps(definitions))
+    existing_impact["impacts"] = [{"summary": "existing normalized candidate without node identity"}]
+    preserved = adapter.normalize("receipt:cg-existing-impact", existing_impact)
+    assert preserved["candidate_impacts"][0]["summary"] == existing_impact["impacts"][0]["summary"]
+    assert len(preserved["candidate_impacts"]) == 2
+    shape_checks += 1
+    # Exercise the real bridge argv contract against a bounded public API stub.
+    # Actual 1.6.2 library + native grammar checks are in upgrade evidence.
+    workspace = root / "project-without-execute"
+    workspace.mkdir()
+    module = root / "library.cjs"
+    module.write_text(
+        "module.exports = { isInitialized: () => false, recreate: async () => { throw Error('unexpected recreate'); }, "
+        "init: async () => ({ indexAll: async () => ({success:true, filesIndexed:1, nodesCreated:2, edgesCreated:0}), "
+        "getNodesByName: (query) => query === 'compose' ? [{name:'compose'}] : [], destroy: async () => {} }) };\n",
+        encoding="utf-8",
+    )
+    bridge = HUB / "adapters" / "codegraph_index_bridge.cjs"
+    prefix = [str(Path(shutil.which("node")).resolve()), str(bridge), str(module), str(workspace)]
+    generic = subprocess.run(prefix, cwd=workspace, text=True, capture_output=True, timeout=15)
+    assert generic.returncode == 0, generic.stderr
+    assert json.loads(generic.stdout)["status"] == "success" and "query" not in json.loads(generic.stdout)
+    query = subprocess.run([*prefix, "--fixture-query", "compose"], cwd=workspace, text=True, capture_output=True, timeout=15)
+    assert query.returncode == 0 and json.loads(query.stdout)["matchedNames"] == ["compose"], query.stderr
+    missing = subprocess.run([*prefix, "--fixture-query", "execute"], cwd=workspace, text=True, capture_output=True, timeout=15)
+    assert missing.returncode != 0 and "did not return the indexed fixture symbol" in missing.stderr
+    malformed_args = subprocess.run([*prefix, "--wrong-option", "compose"], cwd=workspace, text=True, capture_output=True, timeout=15)
+    assert malformed_args.returncode != 0 and "invalid fixture query arguments" in malformed_args.stderr
+    return 12 + shape_checks
+
+
+def test_crg_completion(runner, resolver, root: Path) -> int:
+    """Exit-zero partial results must never create or preserve current state."""
+    root.mkdir()
+    workspace = root / "project"
+    workspace.mkdir()
+    (workspace / "sample.py").write_text("def sample():\n    return 1\n", encoding="utf-8")
+    install = root / "install"
+    install.mkdir()
+    executable = create_runtime(install, "code-review-graph")
+    original_program = executable.read_text(encoding="utf-8")
+    managed = install / ".wuyong-third-party"
+    version = locked_provider("code-review-graph")["version"]
+    identity_key = ("code-review-graph", version)
+    audited_identity = resolver._PYTHON_DISTRIBUTION_IDENTITIES[identity_key]
+    resolver._PYTHON_DISTRIBUTION_IDENTITIES[identity_key] = python_distribution_fixture_identity(executable.parent, "code-review-graph", version)
+    original_load = runner._load
+    runner._load = lambda path, name: resolver if Path(path).name == "provider_resolver.py" else original_load(path, name)
+    cases = [
+        ("build", {"status": "ok", "warnings": ["optional enrichment unavailable"]}, "", "Warning: optional enrichment unavailable", False),
+        ("update", {"status": "partial", "errors": [{"file": "sample.py", "error": "parse failed"}]}, "", "", True),
+        ("build", {"status": "ok", "errors": [{"file": "sample.py", "error": "parse failed"}]}, "", "", True),
+        ("build", {"status": "partial", "postprocess_failed": True}, "", "", True),
+        ("update", {"status": "ok", "postprocess_contended": True}, "", "", True),
+        ("build", {"status": "ok"}, "Errors: 1", "", True),
+        ("update", {"status": "ok"}, "", "Warning: 1 file(s) failed to parse and were not updated: sample.py", True),
+        ("build", {"status": "error", "summary": "update failed"}, "", "", True),
+        ("diff-impact", {"status": "partial", "nodes": [], "edges": []}, "", "", False),
+    ]
+    try:
+        for index, (capability, raw, stdout, stderr, incomplete) in enumerate(cases):
+            # The first success and following partial update share state, so
+            # both a fresh index and invalidation of an existing one are tested.
+            artifacts = root / ("shared-state" if index <= 1 else f"artifacts-{index}")
+            executable.write_text(original_program + "\nimport sys\n" +
+                f"Path(args.output).write_text({json.dumps(json.dumps(raw))}, encoding='utf-8')\n" +
+                f"print({stdout!r})\nprint({stderr!r}, file=sys.stderr)\n", encoding="utf-8")
+            digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+            manifest_path = managed / "provider-runtime.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["providers"][0]["executable_sha256"] = digest
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            receipt_path = executable.parent / "install-receipt.json"
+            install_receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            install_receipt["executable_sha256"] = digest
+            receipt_path.write_text(json.dumps(install_receipt), encoding="utf-8")
+            runtime = resolver.resolve_provider(install, "code-review-graph")
+            checked = request("code-review-graph", capability, workspace, artifacts)
+            checked["revision"] = {"base": "HEAD~1", "head": "WORKTREE"}
+            checked["scope"] = {"include": [], "exclude": [], "no_touch": []}
+            result = runner.run_provider(checked, runtime)
+            receipt = result["receipt"]
+            assert receipt["exit_code"] == 0, receipt
+            if incomplete:
+                assert receipt["status"] == "invalid-output" and receipt["freshness"] == "unknown", receipt
+                assert result["candidate_bundle"] is None, result
+                for sidecar in artifacts.glob("provider-state/code-review-graph/*/wuyong-provider-state.json"):
+                    assert json.loads(sidecar.read_text(encoding="utf-8"))["status"] != "current"
+            else:
+                assert receipt["status"] == "success", receipt
+                if capability == "build":
+                    assert receipt["freshness"] == "current", receipt
+                    sidecars = list(artifacts.glob("provider-state/code-review-graph/*/wuyong-provider-state.json"))
+                    assert len(sidecars) == 1 and json.loads(sidecars[0].read_text())["status"] == "current"
+    finally:
+        runner._load = original_load
+        resolver._PYTHON_DISTRIBUTION_IDENTITIES[identity_key] = audited_identity
+    return len(cases)
+
+
 def main() -> int:
     # All checked-in schemas remain machine-readable.
     for path in [*(HUB / "schemas").glob("*.json"), *(PROJECT_INTELLIGENCE / "schemas").glob("*.json")]:
@@ -308,12 +469,14 @@ def main() -> int:
     assert runner._contained_descendants_live(reported_clean) is False
     with tempfile.TemporaryDirectory() as raw:
         temp = Path(raw).resolve(strict=True)
+        crg_completion_checks = test_crg_completion(runner, resolver, temp / "crg-completion")
+        codegraph_upgrade_checks = test_codegraph_upgrade(runner, temp / "codegraph-upgrade")
         (temp / "src").mkdir()
         (temp / "src" / "fixture.py").write_text("def fixture():\n    return 1\n", encoding="utf-8")
         install = temp / "install"
         install.mkdir()
         executable = create_runtime(install)
-        resolved = resolver.resolve_provider(install, "codegraph", expected_version="1.6.0", expected_adapter_version="1.0.0")
+        resolved = resolver.resolve_provider(install, "codegraph", expected_version=locked_provider("codegraph")["version"], expected_adapter_version=locked_provider("codegraph")["adapter_version"])
         assert Path(resolved["executable"]) == executable.resolve()
         for identity_name in (
             "library_entry",
@@ -363,10 +526,11 @@ def main() -> int:
         graphify_install.mkdir()
         graphify_executable = create_runtime(graphify_install, "graphify")
         graphify_runtime_root = graphify_executable.parent
-        graphify_identity_key = ("graphify", "0.9.53")
+        graphify_version = locked_provider("graphify")["version"]
+        graphify_identity_key = ("graphify", graphify_version)
         audited_identity = resolver._PYTHON_DISTRIBUTION_IDENTITIES[graphify_identity_key]
         resolver._PYTHON_DISTRIBUTION_IDENTITIES[graphify_identity_key] = python_distribution_fixture_identity(
-            graphify_runtime_root, "graphify", "0.9.53"
+            graphify_runtime_root, "graphify", graphify_version
         )
         graphify_payload = graphify_runtime_root / "venv" / "Lib" / "site-packages" / "graphify" / "payload.py"
         graphify_original = graphify_payload.read_bytes()
@@ -435,7 +599,7 @@ def main() -> int:
             json.dumps({
                 "schema_version": "wuyong-prepared-provider/v1",
                 "provider_id": "graphify",
-                "version": "0.9.53",
+                "version": graphify_version,
                 "source_revision": "fixture-revision",
                 "executable": "fixture.py",
                 "interpreter": "python",
@@ -446,19 +610,19 @@ def main() -> int:
         previous_test_mode = os.environ.pop("WUYONG_PROVIDER_TEST_MODE", None)
         try:
             assert resolver._checked_prepared_fixture(
-                fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", fixture_receipt
+                fixture_root, fixture_executable, "graphify", graphify_version, "fixture-revision", fixture_receipt
             ) is None
             os.environ["WUYONG_PROVIDER_TEST_MODE"] = "1"
             invalid_fixture_receipt = {"detail": {"payload_identity": {"manifest_digest": "sha256:wrong"}}}
             try:
                 resolver._checked_prepared_fixture(
-                    fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", invalid_fixture_receipt
+                    fixture_root, fixture_executable, "graphify", graphify_version, "fixture-revision", invalid_fixture_receipt
                 )
                 raise AssertionError("identity-mismatched prepared fixture bypassed Python distribution checks")
             except resolver.ResolutionError as exc:
                 assert "payload identity mismatch" in str(exc)
             assert resolver._checked_prepared_fixture(
-                fixture_root, fixture_executable, "graphify", "0.9.53", "fixture-revision", fixture_receipt
+                fixture_root, fixture_executable, "graphify", graphify_version, "fixture-revision", fixture_receipt
             )["distribution"] == "test-fixture"
         finally:
             if previous_test_mode is None:
@@ -927,6 +1091,15 @@ def main() -> int:
         except ValueError:
             pass
         archify_adapter = runner._adapter("archify")
+        archify_handshake = request("archify", "handshake", temp, diagram_root)
+        handshake_request_path = temp / "archify-handshake.json"
+        handshake_request_path.write_text(json.dumps(archify_handshake), encoding="utf-8")
+        handshake_argv = archify_adapter.build_argv({"executable": str(executable), "interpreter": "node"}, handshake_request_path, temp / "unused")
+        assert handshake_argv == ["node", str(executable), "doctor"]
+        guide_raw = {"mode": "recommendation", "confidence": "medium", "scenario": "architecture"}
+        guide_bundle = archify_adapter.normalize("receipt:guide", guide_raw)
+        assert guide_bundle["provider_confidence"] == [{"kind": "scenario-recommendation", "value": "medium"}]
+        assert guide_bundle["guide_result"] == guide_raw and guide_bundle["candidate_nodes"] == []
         compare_output = diagram_root / "delta.html"
         compare_receipt = diagram_root / "delta.receipt.json"
         compare_output.write_text("<html></html>", encoding="utf-8")
@@ -1085,7 +1258,7 @@ def main() -> int:
         assert outside.stat().st_size == 0
     finally:
         shutil.rmtree(lock_root)
-    print(json.dumps({"status": "pass", "checks": 137}, sort_keys=True))
+    print(json.dumps({"status": "pass", "checks": 139 + crg_completion_checks + codegraph_upgrade_checks}, sort_keys=True))
     return 0
 
 

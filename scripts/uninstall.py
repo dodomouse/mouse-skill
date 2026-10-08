@@ -18,6 +18,10 @@ import provider_manager as manager
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_ARCHIFY_COMMIT = "98648ce928d2bda5516ec85b699e0b1ae8530885"
+LEGACY_ARCHIFY_VERSIONS = {
+    LEGACY_ARCHIFY_COMMIT: "2.15.0",
+    "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c": "3.0.1",
+}
 
 
 def _absolute(value: str | Path) -> Path:
@@ -105,8 +109,12 @@ def _validate_legacy_archify(managed: Path) -> None:
     manifest = managed / "archify.upstream.json"
     record = _json(manifest)
     upstream = record.get("upstream")
-    if not isinstance(upstream, dict) or upstream.get("commit") != LEGACY_ARCHIFY_COMMIT:
+    commit = upstream.get("commit") if isinstance(upstream, dict) else None
+    if not isinstance(commit, str) or commit not in LEGACY_ARCHIFY_VERSIONS:
         raise ValueError("旧 Archify 不属于已知固定源码版本")
+    package = record.get("package")
+    if not isinstance(package, dict) or package.get("version") != LEGACY_ARCHIFY_VERSIONS[commit]:
+        raise ValueError("旧 Archify 版本与固定源码提交不符")
     validator = _load_module(
         "_wuyong_uninstall_archify",
         ROOT / "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py",
@@ -116,7 +124,7 @@ def _validate_legacy_archify(managed: Path) -> None:
             "kind": "installed_companion", "path": ".wuyong-third-party/archify",
             "manifest": ".wuyong-third-party/archify.upstream.json",
             "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify",
-            "supported_version": ">=2.15.0,<3.0.0",
+            "supported_version": ">=2.15.0,<3.0.2",
         })
     except validator.BundledArchifyError as exc:
         raise ValueError(f"旧 Archify 载荷核对失败：{exc}") from exc

@@ -23,7 +23,7 @@ These counts use the curated gate audit for lifecycle groups and the active toke
 | Metric | Before paths | After paths | Before occurrences | After occurrences |
 |---|---:|---:|---:|---:|
 | `needs_user_decision_paths` | 37 | 29 | 91 | 50 |
-| `hard_block_rules` | 6 | 4 | 29 | 5 |
+| `hard_block_rules` | 6 | 38 | 29 | 108 |
 | `ordinary_local_actions_requiring_confirmation` | 8 | 1 | 19 | 2 |
 | `dirty_patch_gate_lines` | 17 | 0 | 384 | 0 |
 | `scope_prewrite_authorization_apis` | 15 | 0 | 146 | 0 |

@@ -1,7 +1,7 @@
 from base import executable_prefix, fixture_argv, normalize_bundle, option, required_option, require_unfiltered_repository_scope, validate_request
 
 PROVIDER_ID = "codegraph"
-ADAPTER_VERSION = "1.0.0"
+ADAPTER_VERSION = "1.1.0"
 OUTPUT_OPTIONAL_CAPABILITIES = {"handshake", "index"}
 
 def _node(value, prefix="symbol"):
@@ -14,7 +14,7 @@ def _node(value, prefix="symbol"):
         item["end_line"] = item.pop("endLine")
     if item.get("path") and not item.get("file_path"):
         item["file_path"] = item["path"]
-    identity = item.get("id") or item.get("path") or "|".join(str(item.get(key) or "") for key in ("file_path", "name", "startLine"))
+    identity = item.get("id") or item.get("path") or "|".join(str(item.get(key) or "") for key in ("file_path", "name", "start_line"))
     item["id"] = str(identity or f"{prefix}:unresolved")
     item.setdefault("label", item.get("name") or item.get("path") or item["id"])
     return item
@@ -52,8 +52,70 @@ def build_argv(runtime, request_path, output_path):
         argv.append("--json")
     return argv
 
+def _definition_results(value):
+    """Keep 1.6.2 definition identities and relationship kinds before unioning."""
+    import hashlib
+    import json
+    definitions = value.get("definitions")
+    if not isinstance(definitions, list) or not definitions:
+        return False
+    if not all(isinstance(item, dict) and isinstance(item.get("definition"), dict) for item in definitions):
+        raise ValueError("CodeGraph definition results are malformed")
+    for key in ("nodes", "edges", "impacts"):
+        items = value.get(key, [])
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise ValueError(f"provider output {key} must be an object array")
+    nodes = {}
+    edges = list(value.get("edges", []))
+    impacts = list(value.get("impacts", []))
+    affected_impacts = {}
+
+    def add_node(item):
+        normalized = _node(item)
+        previous = nodes.setdefault(normalized["id"], {})
+        for key in ("name", "file_path", "start_line"):
+            if key in previous and key in normalized and previous[key] != normalized[key]:
+                raise ValueError("CodeGraph definition node identity collision")
+        previous.update(normalized)
+        return normalized
+
+    for item in value.get("nodes", []):
+        add_node(item)
+    for definition in definitions:
+        add_node(definition["definition"])
+        for relation in ("callers", "callees", "affected"):
+            items = definition.get(relation, [])
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise ValueError("CodeGraph definition members are malformed")
+            for item in items:
+                normalized = add_node(item)
+                if relation == "affected":
+                    affected_impacts[normalized["id"]] = {**normalized, "provider_local_identity": normalized["id"], "provider_risk_score": value.get("risk_score")}
+        definition_edges = definition.get("edges", [])
+        if not isinstance(definition_edges, list) or not all(isinstance(item, dict) for item in definition_edges):
+            raise ValueError("CodeGraph definition edges are malformed")
+        for edge in definition_edges:
+            source, target, kind = edge.get("source"), edge.get("target"), edge.get("kind")
+            if not source or not target or not kind:
+                raise ValueError("CodeGraph definition edge identity is incomplete")
+            identity = json.dumps([source, target, kind, edge.get("line"), edge.get("column")], separators=(",", ":"))
+            edges.append({**edge, "id": edge.get("id") or "codegraph-edge:" + hashlib.sha256(identity.encode()).hexdigest()[:24], "from": source, "to": target, "type": kind})
+    value["nodes"] = list(nodes.values())
+    value["edges"] = edges
+    # Multiple queried definitions can reach the same affected node.
+    # Existing normalized impact objects need not contain a node ID. Only the
+    # newly derived affected-node candidates share the definition dedup key.
+    value["impacts"] = [*impacts, *affected_impacts.values()]
+    if value.get("truncated") is True or any(item.get("truncated") is True for item in definitions):
+        value["truncation"] = {**value.get("truncation", {}), "codegraph": {"truncated": True, "limit": value.get("limit")}}
+    if value.get("ambiguous") is True:
+        value["warnings"] = [*value.get("warnings", []), "CodeGraph query matched multiple definitions; results retain each definition's identity."]
+    return True
+
 def normalize(receipt_id, raw):
     value = dict(raw)
+    if _definition_results(value):
+        return normalize_bundle(PROVIDER_ID, receipt_id, value)
     symbol = value.get("symbol")
     if "callers" in value:
         callers = [_node(item, "caller") for item in value.get("callers", [])] if isinstance(value.get("callers"), list) else []

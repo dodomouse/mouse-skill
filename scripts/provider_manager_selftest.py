@@ -281,6 +281,155 @@ def install_args(target: Path, prepared: Path, fail_at: str = "") -> object:
     )
 
 
+def check_generation_upgrade(root: Path) -> int:
+    """Upgrade real copied Skills and prepared Providers across adapter versions."""
+    root.mkdir(parents=True)
+    repository = root / "repository"
+    repository.mkdir()
+    current_skills = manager._parse_public_skills()
+    original_registry = manager.VERSION_REGISTRY.read_text(encoding="utf-8")
+    import re
+    registry = json.loads(re.search(r"```json\s*(\{.*?\})\s*```", original_registry, re.DOTALL).group(1))
+    catalog, old_lock, old_compatibility, _ = manager.load_contracts()
+    current_compatibility = copy.deepcopy(old_compatibility)
+    adapter_names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py"}
+    for row in current_skills:
+        shutil.copytree(manager.ROOT / row["path"], repository / row["path"], ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", "_artifacts", ".DS_Store"))
+    (repository / "scripts").mkdir()
+    shutil.copy2(manager.ROOT / "scripts/migrate_visible_skills.py", repository / "scripts/migrate_visible_skills.py")
+    contracts = repository / "external-projects"
+    contracts.mkdir()
+    shutil.copytree(manager.ROOT / "external-projects/fixtures", contracts / "fixtures")
+    architecture_fixture = Path("3rd-project/archify/archify/examples/web-app.architecture.json")
+    (repository / architecture_fixture).parent.mkdir(parents=True)
+    shutil.copy2(manager.ROOT / architecture_fixture, repository / architecture_fixture)
+    for name, value in ((manager.CATALOG_PATH.name, catalog), (manager.LOCK_PATH.name, old_lock), (manager.COMPATIBILITY_PATH.name, old_compatibility)):
+        (contracts / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    adapter_root = repository / "wuyong-task-wizard/internal-runtime/provider-hub/adapters"
+    current_adapters = {key: (adapter_root / name).read_text(encoding="utf-8") for key, name in adapter_names.items()}
+    old_lock = copy.deepcopy(old_lock)
+    old_compatibility = copy.deepcopy(old_compatibility)
+    for row in old_lock["providers"]:
+        row["adapter_version"] = "0.9.0"
+        path = adapter_root / adapter_names[row["id"]]
+        path.write_text(re.sub(r'ADAPTER_VERSION = "[^"]+"', 'ADAPTER_VERSION = "0.9.0"', current_adapters[row["id"]]), encoding="utf-8")
+    for row in old_compatibility["entries"]:
+        row["adapter_version"] = "0.9.0"
+        # The retained generation owns its compatibility contract; current
+        # production ranges may intentionally exclude this historical Skill.
+        row["mouse_skill_version_or_range"] = ">=4.26.0 <5.0.0"
+    for name, value in ((manager.LOCK_PATH.name, old_lock), (manager.COMPATIBILITY_PATH.name, old_compatibility)):
+        (contracts / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    original_versions = {}
+    for row in registry["skills"]:
+        if row["name"] in {"wuyong-task-wizard", "wuyong-answer-html"}:
+            original_versions[row["name"]] = row["version"]
+            row["version"] = "4.26.0" if row["name"] == "wuyong-task-wizard" else "0.1.0"
+            (repository / row["path"] / "VERSION").write_text(row["version"] + "\n", encoding="utf-8")
+    registry_path = repository / manager.VERSION_REGISTRY.name
+    registry_path.write_text("```json\n" + json.dumps(registry, indent=2) + "\n```\n", encoding="utf-8")
+    target = root / "installed"
+    old_prepared = root / "old-prepared"
+    old_prepared.mkdir()
+    with test_environment(), mock.patch.multiple(manager, ROOT=repository, CATALOG_PATH=contracts / manager.CATALOG_PATH.name,
+            LOCK_PATH=contracts / manager.LOCK_PATH.name, COMPATIBILITY_PATH=contracts / manager.COMPATIBILITY_PATH.name,
+            VERSION_REGISTRY=registry_path, CONTRACT_TRANSACTION_ROOT=contracts):
+        old_specs = manager.validate_contracts(catalog, old_lock, old_compatibility)
+        make_prepared(old_prepared, old_specs)
+        old_receipt = manager.install(install_args(target, old_prepared))
+        check(old_receipt["status"] == "success", "old-generation fixture installation failed")
+        old_runtime_path = target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST
+        old_runtime_bytes = old_runtime_path.read_bytes()
+        old_skill_version = (target / "wuyong-task-wizard/VERSION").read_bytes()
+        # Evolve only repository sources/contracts. The installed generation
+        # stays intact, reproducing the real old-copy/new-source upgrade.
+        for key, name in adapter_names.items():
+            (adapter_root / name).write_text(current_adapters[key], encoding="utf-8")
+        registry_path.write_text(original_registry, encoding="utf-8")
+        for name, version in original_versions.items():
+            (repository / name / "VERSION").write_text(version + "\n", encoding="utf-8")
+        new_skills = manager._parse_public_skills()
+        active = manager._active_installation(target, new_skills)
+        check(active is not None and active["installation_id"] == old_receipt["installation_id"], "old generation was rejected by new source versions")
+        resolver = manager._load_provider_resolver()
+        try:
+            resolver.resolve_provider(target, "graphify")
+        except resolver.ResolutionError:
+            pass
+        else:
+            raise AssertionError("ordinary resolver admitted the old adapter generation")
+        checked_old = resolver.validate_managed_generation(target, "graphify")
+        check(checked_old["resolution"] == "validated-generation", "generation validation admitted ordinary execution")
+        skill_file = target / "wuyong-task-wizard/SKILL.md"
+        original = skill_file.read_bytes()
+        skill_file.write_bytes(original + b"\ntampered\n")
+        try:
+            manager._active_installation(target, new_skills)
+        except manager.ProviderError as exc:
+            check("Skill payload identity" in str(exc), "tampered old Skill failed for the wrong reason")
+        else:
+            raise AssertionError("tampered old Skill was admitted for snapshot")
+        skill_file.write_bytes(original)
+        executable = Path(checked_old["executable"])
+        original = executable.read_bytes()
+        executable.write_bytes(original + b"\n# tampered\n")
+        try:
+            manager._active_installation(target, new_skills)
+        except manager.ProviderError:
+            pass
+        else:
+            raise AssertionError("tampered old Provider was admitted for snapshot")
+        executable.write_bytes(original)
+        # Retained copied Skills may legitimately contain ignored bytecode.
+        # Prove -B alone reads it, then require rollback doctor to bypass it.
+        import marshal
+        import struct
+        installed_resolver = target / "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py"
+        cache_path = installed_resolver.parent / "__pycache__" / f"provider_resolver.{sys.implementation.cache_tag}.pyc"
+        cache_path.parent.mkdir(exist_ok=True)
+        metadata = installed_resolver.stat()
+        cache_path.write_bytes(importlib.util.MAGIC_NUMBER + struct.pack("<III", 0, int(metadata.st_mtime), metadata.st_size) + marshal.dumps(compile("raise RuntimeError('poisoned generation cache')", str(installed_resolver), "exec")))
+        poison_probe = subprocess.run([sys.executable, "-B", "-c", f"import sys; sys.path.insert(0, {str(installed_resolver.parent)!r}); import provider_resolver"], text=True, capture_output=True, check=False)
+        check(poison_probe.returncode != 0 and "poisoned generation cache" in poison_probe.stderr, "bytecode probe did not exercise existing timestamp cache")
+        new_lock = copy.deepcopy(old_lock)
+        new_compatibility = copy.deepcopy(current_compatibility)
+        for row in new_lock["providers"]:
+            row["adapter_version"] = re.search(r'ADAPTER_VERSION = "([^"]+)"', current_adapters[row["id"]]).group(1)
+        for row in new_compatibility["entries"]:
+            row["adapter_version"] = next(item["adapter_version"] for item in new_lock["providers"] if item["id"] == row["provider_id"])
+        new_lock["lock_revision"] = str(new_lock["lock_revision"]) + ".generation-upgrade"
+        candidate_lock = root / "candidate-lock.json"
+        candidate_compatibility = root / "candidate-compatibility.json"
+        candidate_lock.write_text(json.dumps(new_lock, indent=2) + "\n", encoding="utf-8")
+        candidate_compatibility.write_text(json.dumps(new_compatibility, indent=2) + "\n", encoding="utf-8")
+        prepared = root / "new-prepared"
+        prepared.mkdir()
+        make_prepared(prepared, manager.validate_contracts(catalog, new_lock, new_compatibility))
+        candidate = root / "candidate"
+        candidate.mkdir()
+        def lifecycle(action, *arguments):
+            return manager.lifecycle_action(manager.build_parser().parse_args([action, "--candidate-root", str(candidate), *map(str, arguments), "--format", "json"]))
+        lifecycle("prepare-candidate", "--candidate-lock", candidate_lock, "--candidate-compatibility", candidate_compatibility, "--prepared-provider-root", prepared, "--skip-legacy-providers")
+        check(lifecycle("compatibility-test")["status"] == "compatibility-pass", "new generation compatibility failed")
+        with mock.patch.object(manager, "_assert_replaceable_provider_target", side_effect=manager.ProviderError("injected generation collision rejection")):
+            try:
+                lifecycle("activate", "--target-root", target, "--prepared-provider-root", prepared, "--install-skills", "--install-mode", "copy", "--skip-legacy-providers")
+            except manager.ProviderError as exc:
+                check(json.loads(str(exc))["status"] == "rolled-back", "precommit generation rejection left an incomplete rollback")
+            else:
+                raise AssertionError("generation collision rejection was ignored")
+        check(old_runtime_path.read_bytes() == old_runtime_bytes, "precommit rejection changed the old runtime")
+        activated = lifecycle("activate", "--target-root", target, "--prepared-provider-root", prepared, "--install-skills", "--install-mode", "copy", "--skip-legacy-providers")
+        check(activated["status"] == "activated", "cross-generation activation failed")
+        check((target / "wuyong-task-wizard/VERSION").read_text().strip() == original_versions["wuyong-task-wizard"], "new Skill version was not installed")
+        check(manager._load_provider_resolver().resolve_provider(target, "graphify")["adapter_version"] != "0.9.0", "new generation did not use its new adapter")
+        manager.historical_rollback(rollback_args(target))
+        check(old_runtime_path.read_bytes() == old_runtime_bytes, "rollback did not restore the old generation runtime")
+        check((target / "wuyong-task-wizard/VERSION").read_bytes() == old_skill_version, "rollback did not restore old Skill bytes")
+        check(manager._active_installation(target, new_skills)["installation_id"] == old_receipt["installation_id"], "restored generation failed identity validation")
+    return 11
+
+
 def expect_failure(target: Path, prepared: Path, fail_at: str) -> str:
     try:
         manager.install(install_args(target, prepared, fail_at))
@@ -1897,6 +2046,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="provider-manager-selftest-") as directory, test_environment():
         root = Path(directory)
+        cases += check_generation_upgrade(root / "generation-upgrade")
         cases += check_interruption_wait_budget(root)
         cases += check_cache_lease_contention(root)
         cases += check_skill_stage_residual_identity(root)
@@ -2132,7 +2282,8 @@ def main() -> int:
             elif active_provider == "codegraph" and any(
                 Path(value).name == "codegraph_index_bridge.cjs" for value in command
             ):
-                index_root = Path(command[-1]) / ".codegraph-wuyong"
+                check(command[-2:] == ["--fixture-query", "execute"], "CodeGraph install fixture must request its exact query explicitly")
+                index_root = Path(command[-3]) / ".codegraph-wuyong"
                 index_root.mkdir()
                 (index_root / "fixture-index.db").write_bytes(b"index\n")
                 stdout = json.dumps(
@@ -2218,7 +2369,7 @@ def main() -> int:
         )
         check(
             any(
-                len(command) == 4
+                len(command) == 6
                 and command[0].endswith("bundled-node.exe")
                 and Path(command[1]) == manager.CODEGRAPH_INDEX_BRIDGE
                 and command[2].endswith("managed-library.js")
@@ -2521,10 +2672,22 @@ def main() -> int:
         first_metadata_identity = manager._tree_identity(target / ".wuyong-third-party" / "metadata")
         restored_skill_path = target / "wuyong-code-map" / "SKILL.md"
         restored_skill_path.write_bytes(restored_skill_path.read_bytes() + b"\nprevious-install-marker\n")
+        try:
+            manager._active_installation(target, canonical_skills)
+        except manager.ProviderError as exc:
+            check("Skill payload identity" in str(exc), "unbound copied Skill change failed for the wrong reason")
+        else:
+            raise AssertionError("unbound copied Skill change was admitted for upgrade")
+        cases += 1
+        # Model an intact prior generation, whose own managed marker binds its
+        # historical bytes. An unbound local edit above must remain rejected.
+        prior_skill_marker = json.loads(marker.read_text(encoding="utf-8"))
+        prior_skill_marker["source_identity"] = manager._skill_payload_identity(restored_skill_path.parent)
+        marker.write_text(json.dumps(prior_skill_marker, sort_keys=True) + "\n", encoding="utf-8")
         first_skill = restored_skill_path.read_bytes()
         second = manager.install(install_args(target, prepared))
         check(second["status"] == "success", "repeated install is not idempotent")
-        check(second.get("operation") != "same-lock-no-op", "changed installed Skill was incorrectly treated as a same-Lock no-op")
+        check(second.get("operation") != "same-lock-no-op", "prior-generation Skill was incorrectly treated as a same-Lock no-op")
         check(
             not any(
                 path.name == "__pycache__"

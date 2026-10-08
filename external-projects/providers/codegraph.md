@@ -6,14 +6,20 @@ CodeGraph 是外部能力提供方（Provider，即通过受控短进程提供�
 
 - `official_source`: `https://github.com/colbymchenry/codegraph`
 - `provider_type`: 精确代码导航与影响查询
-- `locked_version`: `1.6.0`
-- `source_revision`: 标签 `v1.6.0`，提交 `dfccdf62547fcd76d343344d823a0e1998d3a89f`，Git 树 `4a36601f14aa50973dfa6350a666f7d1e706cc0c`
+- `locked_version`: `1.6.2`
+- `source_revision`: 标签 `v1.6.2`，提交 `6560052a6f856855d3f71eee838fd66ccfa4285d`，Git 树 `5c7f77e98655a432bfcd9390624b427286114af6`
 - `license`: MIT
 - `runtime_requirement`: Node.js `>=20 <25`
 - `distribution`: npm 包 `@colbymchenry/codegraph`，命令行入口为 `codegraph`
-- `adapter`: `provider.codegraph`，适配器版本 `1.0.0`
+- `adapter`: `provider.codegraph`，适配器版本 `1.1.0`
 
-2026-09-04 审计的本地只读检出位于 `D:\workspace\opensource\codegraph`，分支为 `main`，工作区干净，`HEAD` 为 `b9ca4b7981116909900368cc1686a1074cd4d4c1`。该开发提交领先固定发布版，因此 active lock 保留 `v1.6.0`。标签内的 `scripts/pack-npm.sh` 会生成发布包装器；因此冻结锁以 npm 发布包的 `npm-shim.js` 和六个平台可选依赖为准，不把源码根的 package lock 冒充发布依赖。npm 注册表完整性为 `sha512-nCN40MqmYxF7gH1QTKqlxJ1d2mzwhw3fzSdGV2wjnQKsymjM3JZnH/5rpGqhBkcUEom0qWq0WjDRvOZh2t8mFA==`。
+2026-10-08 从官方仓库浅取固定发布标签，核对上述提交、Git 树与 MIT 许可证。标签内的 `scripts/pack-npm.sh` 生成发布包装器；冻结锁以 npm 发布包的 `package.json`、`npm-shim.js`、`npm-sdk.js` 和六个平台可选依赖为准，不把源码根的 package lock 当作发布依赖。发布包装器的 shim 与 SDK 和固定提交内的脚本逐字节一致，七个实际 npm tarball 均核对 SHA-512 SRI 与注册表 SHA-1。
+
+包装器 `codegraph-1.6.2.tgz` 大小为 424466 字节，SHA-256 为 `80cb635659cdb21f25bb882331bc82e0180d42e80550186712e12ab0e04082ea`，npm 完整性为 `sha512-hODH/mGnCf3IUMs6rzktv/zbecJIKJfdZAYHZ9mqecb0G7ZkHaA8CZafDVnswANFEL1YFcG+lfAwc5SIXzUH6Q==`。六个平台版本均固定为 `1.6.2`，各自下载地址、操作系统、架构和 SRI 保存在 `external-projects/locks/codegraph/package-lock.json`。包装器和平台包均不声明生命周期脚本；安装仍强制 `npm ci --ignore-scripts --no-bin-links`。
+
+此次在 macOS arm64 的隔离目录中完成离线冻结安装、版本/冒烟检查与真实索引查询，使用平台包自带的 Node 运行公开库 API。其他五个平台仅完成 artifact 身份和完整性检查，未在对应操作系统执行，不作为平台运行通过的证据。索引解析改进需要重建已有项目索引后生效。
+
+适配器优先读取 1.6.2 查询响应中的 `definitions`，保留每个定义的节点 ID、调用位置和 `calls` / `imports` / `references` 关系类型；多定义匹配与截断状态作为候选证据的一部分报告。旧形状响应继续使用原有兼容分支。
 
 ## 采用范围
 

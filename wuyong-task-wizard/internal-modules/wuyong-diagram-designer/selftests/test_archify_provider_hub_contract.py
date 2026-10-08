@@ -25,6 +25,7 @@ HUB_ROOT = REPOSITORY_ROOT / "wuyong-task-wizard" / "internal-runtime" / "provid
 SNAPSHOT_ROOT = REPOSITORY_ROOT / "3rd-project" / "archify"
 SNAPSHOT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
 ARCHIFY_COMMIT = "98648ce928d2bda5516ec85b699e0b1ae8530885"
+ARCHIFY_ADAPTER_VERSION = "1.1.0"
 
 
 def _load(path: Path, name: str):
@@ -97,7 +98,7 @@ def _write_managed_runtime(install_root: Path) -> tuple[Path, Path]:
 
     interpreter = Path(sys.executable).resolve(strict=True)
     provider_version = "2.15.0"
-    adapter_version = "1.0.0"
+    adapter_version = ARCHIFY_ADAPTER_VERSION
     installation_id = "diagram-designer-managed-fixture"
     host_platform, host_architecture = _host_identity()
     catalog = {
@@ -111,6 +112,7 @@ def _write_managed_runtime(install_root: Path) -> tuple[Path, Path]:
                 "id": "archify",
                 "version": provider_version,
                 "git_commit": ARCHIFY_COMMIT,
+                "adapter_version": adapter_version,
             }
         ],
     }
@@ -204,6 +206,12 @@ def _write_managed_runtime(install_root: Path) -> tuple[Path, Path]:
 
 
 def _write_development_override(install_root: Path) -> tuple[Path, Path]:
+    lock = json.loads(
+        (REPOSITORY_ROOT / "external-projects" / "provider-lock.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    locked_archify = next(row for row in lock["providers"] if row["id"] == "archify")
     runtime_root = install_root / "development-archify"
     executable = runtime_root / "bin" / "archify.mjs"
     executable.parent.mkdir(parents=True)
@@ -212,7 +220,7 @@ def _write_development_override(install_root: Path) -> tuple[Path, Path]:
         json.dumps(
             {
                 "name": "archify",
-                "version": "2.15.0",
+                "version": locked_archify["version"],
                 "bin": {"archify": "./bin/archify.mjs"},
             }
         )
@@ -235,9 +243,9 @@ def _write_development_override(install_root: Path) -> tuple[Path, Path]:
         "schema_version": "wuyong-provider-development-audit/v1",
         "audit_id": "diagram-designer-development-fixture",
         "provider_id": "archify",
-        "provider_version": "2.15.0",
-        "provider_source_revision": ARCHIFY_COMMIT,
-        "adapter_version": "1.0.0",
+        "provider_version": locked_archify["version"],
+        "provider_source_revision": locked_archify["git_commit"],
+        "adapter_version": ARCHIFY_ADAPTER_VERSION,
         "runtime_root": str(runtime_root.resolve(strict=True)),
         "executable": str(executable.resolve(strict=True)),
         "executable_sha256": _file_digest(executable),
@@ -392,6 +400,24 @@ class ArchifyProviderHubContractTest(unittest.TestCase):
                     None,
                     str(runtime_root),
                 )
+
+
+    def test_future_development_override_versions_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="diagram-provider-future-") as raw:
+            install_root = Path(raw)
+            self._bind_install_root(install_root)
+            runtime_root, _ = _write_development_override(install_root)
+            package_path = runtime_root / "package.json"
+            package = json.loads(package_path.read_text(encoding="utf-8"))
+            for version in ("3.0.2", "4.0.0"):
+                with self.subTest(version=version):
+                    package["version"] = version
+                    package_path.write_text(json.dumps(package) + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(
+                        self.runner.ArchifyRunnerError,
+                        "Archify package version is outside the supported range",
+                    ):
+                        self.runner._select_command(["doctor"], None, str(runtime_root))
 
 
 if __name__ == "__main__":

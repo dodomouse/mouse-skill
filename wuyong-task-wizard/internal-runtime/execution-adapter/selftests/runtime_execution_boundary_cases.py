@@ -52,34 +52,95 @@ def assert_error(result: dict, code: str) -> None:
     assert any(isinstance(item, dict) and item.get("code") == code for item in errors), result
 
 
-def local_http_response_socket(body: bytes = b"ok") -> tuple[socket.socket, threading.Thread, int]:
+def native_delete_command(target: Path) -> list[str]:
+    if os.name == "nt":
+        return [
+            os.environ.get("COMSPEC", "cmd.exe"),
+            "/d",
+            "/c",
+            "del",
+            "/f",
+            "/q",
+            str(target),
+        ]
+    return ["/bin/rm", "-f", "--", str(target)]
+
+
+def _receive_complete_http_request(conn: socket.socket) -> None:
+    """Drain one bounded HTTP request so Windows closes the socket with FIN, not RST."""
+
+    conn.settimeout(5)
+    request = bytearray()
+    header_end = -1
+    while header_end < 0:
+        chunk = conn.recv(4096)
+        if not chunk:
+            raise ConnectionError("client closed before completing HTTP request headers")
+        request.extend(chunk)
+        if len(request) > 64 * 1024:
+            raise ValueError("HTTP request headers exceed the selftest limit")
+        header_end = request.find(b"\r\n\r\n")
+
+    header_bytes = bytes(request[:header_end])
+    body_bytes = request[header_end + 4 :]
+    content_length = 0
+    for line in header_bytes.split(b"\r\n")[1:]:
+        name, separator, value = line.partition(b":")
+        if separator and name.strip().lower() == b"content-length":
+            content_length = int(value.strip())
+            if content_length < 0 or content_length > 1024 * 1024:
+                raise ValueError("HTTP request body exceeds the selftest limit")
+            break
+
+    while len(body_bytes) < content_length:
+        chunk = conn.recv(min(4096, content_length - len(body_bytes)))
+        if not chunk:
+            raise ConnectionError("client closed before completing HTTP request body")
+        body_bytes.extend(chunk)
+
+
+def local_http_response_socket(
+    body: bytes = b"ok",
+) -> tuple[
+    socket.socket,
+    threading.Thread,
+    int,
+    threading.Event,
+    list[str],
+]:
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("127.0.0.1", 0))
     server.listen(1)
     port = int(server.getsockname()[1])
+    request_complete = threading.Event()
+    server_errors: list[str] = []
 
     def serve_once() -> None:
         try:
             conn, _addr = server.accept()
-        except OSError:
+        except OSError as exc:
+            server_errors.append(f"{type(exc).__name__}: {exc}")
             return
-        with conn:
-            conn.recv(4096)
-            conn.sendall(
-                b"HTTP/1.1 200 OK\r\n"
-                b"Set-Cookie: session=secret\r\n"
-                b"X-Api-Key: secret-key\r\n"
-                b"X-Trace: visible\r\n"
-                + f"Content-Length: {len(body)}\r\n".encode("ascii")
-                + b"Connection: close\r\n"
-                + b"\r\n"
-                + body
-            )
+        try:
+            with conn:
+                _receive_complete_http_request(conn)
+                request_complete.set()
+                conn.sendall(
+                    b"HTTP/1.1 200 OK\r\n"
+                    b"Set-Cookie: session=secret\r\n"
+                    b"X-Api-Key: secret-key\r\n"
+                    b"X-Trace: visible\r\n"
+                    + f"Content-Length: {len(body)}\r\n".encode("ascii")
+                    + b"Connection: close\r\n"
+                    + b"\r\n"
+                    + body
+                )
+        except (ConnectionError, OSError, ValueError) as exc:
+            server_errors.append(f"{type(exc).__name__}: {exc}")
 
     thread = threading.Thread(target=serve_once, daemon=True)
     thread.start()
-    return server, thread, port
+    return server, thread, port, request_complete, server_errors
 
 
 def params_schema_for_action(schema: dict, action: str) -> dict:
@@ -132,6 +193,51 @@ def register_policy(work_unit: dict, capability: str, action_type: str) -> None:
         capability,
         policy_evaluation(capability, action_type)["request"],
         context,
+    )
+
+
+def register_execution_policy(
+    work_unit: dict,
+    *authorized_actions: str,
+) -> dict:
+    engine = runtime_bridge._policy_engine_module()  # noqa: SLF001 - same-process host boundary selftest
+    context = engine.AuthorizationContext(
+        authorized_actions=frozenset(authorized_actions),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256="1" * 64,
+    )
+    return runtime_bridge.register_trusted_execution_authorization(
+        work_unit,
+        context,
+    )
+
+
+def register_destructive_execution_policy(
+    work_unit: dict,
+    *,
+    targets: list[Path],
+    scopes: list[Path],
+) -> dict:
+    engine = runtime_bridge._policy_engine_module()  # noqa: SLF001
+    context = engine.AuthorizationContext(
+        authorized_actions=frozenset({"shell"}),
+        authorization_source="explicit_current_user_request",
+        instruction_sha256="2" * 64,
+        destructive_target_paths=frozenset(str(path) for path in targets),
+        destructive_scope_paths=frozenset(str(path) for path in scopes),
+    )
+    return runtime_bridge.register_trusted_execution_authorization(work_unit, context)
+
+
+def execution_policy_error(work_unit: dict) -> tuple[str, str]:
+    params = work_unit.get("params") if isinstance(work_unit.get("params"), dict) else {}
+    risk = runtime_bridge._execution_risk(work_unit, params)  # noqa: SLF001
+    request = runtime_bridge.execution_policy_request(work_unit, params)
+    return runtime_bridge._execution_policy_error(  # noqa: SLF001
+        work_unit,
+        params,
+        request,
+        risk,
     )
 
 
@@ -239,6 +345,307 @@ def main() -> int:
             }
         )
         assert write_risk_without_policy["status"] == "executed", write_risk_without_policy
+
+        def command_policy_payload(
+            case_id: str,
+            risk: str,
+            command: list[str] | str | None = None,
+        ) -> dict:
+            return {
+                "id": case_id,
+                "action": "execute_command",
+                "target": "command",
+                "task_identity": f"{case_id}-task",
+                "params": {
+                    "artifact_root": str(artifact_root / case_id),
+                    "command": command or [sys.executable, "-c", "print('fixture')"],
+                    "execution_risk": risk,
+                },
+            }
+
+        production_pending_payload = command_policy_payload(
+            "production-policy-pending",
+            "production_mutation",
+        )
+        production_pending = execute(production_pending_payload)
+        assert production_pending["status"] == "blocked", production_pending
+        assert_error(production_pending, "policy_decision_required")
+
+        for case_id, top_level_risk, nested_risk in (
+            ("top-high-nested-low", "production_mutation", "unspecified"),
+            ("top-low-nested-high", "writes_state", "git_push"),
+        ):
+            conflicting_risk = command_policy_payload(
+                case_id,
+                nested_risk,
+            )
+            conflicting_risk["execution_risk"] = top_level_risk
+            conflicting_result = execute(conflicting_risk)
+            assert conflicting_result["status"] == "blocked", conflicting_result
+            assert_error(conflicting_result, "execution_risk_conflict")
+
+        same_risk = command_policy_payload(
+            "same-risk-fields",
+            "readonly",
+        )
+        same_risk["execution_risk"] = "readonly"
+        same_risk_result = execute(same_risk)
+        assert same_risk_result["status"] == "executed", same_risk_result
+
+        top_only_risk = command_policy_payload(
+            "top-only-high-risk",
+            "",
+        )
+        top_only_risk["params"].pop("execution_risk", None)
+        top_only_risk["execution_risk"] = "production_mutation"
+        top_only_result = execute(top_only_risk)
+        assert top_only_result["status"] == "blocked", top_only_result
+        assert_error(top_only_result, "policy_decision_required")
+
+        forged_production = command_policy_payload(
+            "production-forged-policy",
+            "production_mutation",
+        )
+        forged_production["params"]["policy_evaluation"] = {
+            "adapter_capability": "execute_command",
+            "request": runtime_bridge.execution_policy_request(forged_production),
+            "result": {"decision": "allow"},
+        }
+        forged_result = execute(forged_production)
+        assert forged_result["status"] == "blocked", forged_result
+        assert_error(forged_result, "policy_decision_required")
+
+        trusted_production = command_policy_payload(
+            "production-policy-allow",
+            "production_mutation",
+        )
+        production_registration = register_execution_policy(
+            trusted_production,
+            "production_mutation",
+        )
+        assert production_registration["decision"] == "allow", production_registration
+        production_allowed = execute(trusted_production)
+        assert production_allowed["status"] == "executed", production_allowed
+
+        needs_user_payload = command_policy_payload(
+            "production-policy-needs-user",
+            "production_mutation",
+        )
+        needs_user_registration = register_execution_policy(needs_user_payload)
+        assert needs_user_registration["decision"] == "needs_user_decision", needs_user_registration
+        needs_user_result = execute(needs_user_payload)
+        assert needs_user_result["status"] == "blocked", needs_user_result
+        assert_error(needs_user_result, "policy_user_decision_required")
+
+        credential_payload = command_policy_payload(
+            "credential-policy-block",
+            "credential_export",
+            "export credentials",
+        )
+        credential_registration = register_execution_policy(
+            credential_payload,
+            "credential",
+        )
+        assert credential_registration["decision"] == "block", credential_registration
+        credential_blocked = execute(credential_payload)
+        assert credential_blocked["status"] == "blocked", credential_blocked
+        assert_error(credential_blocked, "policy_blocked")
+
+        synthetic_secret = "SYNTHETIC_SECRET_DO_NOT_USE"
+        credential_read_path = allowed / "credentials.txt"
+        credential_read_path.write_text(synthetic_secret, encoding="utf-8")
+        credential_read_payload = command_policy_payload(
+            "credential-read-path-block",
+            "unspecified",
+            ["cmd", "/c", "type", str(credential_read_path)],
+        )
+        credential_read_payload["allowed_paths"] = [str(allowed)]
+        credential_read_payload["params"].update(
+            {
+                "allowed_paths": [str(allowed)],
+                "cwd": str(allowed),
+                "implementation_root": str(allowed),
+            }
+        )
+        credential_read_result = execute(credential_read_payload)
+        assert credential_read_result["status"] == "blocked", credential_read_result
+        assert_error(credential_read_result, "policy_decision_required")
+        credential_artifact = Path(
+            credential_read_payload["params"]["artifact_root"]
+        ) / "stdout.log"
+        if credential_artifact.exists():
+            assert synthetic_secret not in credential_artifact.read_text(
+                encoding="utf-8",
+                errors="replace",
+            )
+
+        delete_target = allowed / "policy-delete-me.txt"
+        delete_target.write_text("delete", encoding="utf-8")
+        destructive_payload = command_policy_payload(
+            "scoped-destructive-policy",
+            "writes_state",
+            native_delete_command(delete_target),
+        )
+        destructive_payload["allowed_paths"] = [str(allowed)]
+        destructive_payload["params"].update(
+            {
+                "allowed_paths": [str(allowed)],
+                "cwd": str(allowed),
+                "implementation_root": str(allowed),
+                "state_files": [str(delete_target)],
+            }
+        )
+        destructive_pending = execute(json.loads(json.dumps(destructive_payload)))
+        assert destructive_pending["status"] == "blocked", destructive_pending
+        assert_error(destructive_pending, "policy_decision_required")
+        destructive_registration = register_destructive_execution_policy(
+            destructive_payload,
+            targets=[delete_target],
+            scopes=[allowed],
+        )
+        assert destructive_registration["decision"] == "allow", destructive_registration
+        destructive_result = execute(destructive_payload)
+        assert destructive_result["status"] == "executed", destructive_result
+        assert not delete_target.exists(), destructive_result
+
+        mismatch_target = allowed / "policy-mismatch.txt"
+        mismatch_target.write_text("keep", encoding="utf-8")
+        mismatch_payload = command_policy_payload(
+            "scoped-destructive-mismatch",
+            "writes_state",
+            native_delete_command(mismatch_target),
+        )
+        mismatch_payload["params"]["implementation_root"] = str(allowed)
+        mismatch_registration = register_destructive_execution_policy(
+            mismatch_payload,
+            targets=[delete_target],
+            scopes=[allowed],
+        )
+        assert mismatch_registration["decision"] == "block", mismatch_registration
+        assert mismatch_target.read_text(encoding="utf-8") == "keep"
+
+        no_touch_target = no_touch / "policy-no-touch.txt"
+        no_touch_target.write_text("keep", encoding="utf-8")
+        no_touch_payload = command_policy_payload(
+            "scoped-destructive-no-touch",
+            "writes_state",
+            native_delete_command(no_touch_target),
+        )
+        no_touch_payload["no_touch_paths"] = [str(no_touch)]
+        no_touch_payload["params"].update(
+            {
+                "implementation_root": str(allowed),
+                "no_touch_paths": [str(no_touch)],
+            }
+        )
+        no_touch_registration = register_destructive_execution_policy(
+            no_touch_payload,
+            targets=[no_touch_target],
+            scopes=[allowed],
+        )
+        assert no_touch_registration["decision"] == "block", no_touch_registration
+        assert no_touch_target.read_text(encoding="utf-8") == "keep"
+
+        changed_after_policy = command_policy_payload(
+            "production-policy-command-changed",
+            "production_mutation",
+        )
+        register_execution_policy(changed_after_policy, "production_mutation")
+        changed_after_policy["params"]["command"] = [
+            sys.executable,
+            "-c",
+            "print('different final command')",
+        ]
+        changed_result = execute(changed_after_policy)
+        assert changed_result["status"] == "blocked", changed_result
+        assert_error(changed_result, "policy_decision_required")
+
+        one_time_payload = command_policy_payload(
+            "production-policy-one-time",
+            "production_mutation",
+        )
+        register_execution_policy(one_time_payload, "production_mutation")
+        wrong_task_payload = json.loads(json.dumps(one_time_payload))
+        wrong_task_payload["id"] = "production-policy-wrong-task"
+        wrong_task_payload["task_identity"] = "different-task-identity"
+        wrong_task_payload["params"]["artifact_root"] = str(
+            artifact_root / "production-policy-wrong-task"
+        )
+        wrong_task_result = execute(wrong_task_payload)
+        assert wrong_task_result["status"] == "blocked", wrong_task_result
+        assert_error(wrong_task_result, "policy_decision_required")
+        same_task_clone = json.loads(json.dumps(one_time_payload))
+        same_task_clone["id"] = "production-policy-same-task-clone"
+        same_task_clone["params"]["artifact_root"] = str(
+            artifact_root / "production-policy-same-task-clone"
+        )
+        same_task_clone_result = execute(same_task_clone)
+        assert same_task_clone_result["status"] == "blocked", same_task_clone_result
+        assert_error(same_task_clone_result, "policy_decision_required")
+
+        ambiguous_task_payload = command_policy_payload(
+            "production-policy-ambiguous-task",
+            "production_mutation",
+        )
+        ambiguous_task_payload["params"]["task_identity"] = "different-nested-task"
+        try:
+            register_execution_policy(ambiguous_task_payload, "production_mutation")
+        except ValueError as exc:
+            assert "task identity is required" in str(exc), exc
+        else:
+            raise AssertionError("conflicting task identity aliases were accepted")
+        ambiguous_task_result = execute(ambiguous_task_payload)
+        assert ambiguous_task_result["status"] == "blocked", ambiguous_task_result
+        assert_error(ambiguous_task_result, "policy_decision_required")
+
+        first_use = execute(one_time_payload)
+        assert first_use["status"] == "executed", first_use
+        second_use = execute(one_time_payload)
+        assert second_use["status"] == "blocked", second_use
+        assert_error(second_use, "policy_decision_required")
+
+        omission_payload = command_policy_payload(
+            "production-risk-omission",
+            "unspecified",
+            "deploy production",
+        )
+        omission_result = execute(omission_payload)
+        assert omission_result["status"] == "blocked", omission_result
+        assert_error(omission_result, "policy_decision_required")
+
+        # These commands are classified, not executed. Keep the supported
+        # command names independent of the interpreter that runs this test
+        # (for example, python3 versus its python3.14 real path).
+        for readonly_command in (
+            ["rg", "purchase paid service", "docs"],
+            ["python3", "-c", "print('deploy production')"],
+        ):
+            readonly_payload = command_policy_payload(
+                "readonly-risk-language",
+                "unspecified",
+                readonly_command,
+            )
+            readonly_code, readonly_message = execution_policy_error(readonly_payload)
+            assert readonly_code == "", (readonly_code, readonly_message)
+
+        for git_risk, git_command, authorizations, expected_decision in (
+            ("git_commit", ["git", "commit", "--allow-empty", "-m", "fixture"], ("commit",), "allow"),
+            ("git_push", ["git", "push", "origin", "main"], ("push",), "allow"),
+            ("git_force_push", ["git", "push", "--force", "origin", "main"], ("push",), "block"),
+        ):
+            git_payload = command_policy_payload(
+                f"{git_risk}-policy",
+                git_risk,
+                git_command,
+            )
+            pending_code, _ = execution_policy_error(git_payload)
+            assert pending_code == "policy_decision_required", (git_risk, pending_code)
+            registration = register_execution_policy(git_payload, *authorizations)
+            assert registration["decision"] == expected_decision, registration
+            final_code, _ = execution_policy_error(git_payload)
+            assert final_code == (
+                "" if expected_decision == "allow" else "policy_blocked"
+            ), (git_risk, final_code)
 
         cwd_blocked = execute(
             {
@@ -894,6 +1301,36 @@ def main() -> int:
         assert ambiguous_trigger["status"] == "blocked", ambiguous_trigger
         assert_error(ambiguous_trigger, "ambiguous_trigger_workflow_target")
 
+        trusted_trigger = command_policy_payload(
+            "trusted-trigger-command",
+            "production_mutation",
+        )
+        trusted_trigger["action"] = "trigger_workflow"
+        trusted_trigger["allowed_paths"] = [str(ROOT)]
+        trusted_trigger["params"]["allowed_paths"] = [str(ROOT)]
+        trusted_trigger["params"]["cwd"] = str(ROOT)
+        trigger_registration = register_execution_policy(
+            trusted_trigger,
+            "production_mutation",
+        )
+        assert trigger_registration["decision"] == "allow", trigger_registration
+        trigger_result = execute(trusted_trigger)
+        assert trigger_result["status"] == "executed", trigger_result
+        assert trigger_result["action"] == "trigger_workflow", trigger_result
+
+        cloned_trigger = command_policy_payload(
+            "cloned-trigger-command",
+            "production_mutation",
+        )
+        cloned_trigger["action"] = "trigger_workflow"
+        cloned_trigger["allowed_paths"] = [str(ROOT)]
+        cloned_trigger["params"]["allowed_paths"] = [str(ROOT)]
+        cloned_trigger["params"]["cwd"] = str(ROOT)
+        register_execution_policy(cloned_trigger, "production_mutation")
+        cloned_trigger_result = execute(json.loads(json.dumps(cloned_trigger)))
+        assert cloned_trigger_result["status"] == "blocked", cloned_trigger_result
+        assert_error(cloned_trigger_result, "policy_decision_required")
+
         execute_invalid_proc = subprocess.run(
             [
                 sys.executable,
@@ -964,7 +1401,7 @@ def main() -> int:
         assert "code=abc" not in redacted_url, redacted_url
         assert "ok=1" in redacted_url, redacted_url
 
-        server, thread, port = local_http_response_socket()
+        server, thread, port, request_complete, server_errors = local_http_response_socket()
         api_payload = {
             "id": "api-redaction",
             "action": "call_api",
@@ -988,40 +1425,54 @@ def main() -> int:
         finally:
             server.close()
             thread.join(timeout=2)
-        headers = api["observation"]["api_response"]["headers"]
-        assert headers["Set-Cookie"] == "[REDACTED]", api
-        assert headers["X-Api-Key"] == "[REDACTED]", api
-        assert headers["X-Trace"] == "visible", api
+        api_response = api["observation"]["api_response"]
+        assert api["status"] == "executed", api
+        assert api["success"] is True, api
+        assert api["execution_claim"] == "executed", api
+        assert api_response["transport_attempted"] is True, api
+        assert api_response["http_response_received"] is True, api
+        assert api_response["status_code"] == 200, api
+        assert api["errors"] == [], api
+        assert not thread.is_alive(), "local API selftest server did not stop"
+        assert request_complete.is_set(), "local API selftest server did not receive the complete request"
+        assert server_errors == [], server_errors
+        headers = {
+            str(name).lower(): value
+            for name, value in api_response["headers"].items()
+        }
+        assert headers["set-cookie"] == "[REDACTED]", api
+        assert headers["x-api-key"] == "[REDACTED]", api
+        assert headers["x-trace"] == "visible", api
         api_metadata = Path(api["evidence"]["artifacts"][0]).read_text(encoding="utf-8")
         api_result_text = json.dumps(api, ensure_ascii=False)
         assert "ghp_1234567890abcdef" not in api_metadata, api_metadata
         assert "ghp_1234567890abcdef" not in api_result_text, api_result_text
         assert "code=abc" not in api_metadata, api_metadata
         assert "code=abc" not in api_result_text, api_result_text
-        assert api["observation"]["api_response"]["url_redacted"] is True, api
-        assert "ok=1" in api["observation"]["api_response"]["url"], api
-        assert api["observation"]["api_response"]["transport_attempted"] is True, api
-        assert api["observation"]["api_response"]["http_response_received"] is True, api
+        assert api_response["url_redacted"] is True, api
+        assert "ok=1" in api_response["url"], api
 
         unused = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         unused.bind(("127.0.0.1", 0))
         unused_port = int(unused.getsockname()[1])
-        unused.close()
-        api_transport_failed = execute(
-            {
-                "id": "api-transport-failed",
-                "action": "call_api",
-                "target": "api",
-                "params": {
-                    "artifact_root": str(artifact_root / "api-transport-failed"),
-                    "url": f"http://127.0.0.1:{unused_port}/",
-                    "allowed_domains": ["127.0.0.1"],
-                    "allow_localhost": True,
-                    "timeout_seconds": 1,
-                    "policy_evaluation": policy_evaluation("allow_localhost", "browser"),
-                },
-            }
-        )
+        try:
+            api_transport_failed = execute(
+                {
+                    "id": "api-transport-failed",
+                    "action": "call_api",
+                    "target": "api",
+                    "params": {
+                        "artifact_root": str(artifact_root / "api-transport-failed"),
+                        "url": f"http://127.0.0.1:{unused_port}/",
+                        "allowed_domains": ["127.0.0.1"],
+                        "allow_localhost": True,
+                        "timeout_seconds": 1,
+                        "policy_evaluation": policy_evaluation("allow_localhost", "browser"),
+                    },
+                }
+            )
+        finally:
+            unused.close()
         assert api_transport_failed["status"] == "failed", api_transport_failed
         assert_error(api_transport_failed, "api_request_failed")
         failed_api_observation = api_transport_failed["observation"]["api_response"]
@@ -1029,7 +1480,13 @@ def main() -> int:
         assert failed_api_observation["http_response_received"] is False, api_transport_failed
         assert api_transport_failed["execution_claim"] == "not_executed", api_transport_failed
 
-        large_server, large_thread, large_port = local_http_response_socket(body=b"x" * 32)
+        (
+            large_server,
+            large_thread,
+            large_port,
+            large_request_complete,
+            large_server_errors,
+        ) = local_http_response_socket(body=b"x" * 32)
         try:
             large_api = execute(
                 {
@@ -1049,6 +1506,11 @@ def main() -> int:
         finally:
             large_server.close()
             large_thread.join(timeout=2)
+        assert not large_thread.is_alive(), "large-response selftest server did not stop"
+        assert large_request_complete.is_set(), (
+            "large-response selftest server did not receive the complete request"
+        )
+        assert large_server_errors == [], large_server_errors
         assert large_api["status"] == "failed", large_api
         assert_error(large_api, "response_too_large")
         partial_body = Path(large_api["observation"]["api_response"]["body_artifact"])

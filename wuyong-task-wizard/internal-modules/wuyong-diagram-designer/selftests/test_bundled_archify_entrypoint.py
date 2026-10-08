@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import shutil
 import subprocess
@@ -25,6 +26,8 @@ UPDATER_PATH = REPOSITORY_ROOT / "scripts" / "update_archify_snapshot.py"
 CURRENT_CONTRACT_PATH = MODULE_ROOT / "selftests" / "test_archify_provider_hub_contract.py"
 SNAPSHOT_ROOT = REPOSITORY_ROOT / "3rd-project" / "archify"
 SNAPSHOT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
+ARCHIFY_STABLE_COMMIT = "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c"
+ARCHIFY_STABLE_TREE = "b33243ebe2bd6878a9ae58417ff8597c94d31e12"
 
 
 def load_module(name: str, path: Path):
@@ -151,6 +154,63 @@ class BundledArchifyResolverTests(unittest.TestCase):
         expected = managed_root / "archify" / "archify" / "bin" / "archify.mjs"
         self.assertEqual(Path(command[1]).resolve(), expected.resolve())
 
+    def test_legacy_runtime_source_revision_uses_verified_manifest(self) -> None:
+        managed_root = _copy_legacy_runtime(self.base)
+        manifest_path = managed_root / "archify.upstream.json"
+        manifest_bytes = manifest_path.read_bytes()
+        manifest = json.loads(manifest_bytes)
+        provider_resolver = load_module(
+            "legacy_archify_revision_resolver",
+            self.base / "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py",
+        )
+        version = SimpleNamespace(returncode=0, stdout=b"v24.0.0\n")
+        with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch.object(
+            subprocess, "run", return_value=version
+        ):
+            runtime = provider_resolver.resolve_provider(self.base, "archify")
+        self.assertEqual(runtime["resolution"], "legacy-managed")
+        self.assertEqual(runtime["active_version"], "3.0.1")
+        self.assertEqual(manifest["upstream"]["commit"], ARCHIFY_STABLE_COMMIT)
+        self.assertEqual(runtime["provider_source_revision"], manifest["upstream"]["commit"])
+        self.assertEqual(runtime["source_revision"], manifest["upstream"]["commit"])
+        expected_digest = "sha256:" + hashlib.sha256(manifest_bytes).hexdigest()
+        self.assertEqual(runtime["catalog_digest"], expected_digest)
+        self.assertEqual(runtime["lock_digest"], expected_digest)
+
+    def test_legacy_runtime_rejects_invalid_manifest_revision_before_node_probe(self) -> None:
+        managed_root = _copy_legacy_runtime(self.base)
+        manifest_path = managed_root / "archify.upstream.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["upstream"]["commit"] = "not-a-commit"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        provider_resolver = load_module(
+            "legacy_archify_invalid_revision_resolver",
+            self.base / "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py",
+        )
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("invalid provenance must not probe Node")):
+            with self.assertRaisesRegex(provider_resolver.ResolutionError, "integrity validation failed"):
+                provider_resolver.resolve_provider(self.base, "archify")
+
+    def test_legacy_runtime_rejects_manifest_replacement_after_validation(self) -> None:
+        managed_root = _copy_legacy_runtime(self.base)
+        manifest_path = managed_root / "archify.upstream.json"
+        provider_resolver = load_module(
+            "legacy_archify_replaced_revision_resolver",
+            self.base / "wuyong-task-wizard/internal-runtime/provider-hub/provider_resolver.py",
+        )
+
+        def replace_manifest_during_node_probe(*args, **kwargs):
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["upstream"]["commit"] = "f" * 40
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            return SimpleNamespace(returncode=0, stdout=b"v24.0.0\n")
+
+        with mock.patch.object(shutil, "which", return_value=sys.executable), mock.patch.object(
+            subprocess, "run", side_effect=replace_manifest_during_node_probe
+        ):
+            with self.assertRaisesRegex(provider_resolver.ResolutionError, "manifest changed after validation"):
+                provider_resolver.resolve_provider(self.base, "archify")
+
     def test_incomplete_candidate_pair_is_rejected(self) -> None:
         (self.base / ".wuyong-third-party" / "archify").mkdir(parents=True)
         with self.assertRaisesRegex(
@@ -177,7 +237,7 @@ class BundledArchifyResolverTests(unittest.TestCase):
         managed_root = _copy_legacy_runtime(self.base)
         package = managed_root / "archify" / "archify" / "package.json"
         value = json.loads(package.read_text(encoding="utf-8"))
-        value["version"] = "3.0.0"
+        value["version"] = "3.0.2"
         package.write_text(json.dumps(value), encoding="utf-8")
         with self.assertRaisesRegex(RUNNER.ArchifyRunnerError, "unavailable"):
             RUNNER._select_command(["doctor"], None, None)
@@ -233,8 +293,9 @@ class BundledArchifyResolverTests(unittest.TestCase):
     def test_checked_in_snapshot_verifies_with_updater(self) -> None:
         result = UPDATER.verify_snapshot()
         self.assertEqual(result["status"], "pass")
-        self.assertEqual(result["commit"], "98648ce928d2bda5516ec85b699e0b1ae8530885")
-        self.assertEqual(result["version"], "2.15.0")
+        self.assertEqual(result["commit"], ARCHIFY_STABLE_COMMIT)
+        self.assertEqual(result["tree"], ARCHIFY_STABLE_TREE)
+        self.assertEqual(result["version"], "3.0.1")
 
 
 class ArchifyCompanionInstallerTests(unittest.TestCase):

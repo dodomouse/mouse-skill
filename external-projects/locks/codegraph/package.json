@@ -1,6 +1,6 @@
 {
   "name": "@colbymchenry/codegraph",
-  "version": "1.6.0",
+  "version": "1.6.2",
   "description": "Local-first code intelligence for AI agents (MCP). Self-contained — bundles its own runtime.",
   "bin": {
     "codegraph": "npm-shim.js"
@@ -15,12 +15,12 @@
     "./package.json": "./package.json"
   },
   "optionalDependencies": {
-    "@colbymchenry/codegraph-darwin-arm64": "1.6.0",
-    "@colbymchenry/codegraph-darwin-x64": "1.6.0",
-    "@colbymchenry/codegraph-linux-arm64": "1.6.0",
-    "@colbymchenry/codegraph-linux-x64": "1.6.0",
-    "@colbymchenry/codegraph-win32-arm64": "1.6.0",
-    "@colbymchenry/codegraph-win32-x64": "1.6.0"
+    "@colbymchenry/codegraph-darwin-arm64": "1.6.2",
+    "@colbymchenry/codegraph-darwin-x64": "1.6.2",
+    "@colbymchenry/codegraph-linux-arm64": "1.6.2",
+    "@colbymchenry/codegraph-linux-x64": "1.6.2",
+    "@colbymchenry/codegraph-win32-arm64": "1.6.2",
+    "@colbymchenry/codegraph-win32-x64": "1.6.2"
   },
   "files": [
     "npm-shim.js",

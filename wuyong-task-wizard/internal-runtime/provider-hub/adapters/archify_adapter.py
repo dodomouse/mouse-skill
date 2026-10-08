@@ -1,7 +1,7 @@
 from base import executable_prefix, fixture_argv, normalize_bundle, option, required_option, validate_request
 
 PROVIDER_ID = "archify"
-ADAPTER_VERSION = "1.0.0"
+ADAPTER_VERSION = "1.1.0"
 OUTPUT_OPTIONAL_CAPABILITIES = {"handshake"}
 
 def build_argv(runtime, request_path, output_path):
@@ -24,7 +24,9 @@ def build_argv(runtime, request_path, output_path):
             return str(raw)
         return str((Path(request["artifact_root"]) if artifact_default else Path(request["workspace_root"])) / raw)
     if capability == "handshake":
-        return [*prefix, "doctor", "--json"]
+        # Archify 3 rejects doctor options; the hub treats this bounded textual
+        # readiness response as optional structured output for handshake only.
+        return [*prefix, "doctor"]
     if capability in {"validate", "deliver"}:
         argv = [*prefix, capability, required_option(request, "diagram_type"), workspace_path("input_path")]
         if capability == "deliver":
@@ -39,7 +41,16 @@ def build_argv(runtime, request_path, output_path):
     raise ValueError(f"unsupported Archify native capability: {capability}")
 
 def normalize(receipt_id, raw):
-    bundle = normalize_bundle(PROVIDER_ID, receipt_id, raw)
+    normalized = raw
+    if raw.get("mode") == "recommendation" and isinstance(raw.get("confidence"), str):
+        # Native guide confidence rates recipe matching, not code evidence.
+        # Keep its original meaning instead of passing the scalar to the
+        # candidate bundle's array-shaped evidence-confidence contract.
+        normalized = dict(raw)
+        normalized["confidence"] = [{"kind": "scenario-recommendation", "value": raw["confidence"]}]
+    bundle = normalize_bundle(PROVIDER_ID, receipt_id, normalized)
+    if raw.get("mode") in {"recommendation", "list"}:
+        bundle["guide_result"] = raw
     artifacts = []
     for key in ("output", "_wuyong_artifacts"):
         value = raw.get(key)

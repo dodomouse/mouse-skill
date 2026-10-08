@@ -1,13 +1,14 @@
 [project]
 name = "graphifyy"
-version = "0.9.53"
+version = "0.9.80"
 requires-python = ">=3.10"
 dependencies = [
     "networkx>=3.4",
     "numpy>=1.21",
     "rapidfuzz>=3.0",
+    "tomli>=2.0.1; python_version < '3.11'",
     "setuptools==82.0.1",
-    "tree-sitter>=0.23.0,<0.26",
+    "tree-sitter>=0.25,<0.26",
     "tree-sitter-python>=0.23,<0.26",
     "tree-sitter-javascript>=0.23,<0.26",
     "tree-sitter-typescript>=0.23,<0.25",
@@ -36,9 +37,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-pdf = ["pypdf>=6.12.0", "markdownify"]
+pdf = ["pypdf>=6.16.1", "markdownify"]
 office = ["python-docx", "openpyxl"]
-chinese = ["jieba"]
+chinese = ["jieba; python_version < '3.12'", "jieba-py>=0.46.12,<1; python_version >= '3.12'"]
 
 [tool.uv]
 package = false

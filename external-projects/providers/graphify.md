@@ -6,14 +6,14 @@ Graphify 是外部能力提供方（Provider，即受内部适配器约束的候
 
 - `official_source`: `https://github.com/Graphify-Labs/graphify`
 - `provider_type`: 多来源知识图谱候选提取
-- `locked_version`: `0.9.53`
-- `source_revision`: 标签 `v0.9.53`，提交 `33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2`，Git 树 `55acb66aca63a1b64e0fd0ad9a79682dfeb8a860`
+- `locked_version`: `0.9.80`
+- `source_revision`: 标签 `v0.9.80`，提交 `6478eb71237c86ee5fb6a35c702835e987ca445d`，Git 树 `3ee1ea15d2502294dcf7aa5d0d29a32d62d9715f`
 - `license`: Apache-2.0；上游发布包还保留 `LICENSE-MIT` 与 `NOTICE`
 - `runtime_requirement`: Python `>=3.10`
 - `distribution`: PyPI 包 `graphifyy`，命令行入口为 `graphify`
-- `adapter`: `provider.graphify`，适配器版本 `1.1.0`
+- `adapter`: `provider.graphify`，适配器版本 `1.1.1`
 
-2026-09-05 复核的本地只读检出位于 `D:\workspace\opensource\graphify`，分支为 `v8`，工作区干净，`HEAD` 与固定标签提交一致。
+2026-10-08 从官方 Git 标签核对提交、完整树和上游清单，再核对 PyPI 轮文件 SHA-256 `sha256:448dbc36edf6d17064b64477bb4dafe017d10c86ff1674c7a2c0e1eda61c2b82`。冻结依赖继续只启用 `pdf`、`office`、`chinese`；上游新增的 Python 条件依赖 `tomli`、`jieba-py` 和 `pypdf>=6.16.1` 已纳入固定锁。
 
 ## 能力与安装
 
@@ -30,4 +30,4 @@ Graphify 是外部能力提供方（Provider，即受内部适配器约束的候
 - `forbidden_upstream_install_actions`: 不执行 `graphify install`，不安装上游 Skill、Hook、MCP 配置、watch 或外部数据库，也不使用全局 pip、pipx 或 `uv tool` 安装。
 - `update_process`: `check-upstream` 只报告候选。只有候选准备、兼容性测试和激活全部成功后才能更新 active lock；普通任务不联网检查或升级。
 - `rollback_process`: 保留旧 Provider 组合和运行清单，直到 Skills 安装及交叉核对成功；失败时恢复旧组合。
-- `known_limitations`: Graphify 0.9.53 的 `--code-only` 会明确跳过文档和 PDF；标准离线文档路径因此经受审查的适配器调用其本地库能力。Office 是可选的本地解析能力，不属于当前标准离线验收；跨文档语义推理仍需另行授权网络和模型后端，不能伪装成离线能力。
+- `known_limitations`: Graphify 0.9.80 的 `--code-only` 会明确跳过文档和 PDF；标准离线文档路径因此经受审查的适配器调用其本地库能力。Office 是可选的本地解析能力，不属于当前标准离线验收；跨文档语义推理仍需另行授权网络和模型后端，不能伪装成离线能力。

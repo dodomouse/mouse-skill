@@ -1,8 +1,8 @@
 {
   "schema_version": "wuyong-provider-fixture-set/v1",
   "provider_id": "codegraph",
-  "provider_version": "1.6.0",
-  "adapter_version": "1.0.0",
+  "provider_version": "1.6.2",
+  "adapter_version": "1.1.0",
   "network_policy": "offline",
   "scenarios": [
     "version-and-package-identity",

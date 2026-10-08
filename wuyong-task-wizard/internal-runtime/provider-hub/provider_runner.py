@@ -643,7 +643,17 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
                 and Path(argv[1]).resolve(strict=True) == codegraph_bridge
                 and Path(argv[2]).resolve(strict=True) == module
             )
-        if not (graphify_document_argv or codegraph_index_argv):
+        crg_build_argv = (
+            adapter.PROVIDER_ID == "code-review-graph"
+            and checked["capability"] in {"build", "update"}
+            and len(argv) == 5
+            and executable == Path(str(runtime.get("interpreter") or "")).resolve(strict=True)
+            and Path(argv[1]).resolve(strict=True) == (ADAPTER_DIR / "code_review_graph_adapter.py").resolve(strict=True)
+            and argv[2] == checked["capability"]
+            and argv[3] == checked["workspace_root"]
+            and argv[4] == str((checked.get("revision") or {}).get("base") or "")
+        )
+        if not (graphify_document_argv or codegraph_index_argv or crg_build_argv):
             raise ProviderRunError("adapter did not use the managed executable or a reviewed Provider library bridge")
     containment = _load(CONTAINMENT, "_wuyong_provider_process_containment")
     env = {key: value for key, value in os.environ.items() if key in {"SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "PYTHONUTF8", "LANG", "LC_ALL"}}
@@ -848,6 +858,15 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
         except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
             # Structured-output validation below owns malformed JSON reporting.
             pass
+    completion_failed = False
+    if status == "success" and hasattr(adapter, "validate_completion"):
+        try:
+            completion_raw = json.loads(output_path.read_text(encoding="utf-8")) if output_path.is_file() else None
+            adapter.validate_completion(checked, bytes(stdout).decode("utf-8"), bytes(stderr).decode("utf-8"), completion_raw)
+        except (OSError, UnicodeError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            completion_failed = True
+            status = "invalid-output"
+            warnings.append(f"provider did not complete the requested operation: {exc}")
     artifacts = [{"path": str(output_path), "kind": "provider-raw-output", "sha256": hashlib.sha256(output_path.read_bytes()).hexdigest()}] if output_path.is_file() and not output_path.is_symlink() else []
     reported_diagram_artifacts: list[dict[str, Any]] = []
     if adapter.PROVIDER_ID == "archify" and output_path.is_file() and output_path.stat().st_size <= maximum:
@@ -892,6 +911,8 @@ def _run_provider_impl(request: Mapping[str, Any], runtime: Mapping[str, Any], s
         except ProviderRunError as exc:
             status = "invalid-output"
             warnings.append(str(exc))
+    if completion_failed:
+        observed_freshness = "unknown"
     receipt = receipt_module.build_receipt(request=checked, runtime=runtime, adapter_version=adapter.ADAPTER_VERSION, exit_code=exit_code, status=status, truncated=truncated, run_id=run_id, artifacts=artifacts, warnings=warnings, background_processes_started=background_process_observed, observed_revision=observed_revision, workspace_fingerprint=after_fingerprint, working_tree_state=working_tree_state, freshness=observed_freshness)
     _assert_direct_path(run_dir, artifact_root, kind="directory")
     receipt_path = run_dir / "provider-receipt.json"

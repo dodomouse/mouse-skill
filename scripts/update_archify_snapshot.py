@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Synchronize the complete Archify upstream tree without creating Git refs.
 
-The updater deliberately uses GitHub's commit archive and tree API instead of
-``git clone``.  The extracted working tree is kept byte-for-byte verifiable by
-the Git blob identities recorded in ``3rd-project/archify.upstream.json``.
+The updater uses GitHub's commit archive with either the tree API or read-only
+local Git objects. The extracted working tree is kept byte-for-byte verifiable
+by the Git blob identities recorded in ``3rd-project/archify.upstream.json``.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -42,6 +43,7 @@ MAX_TREE_ENTRIES = MAX_FILE_COUNT * 2
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 SUPPORTED_PACKAGE_BIN = "./bin/archify.mjs"
+SUPPORTED_STABLE_VERSION = (3, 0, 1)
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{number}" for number in range(1, 10)),
@@ -310,6 +312,69 @@ def _download_archive(commit: str, destination: Path) -> str:
     return digest.hexdigest()
 
 
+def _resolve_upstream_git(ref: str, source_git: Path) -> dict[str, Any]:
+    """Read committed objects without checkout, ref creation or working-tree writes.
+
+    The subsequent sync still fetches the official commit archive and verifies
+    every blob, so a local object store cannot substitute an unlisted archive.
+    Local signatures are not asserted to have GitHub's verified status.
+    """
+    try:
+        source_git = source_git.expanduser().resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise SnapshotError(f"local Git object store is unavailable: {exc}") from exc
+
+    def git(*args: str) -> bytes:
+        try:
+            completed = subprocess.run(
+                ["git", "--no-replace-objects", "-C", str(source_git), *args],
+                check=False, capture_output=True, timeout=60,
+                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"},
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise SnapshotError(f"local Git object read failed: {exc}") from exc
+        if completed.returncode:
+            raise SnapshotError(
+                "local Git object read failed: "
+                + completed.stderr.decode("utf-8", errors="replace").strip()
+            )
+        return completed.stdout
+
+    commit = git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").decode("ascii").strip()
+    tree = git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{tree}}").decode("ascii").strip()
+    if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (commit, tree)):
+        raise SnapshotError("local Git did not resolve full commit and tree identities")
+    files: list[dict[str, Any]] = []
+    directories = 0
+    entries = git("ls-tree", "-r", "-t", "-l", "-z", tree).split(b"\0")
+    if len(entries) - 1 > MAX_TREE_ENTRIES:
+        raise SnapshotError("local Git tree contains too many entries")
+    try:
+        for entry in entries:
+            if not entry:
+                continue
+            raw_metadata, raw_path = entry.split(b"\t", 1)
+            mode, kind, digest, size = raw_metadata.decode("ascii").split()
+            path = _safe_relative_path(raw_path.decode("utf-8")).as_posix()
+            if kind == "tree" and mode == "040000":
+                directories += 1
+                continue
+            if kind != "blob" or mode not in ALLOWED_FILE_MODES:
+                raise SnapshotError(f"unsupported local Git tree entry: {path}")
+            files.append({"path": path, "mode": mode, "sha1": digest, "bytes": int(size)})
+        metadata = git("show", "--no-patch", "--format=%cI%n%s", commit).decode("utf-8").splitlines()
+    except (UnicodeError, ValueError) as exc:
+        raise SnapshotError(f"invalid local Git tree metadata: {exc}") from exc
+    files.sort(key=lambda item: item["path"])
+    _validated_file_map(files)
+    return {
+        "ref": ref, "commit": commit, "tree": tree,
+        "commit_date": metadata[0], "commit_message": metadata[1] if len(metadata) > 1 else "",
+        "commit_verified": False, "metadata_source": "local-git-object-store",
+        "directory_count": directories, "files": files,
+    }
+
+
 def _extract_archive(archive: Path, destination: Path, files: list[dict[str, Any]]) -> None:
     expected = _validated_file_map(files)
     allowed_directories = {
@@ -498,7 +563,7 @@ def verify_snapshot(
     ):
         raise SnapshotError("Archify package metadata differs from the snapshot manifest")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 0)):
+    if not ((2, 15, 0) <= version < (3, 0, 0) or version == SUPPORTED_STABLE_VERSION):
         raise SnapshotError("Archify package version is outside the supported range")
     bin_entry = package.get("bin")
     if not isinstance(bin_entry, str):
@@ -541,7 +606,7 @@ def _build_manifest(upstream: dict[str, Any], archive_sha256: str, staging: Path
     if package.get("name") != "archify" or package.get("license") != "MIT":
         raise SnapshotError("upstream Archify package identity or license differs")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 0)):
+    if not ((2, 15, 0) <= version < (3, 0, 0) or version == SUPPORTED_STABLE_VERSION):
         raise SnapshotError("upstream Archify package version is outside the supported range")
     bin_value = package.get("bin")
     bin_entry = bin_value.get("archify") if isinstance(bin_value, dict) else None
@@ -570,6 +635,7 @@ def _build_manifest(upstream: dict[str, Any], archive_sha256: str, staging: Path
             "commit_date": upstream["commit_date"],
             "commit_message": upstream["commit_message"],
             "commit_verified": upstream["commit_verified"],
+            "metadata_source": upstream.get("metadata_source", "github-api"),
             "license": "MIT",
         },
         "package": {
@@ -600,7 +666,7 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     )
 
 
-def sync_snapshot(ref: str, *, force: bool = False) -> dict[str, Any]:
+def sync_snapshot(ref: str, *, force: bool = False, source_git: Path | None = None) -> dict[str, Any]:
     THIRD_PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
     if _is_reparse_point(THIRD_PROJECT_ROOT) or not THIRD_PROJECT_ROOT.is_dir():
         raise SnapshotError("3rd-project must be a real directory, not a link or junction")
@@ -614,7 +680,7 @@ def sync_snapshot(ref: str, *, force: bool = False) -> dict[str, Any]:
     if SNAPSHOT_ROOT.exists() and not force:
         verify_snapshot()
 
-    upstream = _resolve_upstream(ref)
+    upstream = _resolve_upstream_git(ref, source_git) if source_git else _resolve_upstream(ref)
     transaction = uuid.uuid4().hex
     staging = THIRD_PROJECT_ROOT / f".archify-stage-{transaction}"
     backup = THIRD_PROJECT_ROOT / f".archify-backup-{transaction}"
@@ -701,12 +767,12 @@ def sync_snapshot(ref: str, *, force: bool = False) -> dict[str, Any]:
             archive_path.unlink(missing_ok=True)
 
 
-def check_upstream(ref: str | None = None) -> dict[str, Any]:
+def check_upstream(ref: str | None = None, *, source_git: Path | None = None) -> dict[str, Any]:
     local = verify_snapshot()
     manifest = _load_manifest()
     upstream_manifest = manifest["upstream"]
     requested_ref = ref or str(upstream_manifest.get("ref") or "main")
-    remote = _resolve_upstream(requested_ref)
+    remote = _resolve_upstream_git(requested_ref, source_git) if source_git else _resolve_upstream(requested_ref)
     return {
         "status": "update_available" if remote["commit"] != local["commit"] else "current",
         "ref": requested_ref,
@@ -733,9 +799,11 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--format", choices=("json", "text"), default="text")
     check_parser = subparsers.add_parser("check-upstream", help="compare the pinned commit with an upstream ref")
     check_parser.add_argument("--ref")
+    check_parser.add_argument("--source-git", type=Path, help="read commit/tree identities from a local Git object store instead of the GitHub API")
     check_parser.add_argument("--format", choices=("json", "text"), default="text")
     sync_parser = subparsers.add_parser("sync", help="download and atomically replace the complete snapshot")
     sync_parser.add_argument("--ref", default="main")
+    sync_parser.add_argument("--source-git", type=Path, help="read commit/tree identities from local Git; the official commit archive is still downloaded and verified")
     sync_parser.add_argument("--force", action="store_true", help="replace a locally modified snapshot")
     sync_parser.add_argument("--format", choices=("json", "text"), default="text")
     return parser
@@ -747,9 +815,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "verify":
             result = verify_snapshot()
         elif args.command == "check-upstream":
-            result = check_upstream(args.ref)
+            result = check_upstream(args.ref, source_git=args.source_git)
         else:
-            result = sync_snapshot(args.ref, force=args.force)
+            result = sync_snapshot(args.ref, force=args.force, source_git=args.source_git)
         _print_result(result, args.format)
         return 0
     except SnapshotError as exc:

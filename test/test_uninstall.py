@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
@@ -309,6 +310,51 @@ class UninstallTests(unittest.TestCase):
         (managed / "archify.upstream.json").write_text(json.dumps({"upstream": {"commit": "0" * 40}}), encoding="utf-8")
         self.assertEqual(self.execute()["exit_code"], 1)
         self.assertTrue((managed / "archify").exists())
+
+    def test_old_verified_archify_fixture_can_still_be_uninstalled(self):
+        managed = self.legacy_snapshot()
+        uninstall._validate_legacy_archify(managed)
+        result = self.execute()
+        self.assertEqual(result["exit_code"], 0, result)
+        self.assertFalse(managed.exists())
+
+    def test_current_verified_archify_snapshot_can_be_uninstalled(self):
+        managed = self.skills / ".wuyong-third-party"
+        shutil.copytree(ROOT / "3rd-project/archify", managed / "archify")
+        shutil.copy2(ROOT / "3rd-project/archify.upstream.json", managed / "archify.upstream.json")
+        record = json.loads((managed / "archify.upstream.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["package"]["version"], "3.0.1")
+        self.assertEqual(record["upstream"]["commit"], "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c")
+        uninstall._validate_legacy_archify(managed)
+        result = self.execute()
+        self.assertEqual(result["exit_code"], 0, result)
+        self.assertFalse(managed.exists())
+        self.assertTrue(self.skills.is_dir())
+
+    def test_current_archify_with_unknown_commit_preserves_batch(self):
+        old = self.skill()
+        managed = self.skills / ".wuyong-third-party"
+        shutil.copytree(ROOT / "3rd-project/archify", managed / "archify")
+        record = json.loads((ROOT / "3rd-project/archify.upstream.json").read_text(encoding="utf-8"))
+        record["upstream"]["commit"] = "f" * 40
+        (managed / "archify.upstream.json").write_text(json.dumps(record), encoding="utf-8")
+        result = self.execute()
+        self.assertEqual(result["exit_code"], 1, result)
+        self.assertTrue(old.exists())
+        self.assertTrue((managed / "archify/archify/bin/archify.mjs").is_file())
+        self.assertIn("不属于已知固定源码版本", next(
+            row for row in result["items"] if row["component"] == "managed-providers"
+        )["reason"])
+
+    def test_legacy_archify_rejects_mixed_release_commit_and_version(self):
+        managed = self.legacy_snapshot()
+        manifest = managed / "archify.upstream.json"
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        record["upstream"]["commit"] = "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c"
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "版本与固定源码提交不符"):
+            uninstall._validate_legacy_archify(managed)
+        self.assertTrue(managed.exists())
 
     def test_external_ralph_is_only_reported_as_retained(self):
         external = self.base / "external-ralph.exe"

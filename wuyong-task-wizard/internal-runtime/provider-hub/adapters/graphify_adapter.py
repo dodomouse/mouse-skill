@@ -1,7 +1,7 @@
 from base import _safe_child, bounded_scope_root, executable_prefix, fixture_argv, normalize_bundle, required_option, validate_request
 
 PROVIDER_ID = "graphify"
-ADAPTER_VERSION = "1.1.0"
+ADAPTER_VERSION = "1.1.1"
 OUTPUT_OPTIONAL_CAPABILITIES = {"handshake"}
 REQUIRED_OFFLINE_CAPABILITIES = {
     "code-graph-extraction",
@@ -37,7 +37,7 @@ def build_argv(runtime, request_path, output_path):
     if command == "document-extraction":
         return [*prefix, "extract", bounded_scope_root(request), "--out", state_root]
     if command == "community":
-        # 0.9.53 does not expose a community CLI command. Perform an identity
+        # 0.9.80 does not expose a community CLI command. Perform an identity
         # handshake, then derive candidates from its already bounded graph.
         return [*prefix, "--version"]
     if command in {"query", "explain"}:

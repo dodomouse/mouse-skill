@@ -74,7 +74,7 @@
                     {
                         "module_id":  "wuyong-diagram-designer",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "0.7",
+                        "version":  "0.8.0",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -16,6 +17,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 WIZARD_ROOT = ROOT / "wuyong-task-wizard"
 LOADER_PATH = WIZARD_ROOT / "scripts" / "internal_module_loader.py"
+LOADER_SOURCE = WIZARD_ROOT / "scripts" / "internal_module_loader.py.source"
 EXPECTED_MODULES = {
     "wuyong-artifact-provenance",
     "wuyong-chrome-access",
@@ -61,26 +63,11 @@ DIRECT_ROUTES = (
     "takeover",
     "direct-execution",
 )
-EXPLICIT_ROUTE_REQUIREMENTS = {
-    "project-init": {"wuyong-task-init"},
-    "project-resume": {"wuyong-task-context"},
-    "resume": {"wuyong-task-context"},
-    "managed-workflow": {"wuyong-task-context"},
-    "managed-artifact": {"wuyong-artifact-provenance"},
-    "explicit-correction": {"wuyong-artifact-provenance"},
-    "explicit-chrome-access": {"wuyong-chrome-access"},
-    "skill-maintenance": {"wuyong-skill-maintenance"},
-    "version-audit": {"wuyong-skill-maintenance"},
-    "verification": {"wuyong-verification-gate"},
-    "high-risk-review": {"wuyong-verification-gate"},
-    "high-risk-policy": {"wuyong-policy-enforcer"},
-    "publish": {"wuyong-policy-enforcer", "wuyong-verification-gate"},
-    "diagram": {"wuyong-diagram-designer"},
-}
-
-
 def load_loader() -> Any:
-    spec = importlib.util.spec_from_file_location("internal_module_loader", LOADER_PATH)
+    loader = importlib.machinery.SourceFileLoader(
+        "internal_module_loader", str(LOADER_SOURCE)
+    )
+    spec = importlib.util.spec_from_loader("internal_module_loader", loader)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load {LOADER_PATH}")
     module = importlib.util.module_from_spec(spec)
@@ -122,6 +109,11 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
     }
     capability_rel = f"{module_rel}/module.capability.json"
     capability = {
+        "module": {
+            "module_id": "wuyong-fixture",
+            "path": module_rel,
+            "version": "1.0",
+        },
         "facade": {
             field: activation[field]
             for field in ("entrypoint", "input_schema", "output_schema")
@@ -189,6 +181,12 @@ def _consistency_fixture(wizard_root: Path, mutation: str) -> None:
         (repo_root / outside_rel).write_text("print('outside')\n", encoding="utf-8")
         record["activation"]["entrypoint"] = outside_rel
         record["scripts"].append(outside_rel)
+    elif mutation == "registry-version-mismatch":
+        record["version"] = "1.1"
+    elif mutation == "version-file-mismatch":
+        (module_root / "VERSION").write_text("1.1\n", encoding="utf-8")
+    elif mutation == "capability-version-mismatch":
+        capability["module"]["version"] = "1.1"
     (repo_root / capability_rel).write_text(stable_json(capability), encoding="utf-8")
     (wizard_root / "internal-modules").mkdir(parents=True, exist_ok=True)
     registry = {
@@ -214,6 +212,9 @@ def _registry_consistency_selftest(loader: Any) -> list[str]:
         "activation-capability-drift": "does not match capability facade.output_schema",
         "activation-missing-capability-facade": "capability facade must be an object",
         "activation-outside-module": "activation.entrypoint path is outside module root",
+        "registry-version-mismatch": "version mismatch",
+        "version-file-mismatch": "version mismatch",
+        "capability-version-mismatch": "version mismatch",
     }
     for mutation, expected in cases.items():
         with tempfile.TemporaryDirectory() as temporary:
@@ -371,8 +372,12 @@ def run_selftest() -> dict[str, Any]:
         if result.get("module_bodies_loaded") != 0:
             problems.append(f"{route}: Direct Execution loaded a Module body")
 
+    expected_by_route: dict[str, set[str]] = {}
+    for module_id, record in listed_records.items():
+        for route in record.get("routes", []):
+            expected_by_route.setdefault(str(route), set()).add(module_id)
     explicit_route_modules: dict[str, list[str]] = {}
-    for route, expected in EXPLICIT_ROUTE_REQUIREMENTS.items():
+    for route, expected in sorted(expected_by_route.items()):
         result = loader.command_route(WIZARD_ROOT, route)
         loaded = loaded_ids(result)
         explicit_route_modules[route] = sorted(loaded)
@@ -382,6 +387,11 @@ def run_selftest() -> dict[str, Any]:
         unexpected = loaded - EXPECTED_MODULES
         if unexpected:
             problems.append(f"{route}: loaded unregistered capability {sorted(unexpected)}")
+        if loaded - expected:
+            problems.append(f"{route}: loaded modules not declared by registry {sorted(loaded - expected)}")
+    unknown = loader.command_route(WIZARD_ROOT, "definitely-unknown-route")
+    if unknown.get("status") != "FAIL" or unknown.get("error") != "unknown-route":
+        problems.append("unknown internal route did not fail closed")
     registry_validation = loader.validate_registry(WIZARD_ROOT)
     if registry_validation.get("status") != "PASS":
         problems.append(
@@ -391,7 +401,7 @@ def run_selftest() -> dict[str, Any]:
     problems.extend(_registry_consistency_selftest(loader))
     problems.extend(_command_path_compatibility_selftest(loader))
 
-    loader_source = LOADER_PATH.read_text(encoding="utf-8-sig")
+    loader_source = LOADER_SOURCE.read_text(encoding="utf-8-sig")
     leaked = sorted(module for module in REMOVED_MODULES if module in loader_source)
     if leaked:
         problems.append(f"internal loader retains retired Module names: {leaked}")

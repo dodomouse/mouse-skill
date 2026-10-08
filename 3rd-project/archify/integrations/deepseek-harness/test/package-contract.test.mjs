@@ -17,7 +17,7 @@ const DEPENDENCY_FIELDS = [
   'bundledDependencies',
   'bundleDependencies',
 ];
-const LIFECYCLE_SCRIPTS = ['prepare', 'install', 'postinstall', 'preinstall'];
+
 
 test('adapter source lives only under integrations/deepseek-harness with no root workspace', () => {
   assert.equal(fs.existsSync(path.join(repoRoot, 'package.json')), false);
@@ -26,10 +26,10 @@ test('adapter source lives only under integrations/deepseek-harness with no root
   assert.equal(fs.existsSync(path.join(repoRoot, 'integrations/deepseek-harness/package.json')), true);
 });
 
-test('publishable manifest is @tt-a1i/archify-dsh@0.1.0 with a DSH bundle patch and no install surface', () => {
+test('publishable manifest is @tt-a1i/archify-dsh@0.2.0 with a DSH bundle patch and no install surface', () => {
   const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   assert.equal(pkg.name, '@tt-a1i/archify-dsh');
-  assert.equal(pkg.version, '0.1.0');
+  assert.equal(pkg.version, '0.2.0');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.main, './lib/index.js');
@@ -43,9 +43,7 @@ test('publishable manifest is @tt-a1i/archify-dsh@0.1.0 with a DSH bundle patch 
   for (const field of DEPENDENCY_FIELDS) {
     assert.equal(Object.prototype.hasOwnProperty.call(pkg, field), false, field);
   }
-  for (const script of LIFECYCLE_SCRIPTS) {
-    assert.equal(pkg.scripts?.[script], undefined, script);
-  }
+  assert.equal(Object.keys(pkg.scripts || {}).length, 0, 'adapter manifest must not declare npm scripts');
   assert.match(pkg.exports?.['./package.json'] || '', /package\.json/);
 });
 
@@ -75,8 +73,46 @@ test('distribution acceptance reserves stdout for its machine-readable JSON rece
     path.join(integrationRoot, 'scripts', 'distribution-acceptance.mjs'),
     'utf8',
   );
-  const runtimeInstall = source.match(/const runtimeInstall = run\([\s\S]*?\n\}\);/)?.[0] || '';
-  assert.match(runtimeInstall, /stdio:\s*\['ignore',\s*2,\s*2\]/);
+  assert.match(source, /runWithTransientNetworkRetry/);
+  assert.match(source, /run\('pnpm'/);
+  assert.match(source, /--allow-build=@deepseek-ai\/dsh-subprocess-local/);
+  assert.doesNotMatch(source, /--allow-build=\*/);
+  assert.match(source, /stdio:\s*\['ignore',\s*2,\s*2\]/);
   assert.doesNotMatch(source, /stdio:\s*['"]inherit['"]/);
   assert.equal([...source.matchAll(/process\.stdout\.write/g)].length, 2);
+});
+
+test('pack and acceptance enforce the pinned-runtime contract before executing it', () => {
+  const releaseSource = fs.readFileSync(
+    path.join(integrationRoot, 'scripts', 'release-source.mjs'),
+    'utf8',
+  );
+  assert.match(releaseSource, /dshVersion must be an exact SemVer version/);
+  assert.match(releaseSource, /manifest\.scripts/);
+  const packSource = fs.readFileSync(
+    path.join(integrationRoot, 'scripts', 'pack.mjs'),
+    'utf8',
+  );
+  assert.match(packSource, /--ignore-scripts/);
+  const acceptance = fs.readFileSync(
+    path.join(integrationRoot, 'scripts', 'distribution-acceptance.mjs'),
+    'utf8',
+  );
+  assert.match(acceptance, /dshManifest\.name !== DSH_PACKAGE_NAME/);
+  assert.match(acceptance, /dshManifest\.version !== release\.dshVersion/);
+  const identityCheck = acceptance.indexOf('dshManifest.name !== DSH_PACKAGE_NAME');
+  const entryExec = acceptance.indexOf('[dshBin, ...args]');
+  assert.ok(identityCheck !== -1 && entryExec !== -1 && identityCheck < entryExec,
+    'installed identity must be verified before the DSH entry runs');
+});
+
+test('distribution receipt separates canonical ZIP bytes from cross-platform content checks', () => {
+  const source = fs.readFileSync(
+    path.join(integrationRoot, 'scripts', 'distribution-acceptance.mjs'),
+    'utf8',
+  );
+  assert.match(source, /canonicalZipBytes/);
+  assert.match(source, /crossPlatformZipCheck:\s*'extracted-content'/);
+  assert.doesNotMatch(source, /zipContainerBytesReproducible/);
+  assert.doesNotMatch(source, /rsync\/zip are not on GitHub Windows runners/);
 });

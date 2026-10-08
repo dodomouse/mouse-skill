@@ -8,6 +8,19 @@
 
 如果 AI 被要求安装外部 skill，应优先使用下面列出的官方页面、GitHub 链接或安装命令。运行 mouse-skill 根 `install.*` 只处理当前安装合同明确列出的外部依赖；已移除外部方法不属于安装、检测或执行范围。
 
+## 独立 Skill 的固定上游
+
+以下两个项目以独立 `wuyong-*` Skill 安装，并在 `3rd-project/` 保存完整固定源码。
+它们的上游版本由各自 `*.upstream.json` 记录，不属于四项 Provider Lock 或 CLI-Anything 的软件清单。
+检查本工程全部外部更新时，应同时核对这两份快照。
+
+| 官方来源 | 本工程 Skill | 固定上游版本 | 同步与核验入口 |
+| --- | --- | --- | --- |
+| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.1 | 0.4.15 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
+| [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `wuyong-simplified-technical-chinese` 0.1.0 | 0.2 | `scripts/update_stc_snapshot.py`；独立只读检查，Wizard 按需接入 |
+
+两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
+
 ## mouse-skill 受管 Provider
 
 统一元数据位于：
@@ -23,12 +36,12 @@
 
 | Provider | 官方来源与 active lock | 运行要求 | 受管用途 |
 | --- | --- | --- | --- |
-| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.53`，标签 `v0.9.53`，提交 `33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
-| code-review-graph | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph)，PyPI 包 `code-review-graph` `2.3.8`，标签 `v2.3.8`，提交 `2c6dae32643572ee528eb9b77dbcc17f58f3a8c9` | Python `>=3.10`；独立 Python 环境；冻结完整核心依赖而不选择附加依赖。核心虽含 MCP 与文件观察库，也不创建 MCP 配置、Hook 或常驻服务 | 差异影响、受影响流程、最小审查上下文和测试缺口候选；不启动 MCP（模型上下文协议）服务或 daemon（常驻后台进程） |
-| CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)，npm 包 `@colbymchenry/codegraph` `1.6.0`，标签 `v1.6.0`，提交 `dfccdf62547fcd76d343344d823a0e1998d3a89f` | Node.js `>=20 <25`；受管本地安装根；禁止全局安装 | 符号、源位置、调用者、被调用者和精确影响查询 |
-| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`2.15.0`，固定提交 `98648ce928d2bda5516ec85b699e0b1ae8530885` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
+| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.80`，标签 `v0.9.80`，提交 `6478eb71237c86ee5fb6a35c702835e987ca445d` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
+| code-review-graph | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph)，PyPI 包 `code-review-graph` `2.3.9`，标签 `v2.3.9`，提交 `343ab7cea29d47a3e805381e09f8243a43d43d88` | Python `>=3.10`；独立 Python 环境；冻结完整核心依赖而不选择附加依赖。核心虽含 MCP 与文件观察库，也不创建 MCP 配置、Hook 或常驻服务 | 差异影响、受影响流程、最小审查上下文和测试缺口候选；不启动 MCP（模型上下文协议）服务或 daemon（常驻后台进程） |
+| CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)，npm 包 `@colbymchenry/codegraph` `1.6.2`，标签 `v1.6.2`，提交 `6560052a6f856855d3f71eee838fd66ccfa4285d` | Node.js `>=20 <25`；受管本地安装根；禁止全局安装 | 符号、源位置、调用者、被调用者和精确影响查询 |
+| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`3.0.1`，固定提交 `2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
 
-这些版本来自 2026-09-04 的固定审计，不自动追随上游 `main`。Python Provider 使用从固定发布清单生成并带摘要核对的仓内 `uv.lock`，CodeGraph 使用仓内固定 `package-lock.json`，Archify 延续完整工作树身份核对。
+这些版本来自 2026-10-08 的正式发布核对，不自动追随上游 `main`。Python Provider 使用从固定发布清单生成并带摘要核对的仓内 `uv.lock`，CodeGraph 使用仓内固定 `package-lock.json`，Archify 延续完整工作树身份核对。
 
 ### 统一隔离安装顺序
 
@@ -39,7 +52,7 @@
 3. 核对官方来源、版本、完整性、冻结依赖、包身份、运行时身份和兼容矩阵。
 4. 把候选 Provider 准备到 mouse-skill 管理的 `.wuyong-third-party/` 隔离目录结构中。
 5. 使用受管入口绝对路径逐个执行版本、doctor（健康诊断）和 adapter handshake（适配器握手，即确认请求、运行身份与输出合同一致），并在提交前运行固定小型能力夹具：Graphify 离线代码提取、code-review-graph 只读建图、CodeGraph 索引与查询、Archify 校验与交付。每步都限制时间和输出，禁止残留后台进程，结果写入 Provider 安装回执。
-6. 四个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新 8 个公开 Skills。
+6. 四个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 10 个公开 Skills。
 7. 从最终安装后的 Wizard 执行 Provider 与 Skills 交叉核对，确认适配器、Diagram Designer、能力元数据和运行清单一致。
 8. 写入 `provider-runtime.json` 与完整安装回执，并在所有检查成功后清理事务临时目录。
 
@@ -47,7 +60,7 @@
 
 Provider 只安装到当前 Skill 根的 `.wuyong-third-party/`。安装阶段的 `uv`、pip 和 npm 可写缓存、用户配置替代目录、临时目录都固定到本次事务目录；离线 npm 缓存先复制到事务私有目录，再由 npm 读取和更新。不得修改系统 Python、全局 Node.js、npm 全局目录、用户缓存、命令搜索路径（`PATH`）、命令行启动配置、用户级 Codex/Claude/Cursor 配置或其他工具目录。旧 `.wuyong-third-party/archify` 至少保留一个兼容周期的受控解析，但不能被 `PATH` 中的另一个 Archify 替代。
 
-Graphify `0.9.53` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
+Graphify `0.9.80` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
 
 Graphify、code-review-graph 和 CodeGraph 的正式目录使用 `Provider ID + 激活锁条目摘要` 派生的短物理名，完整版本、artifact 和来源身份仍只由运行清单与回执解释；Archify 在兼容周期内保持旧受管位置。Windows 前置检查会同时估算最终目录和事务暂存目录的最长路径；深路径实装回执记录的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符。互操作上限收紧为 288 字符，超出时会在创建受管目录前阻断并提示使用更短的 Skill 安装根。该数值是 Python、uv、npm 与四个 CLI 共同通过实装验证的预算，不是对 Windows 内核最大路径的声明。
 
@@ -99,7 +112,7 @@ check-upstream → prepare-candidate → compatibility-test → activate
 - `check-upstream` 只报告候选变化，不修改 active lock、受管运行目录或 Skills。
 - `prepare-candidate` 必须通过 `--candidate-lock` 指定完整候选 Lock；候选版本需要不同兼容声明时，再通过 `--candidate-compatibility` 指定候选兼容矩阵。Manager 把两份合同和摘要复制到空的 `--candidate-root`，并按候选而不是当前 active lock 准备隔离安装。
 - `compatibility-test` 只读取该候选目录中已绑定摘要的 Lock、兼容矩阵和候选运行组合；文件在准备后发生变化会直接阻断。
-- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与 8 个公开 Skills。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
+- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与公开 Skill Registry 对应的完整 Skills（当前 10 个）。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
 - 安装事务在 Provider 提交后发生 Skill 或交叉核对失败时，会自动恢复旧 Provider bundle、运行清单和
   Skills。独立的历史版本 `rollback` 子命令会恢复上一代 Provider、Skills、运行清单、安装回执以及当时的 active Lock/兼容矩阵；没有安全快照或身份不符时明确阻断，不猜测恢复目标。
 

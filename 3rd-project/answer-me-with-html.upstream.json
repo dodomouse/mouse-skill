@@ -1,21 +1,21 @@
 {
   "schema_version": "wuyong-answer-html-upstream/v1",
   "upstream": "https://github.com/QingYunA/answer-me-with-html.git",
-  "commit": "e729b248816c0c420531ee61be0d1aac6b197220",
-  "tree": "fe8064546b8d8767c9f9c80420a22ae7fc50dd4f",
-  "version": "0.4.14",
+  "commit": "a084e661091f6587cfc5b4e8a7e6a46dcc997498",
+  "tree": "4a6cc1d0f95b7ad306b3927d8f922ae7c95d70e2",
+  "version": "0.4.15",
   "license": "MIT",
   "files": {
     ".claude-plugin/marketplace.json": {
       "mode": "100644",
-      "git_blob": "172a61b0b776a49d617bace17c649bc33a307b7c",
-      "sha256": "febd702ecd932ce437fec2f2de4a2cd99b2d4d028854009b53ce444d2dfdb236",
+      "git_blob": "a44a13e2a12f91b186c6a9ae5327b57b1210b1ba",
+      "sha256": "03c1a3458f99181e2bd5fb7a1d7c72afa973d01dc68dce82e0ec0efc752c6dbf",
       "size": 485
     },
     ".claude-plugin/plugin.json": {
       "mode": "100644",
-      "git_blob": "c3521b9fd732b2fb1437b8c4c69682acf35ab77c",
-      "sha256": "e7562d2185021fc4efd2fdbe045da15f665592c874e41c446679f3cb18a34888",
+      "git_blob": "983be4f46e502da3d244e8a41f2f8e378a6d2643",
+      "sha256": "e94c8762c9712d67d918c17c33218a7b9d683a81d6dd2161fca003607fcbb63f",
       "size": 545
     },
     ".gitattributes": {
@@ -344,14 +344,14 @@
     },
     "package-lock.json": {
       "mode": "100644",
-      "git_blob": "478f188a37e6af9bc26bbdc0c8c861a7a86f1c58",
-      "sha256": "d2dc8b03077e7fe39c3a819fc78a14247dfaceb4b0dad5a0acc369e299e3812c",
+      "git_blob": "9ada183533efd58f0e1993c05d706624ef05377b",
+      "sha256": "5fb64a6894a29c5904e75d42da761aa3adb619094d2a35418f83654384545fb4",
       "size": 16318
     },
     "package.json": {
       "mode": "100644",
-      "git_blob": "cc1a5059c9cb68bee853da001441cf46ba1ad783",
-      "sha256": "719e1dd8fefe6f44b2015e85b9bb1b55f1362dadebdff9ba1ae47b5f9a7d67f6",
+      "git_blob": "80fac26084ea0d4b910b7e5a9c14fdbca01cf26d",
+      "sha256": "36f094647baa225bc700a9945e6eee44da5685a518a2f37ffabc971aab8d3859",
       "size": 1549
     },
     "scripts/build.mjs": {
@@ -674,8 +674,8 @@
     },
     "skills/answer-me-with-html/scripts/am.mjs": {
       "mode": "100755",
-      "git_blob": "5e7430fc0522b0385f13f006cf72bd707ac27afc",
-      "sha256": "980f248600ab7516be3f8698c08c7f38f4d99b4b831188cccfdfe4f206fd0684",
+      "git_blob": "5d8f84adedd536c65af626a29a8f8f7de877643f",
+      "sha256": "9000c3de64bdf2a2832c3b6de77bbaaed5a44f822795b4eea2c88cafdfc81724",
       "size": 448770
     },
     "src/assets.js": {

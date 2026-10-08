@@ -30,22 +30,26 @@ _NEW_MANAGED_MARKERS = (
     "providers",
     "previous-install",
 )
-_PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {
-    ("graphify", "0.9.53"): {
-        "distribution": "graphifyy",
-        "package_root": "graphify",
-        "metadata_sha256": "3f3b7f9b0c11968f69311708d7c0a1f3cee188f8c5e502184f61d1d0b21d31a0",
-        "entry_points_sha256": "ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43",
-        "payload_sha256": "205b6f2ab02d5a9a9ece9ef3bf1cc34e3175ca8b31c2719e5a19018b388fdeb5",
-    },
-    ("code-review-graph", "2.3.8"): {
-        "distribution": "code-review-graph",
-        "package_root": "code_review_graph",
-        "metadata_sha256": "b851d7c8ffb98e3139e5e5cad3f7bbf94090f0e1a2806e313589f6e9eb24b901",
-        "entry_points_sha256": "1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d",
-        "payload_sha256": "300ff0944e2bd5d06aaccadcf758756a13769493c83207a951586a2501c1d299",
-    },
-}
+_PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {('graphify', '0.9.53'): {'distribution': 'graphifyy',
+                          'package_root': 'graphify',
+                          'metadata_sha256': '3f3b7f9b0c11968f69311708d7c0a1f3cee188f8c5e502184f61d1d0b21d31a0',
+                          'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43',
+                          'payload_sha256': '205b6f2ab02d5a9a9ece9ef3bf1cc34e3175ca8b31c2719e5a19018b388fdeb5'},
+ ('code-review-graph', '2.3.8'): {'distribution': 'code-review-graph',
+                                  'package_root': 'code_review_graph',
+                                  'metadata_sha256': 'b851d7c8ffb98e3139e5e5cad3f7bbf94090f0e1a2806e313589f6e9eb24b901',
+                                  'entry_points_sha256': '1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d',
+                                  'payload_sha256': '300ff0944e2bd5d06aaccadcf758756a13769493c83207a951586a2501c1d299'},
+ ('graphify', '0.9.80'): {'distribution': 'graphifyy',
+                          'package_root': 'graphify',
+                          'metadata_sha256': 'a9edb9c8c73715830204c03696951a42737fd114e6401b121b21c097f626f13e',
+                          'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43',
+                          'payload_sha256': 'd24136f00506d93b9fc09a0f46b9f58d11f8f82b25af1d7e287763ecd8786092'},
+ ('code-review-graph', '2.3.9'): {'distribution': 'code-review-graph',
+                                  'package_root': 'code_review_graph',
+                                  'metadata_sha256': '95cc1d1f9782d76c65f80a6154dcce7d6787273fe59bd60a2ec0ab158b769130',
+                                  'entry_points_sha256': '1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d',
+                                  'payload_sha256': 'cc8c51024bf13ed8e28f68b5f1f847cb1c81189b0c1730faa31065dad678fe3c'}}
 _PYTHON_PAYLOAD_MAX_FILES = 4096
 _PYTHON_PAYLOAD_MAX_BYTES = 64 * 1024 * 1024
 _TRANSACTION_MARKERS = (
@@ -761,6 +765,42 @@ def resolve_provider(
     expected_adapter_version: str = "",
     development_override: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    return _resolve_provider(
+        install_root, provider_id, expected_version=expected_version,
+        expected_adapter_version=expected_adapter_version,
+        development_override=development_override,
+    )
+
+
+def validate_managed_generation(
+    install_root: Path | str,
+    provider_id: str,
+    *,
+    expected_version: str = "",
+    expected_adapter_version: str = "",
+) -> dict[str, Any]:
+    """Validate retained installation bytes without admitting them for execution.
+
+    Snapshot/rollback must bind the generation's own lock, compatibility,
+    runtime and receipt. Ordinary resolution additionally requires the current
+    repository adapter; this administrative path never enables that runtime.
+    """
+    return _resolve_provider(
+        install_root, provider_id, expected_version=expected_version,
+        expected_adapter_version=expected_adapter_version,
+        _generation_validation=True,
+    )
+
+
+def _resolve_provider(
+    install_root: Path | str,
+    provider_id: str,
+    *,
+    expected_version: str = "",
+    expected_adapter_version: str = "",
+    development_override: Mapping[str, Any] | None = None,
+    _generation_validation: bool = False,
+) -> dict[str, Any]:
     install_lexical = Path(os.path.abspath(install_root))
     if install_lexical.is_symlink() or (os.name == "nt" and getattr(install_lexical.stat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ResolutionError(f"install root indirection is forbidden: {install_lexical}")
@@ -776,12 +816,15 @@ def resolve_provider(
         entry = dict(entries[0])
         if entry.get("health_status") not in {"healthy", "pass"}:
             raise ResolutionError(f"provider is not healthy: {provider_id}")
-        local_adapter_version = _local_adapter_version(provider_id)
         locked = [item for item in lock.get("providers", []) if isinstance(item, Mapping) and item.get("id") == provider_id]
         compatible = [item for item in compatibility.get("entries", []) if isinstance(item, Mapping) and item.get("provider_id") == provider_id]
         catalogued = [item for item in catalog.get("providers", []) if isinstance(item, Mapping) and item.get("id") == provider_id]
         if len(locked) != 1 or len(compatible) != 1 or len(catalogued) != 1:
             raise ResolutionError(f"provider identity metadata is absent or duplicated: {provider_id}")
+        locked_adapter_version = str(locked[0].get("adapter_version") or "")
+        if not locked_adapter_version or entry.get("adapter_version") != locked_adapter_version:
+            raise ResolutionError(f"provider adapter does not match the active lock: {provider_id}")
+        local_adapter_version = locked_adapter_version if _generation_validation else _local_adapter_version(provider_id)
         locked_source = locked[0].get("git_commit") or locked[0].get("artifact_sha256_or_registry_integrity")
         if entry.get("active_version") != str(locked[0].get("version") or "") or entry.get("provider_source_revision") != locked_source:
             raise ResolutionError(f"provider runtime does not match the active lock: {provider_id}")
@@ -894,8 +937,10 @@ def resolve_provider(
                     value = str(entry.get(identity_name) or "")
                     if not value or receipt_payload.get(identity_name) != value:
                         raise ResolutionError(f"CodeGraph {identity_name} identity mismatch")
-        entry.update({"runtime_root": str(runtime_root), "executable": str(executable), "interpreter": interpreter, "source_revision": entry["provider_source_revision"], "installation_id": runtime["installation_id"], "catalog_digest": runtime["catalog_digest"], "lock_digest": runtime["lock_digest"], "compatibility_digest": runtime["compatibility_digest"], "supported_capabilities": list(compatible[0].get("supported_capabilities") or []), "install_receipt": str(receipt), "resolution": "managed", "install_root": str(install_root)})
+        entry.update({"runtime_root": str(runtime_root), "executable": str(executable), "interpreter": interpreter, "source_revision": entry["provider_source_revision"], "installation_id": runtime["installation_id"], "catalog_digest": runtime["catalog_digest"], "lock_digest": runtime["lock_digest"], "compatibility_digest": runtime["compatibility_digest"], "supported_capabilities": list(compatible[0].get("supported_capabilities") or []), "install_receipt": str(receipt), "resolution": "validated-generation" if _generation_validation else "managed", "install_root": str(install_root)})
         return entry
+    if _generation_validation:
+        raise ResolutionError("generation validation requires a complete managed runtime")
     incomplete = _new_managed_candidate_footprints(managed_root, provider_id)
     if incomplete:
         relative = ", ".join(
@@ -921,13 +966,27 @@ def resolve_provider(
             validator = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = validator
             spec.loader.exec_module(validator)
-            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.0"}
+            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.2"}
+
+            def read_legacy_manifest_bytes() -> bytes:
+                if validator._is_reparse_point(legacy_manifest) or not legacy_manifest.is_file():
+                    raise ResolutionError("legacy Archify manifest is missing or indirect")
+                with legacy_manifest.open("rb") as stream:
+                    content = stream.read(validator.MAX_MANIFEST_BYTES + 1)
+                if len(content) > validator.MAX_MANIFEST_BYTES:
+                    raise ResolutionError("legacy Archify manifest exceeds the configured size limit")
+                return content
+
             try:
-                package_root = validator.validate_candidate(legacy, legacy_manifest, pointer)
+                verified_manifest_bytes = read_legacy_manifest_bytes()
+                validator.validate_candidate(legacy, legacy_manifest, pointer)
+                if read_legacy_manifest_bytes() != verified_manifest_bytes:
+                    raise ResolutionError("legacy Archify manifest changed during validation")
+                verified_manifest = json.loads(verified_manifest_bytes)
             except Exception as exc:
                 raise ResolutionError(f"legacy Archify integrity validation failed: {exc}") from exc
-            package = json.loads((package_root / "package.json").read_text(encoding="utf-8"))
-            receipt_data = {"provider_version": package.get("version"), "adapter_version": "legacy"}
+            receipt_data = {"provider_version": verified_manifest["package"]["version"], "adapter_version": "legacy",
+                            "provider_source_revision": verified_manifest["upstream"]["commit"]}
         if executable and receipt_data:
             legacy_version = str(receipt_data.get("provider_version") or receipt_data.get("version") or "")
             legacy_adapter = str(receipt_data.get("adapter_version", "legacy"))
@@ -943,8 +1002,10 @@ def resolve_provider(
             match = re.fullmatch(rb"v?(\d+)\.(\d+)\.(\d+)\s*", version_run.stdout)
             if version_run.returncode != 0 or not match or int(match.group(1)) < 18:
                 raise ResolutionError("legacy Archify Node runtime does not satisfy >=18")
-            legacy_digest = "sha256:" + hashlib.sha256(legacy_manifest.read_bytes()).hexdigest()
-            return {"id": "archify", "active_version": legacy_version, "provider_source_revision": "98648ce928d2bda5516ec85b699e0b1ae8530885", "source_revision": "98648ce928d2bda5516ec85b699e0b1ae8530885", "runtime_root": str(legacy.resolve()), "executable": str(executable.resolve()), "interpreter": str(node), "interpreter_sha256": hashlib.sha256(node.read_bytes()).hexdigest(), "install_receipt": str(legacy_manifest.resolve()), "adapter_version": legacy_adapter, "health_status": "healthy", "installation_id": "legacy-archify", "catalog_digest": legacy_digest, "lock_digest": legacy_digest, "resolution": "legacy-managed", "install_root": str(install_root)}
+            if read_legacy_manifest_bytes() != verified_manifest_bytes:
+                raise ResolutionError("legacy Archify manifest changed after validation")
+            legacy_digest = "sha256:" + hashlib.sha256(verified_manifest_bytes).hexdigest()
+            return {"id": "archify", "active_version": legacy_version, "provider_source_revision": receipt_data["provider_source_revision"], "source_revision": receipt_data["provider_source_revision"], "runtime_root": str(legacy.resolve()), "executable": str(executable.resolve()), "interpreter": str(node), "interpreter_sha256": hashlib.sha256(node.read_bytes()).hexdigest(), "install_receipt": str(legacy_manifest.resolve()), "adapter_version": legacy_adapter, "health_status": "healthy", "installation_id": "legacy-archify", "catalog_digest": legacy_digest, "lock_digest": legacy_digest, "resolution": "legacy-managed", "install_root": str(install_root)}
         raise ResolutionError("legacy Archify installation is incomplete")
     if development_override is None:
         raise ResolutionError(f"managed provider runtime is unavailable: {provider_id}")

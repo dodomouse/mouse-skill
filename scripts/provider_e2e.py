@@ -32,9 +32,9 @@ FORBIDDEN_PUBLIC_PROVIDER_SKILLS = {
     "wuyong-archify",
 }
 GRAPHIFY_IDENTITY = {
-    "active_version": "0.9.53",
-    "provider_source_revision": "33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2",
-    "adapter_version": "1.1.0",
+    "active_version": "0.9.80",
+    "provider_source_revision": "6478eb71237c86ee5fb6a35c702835e987ca445d",
+    "adapter_version": "1.1.1",
     "distribution": "graphifyy",
 }
 
@@ -1319,9 +1319,10 @@ def main() -> int:
             codegraph_index_output.get("status") != "success"
             or int(codegraph_index_output.get("filesIndexed") or 0) < 1
             or int(codegraph_index_output.get("nodesCreated") or 0) < 1
-            or "execute" not in [str(name).casefold() for name in codegraph_index_output.get("matchedNames") or []]
         ):
-            raise RuntimeError("CodeGraph index did not produce a structured index containing execute")
+            raise RuntimeError("CodeGraph index did not produce a nonempty structured index")
+        # The normal index operation has no fixture query. The independent
+        # symbol-search below must find execute with its real file and line.
         results.append({
             "provider": "codegraph",
             "capability": "index",
@@ -1329,7 +1330,6 @@ def main() -> int:
             "files_indexed": codegraph_index_output["filesIndexed"],
             "nodes_created": codegraph_index_output["nodesCreated"],
             "edges_created": codegraph_index_output["edgesCreated"],
-            "matched_names": codegraph_index_output["matchedNames"],
             "global_side_effects": install_receipt["global_side_effects"],
         })
         codegraph_state_receipt_path = codegraph_project / ".codegraph-wuyong" / "wuyong-provider-state.json"

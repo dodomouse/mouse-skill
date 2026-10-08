@@ -22,7 +22,7 @@ FACADE_PATH = SCRIPT_DIR / "diagram_capability.py"
 POINTER_SCHEMA = "mouse-skill-archify-runtime-link/v1"
 SNAPSHOT_SCHEMA = "mouse-skill-third-project-snapshot/v1"
 EXPLICIT_FLAGS = ("--archify-bin", "--archify-root")
-SUPPORTED_VERSION = ">=2.15.0,<3.0.0"
+SUPPORTED_VERSION = ">=2.15.0,<3.0.2"
 SUPPORTED_PACKAGE_BIN = "./bin/archify.mjs"
 ALLOWED_FILE_MODES = {"100644", "100755"}
 MAX_FILE_COUNT = 100_000
@@ -260,7 +260,7 @@ def validate_candidate(root: Path, manifest_path: Path, pointer: Mapping[str, An
     ):
         raise BundledArchifyError("bundled Archify package metadata differs from provenance")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 0)):
+    if not ((2, 15, 0) <= version < (3, 0, 2)):
         raise BundledArchifyError("bundled Archify package version is outside the supported range")
     bin_relative = _safe_relative(bin_entry, "package.bin.archify")
     bin_path = package_root.joinpath(*bin_relative.parts).resolve()

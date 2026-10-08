@@ -613,9 +613,12 @@ def main() -> int:
         assert omission_result["status"] == "blocked", omission_result
         assert_error(omission_result, "policy_decision_required")
 
+        # These commands are classified, not executed. Keep the supported
+        # command names independent of the interpreter that runs this test
+        # (for example, python3 versus its python3.14 real path).
         for readonly_command in (
             ["rg", "purchase paid service", "docs"],
-            [sys.executable, "-c", "print('deploy production')"],
+            ["python3", "-c", "print('deploy production')"],
         ):
             readonly_payload = command_policy_payload(
                 "readonly-risk-language",

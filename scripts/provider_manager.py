@@ -2876,8 +2876,8 @@ def _windows_relative_path_budget(
     # Audited lower bounds cover generated venv metadata and CodeGraph's
     # platform package even when online artifacts do not exist until Stage.
     maxima = {
-        "graphify": len("venv/Lib/site-packages/graphifyy-0.9.53.dist-info/entry_points.txt"),
-        "code-review-graph": len("venv/Lib/site-packages/code_review_graph-2.3.8.dist-info/entry_points.txt"),
+        "graphify": len("venv/Lib/site-packages/graphifyy-0.9.80.dist-info/entry_points.txt"),
+        "code-review-graph": len("venv/Lib/site-packages/code_review_graph-2.3.9.dist-info/entry_points.txt"),
         "codegraph": len("node_modules/@colbymchenry/codegraph-win32-x64/lib/kernel/codegraph-kernel.node"),
         "archify": len("benchmarks/ordinary-model-floor/results/2026-07-26-pi-three-models-quality-first.json"),
     }
@@ -2937,7 +2937,7 @@ def _preflight_windows_path_budget(
             ]
         )
         if spec.provider_id == "graphify" and prepared_root is None:
-            # Locked Graphify 0.9.53 uses schema-2 SHA-256 AST cache names;
+            # Locked Graphify uses schema-2 SHA-256 AST cache names;
             # CPython mkstemp adds an eight-character atomic-write nonce.
             verification_cache = (
                 stage_root.parent / "verification-state" / "capability-fixture"
@@ -3444,10 +3444,10 @@ def _provider_argv(staged: StagedProvider, action: str) -> list[str]:
         return [*prefix, action, staged.spec.provider_id]
     if staged.spec.provider_id in {"graphify", "code-review-graph", "codegraph"}:
         return [*prefix, "--version"] if action == "version" else [*prefix, "--help"]
-    # Archify 2.15.0 has no public --version flag.  Its exact version is
+    # Archify has no public --version flag.  Its exact version is
     # already verified from the locked package.json during staging; both
     # executable handshakes therefore use the public doctor command.
-    return [*prefix, "doctor", "--json"]
+    return [*prefix, "doctor"]
 
 
 def _verification_prefix(staged: StagedProvider) -> list[str]:
@@ -3992,6 +3992,8 @@ def _verify_capability_fixture(
                 str(bridge),
                 str(library_entry),
                 str(workspace),
+                "--fixture-query",
+                "execute",
             ]
         index_query = invoke("fixture-index-query", index_argv)
         if prepared_fixture:
@@ -4729,11 +4731,15 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
         if not canonical:
             raise ProviderError(f"existing Provider runtime root is outside its canonical layout: {provider_id}")
         try:
-            resolved_provider = resolver.resolve_provider(target_root, provider_id)
+            resolved_provider = resolver.validate_managed_generation(target_root, provider_id)
         except Exception as exc:
             raise ProviderError(f"existing Provider runtime identity is invalid: {provider_id}: {exc}") from exc
         if Path(str(resolved_provider.get("runtime_root") or "")).resolve(strict=True) != source.resolve(strict=True):
             raise ProviderError(f"existing Provider resolver target mismatch: {provider_id}")
+        provider_receipt = _load_json(Path(resolved_provider["install_receipt"]), f"existing Provider receipt {provider_id}")
+        detail = provider_receipt.get("detail")
+        if not isinstance(detail, dict) or detail.get("payload_identity") != _provider_payload_identity(source):
+            raise ProviderError(f"existing Provider payload identity mismatch: {provider_id}")
         providers.append({"id": provider_id, "source": source, "target_relative": relative})
     expected_skills = {row["name"]: row for row in skills}
     receipt_skills = receipt.get("skills")
@@ -4750,7 +4756,9 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
     for expected, observed in zip(skills, receipt_skills):
         if (
             not isinstance(observed, dict)
-            or any(observed.get(key) != value for key, value in expected.items())
+            or any(observed.get(key) != expected[key] for key in ("name", "path"))
+            or not isinstance(observed.get("version"), str)
+            or not observed["version"]
             or observed.get("install_kind") not in {
                 "copy-transaction",
                 "copy-fallback-transaction",
@@ -4762,9 +4770,18 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
     if not isinstance(cross, dict) or cross.get("status") != "pass":
         raise ProviderError("existing install receipt has no successful cross verification")
     skill_rows: list[dict[str, Any]] = []
+    installed_skills = {row["name"]: row for row in receipt_skills}
     for name in sorted(expected_skills):
         source = target_root / name
+        installed = installed_skills[name]
+        for filename in ("SKILL.md", "VERSION", "skill.capability.json"):
+            if not (source / filename).is_file() or _is_indirect(source / filename):
+                raise ProviderError(f"existing Skill identity is incomplete: {name}")
+        if (source / "VERSION").read_text(encoding="utf-8").strip() != installed["version"]:
+            raise ProviderError(f"existing Skill version differs from its install receipt: {name}")
         if source.is_symlink():
+            if installed["install_kind"] != "symlink-transaction":
+                raise ProviderError(f"existing Skill link kind differs from its install receipt: {name}")
             expected_source = (ROOT / expected_skills[name]["path"]).resolve(strict=True)
             if source.resolve(strict=True) != expected_source:
                 raise ProviderError(f"existing Skill link is not repository-managed: {name}")
@@ -4775,8 +4792,10 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
             if not marker.is_file() or _is_indirect(marker):
                 raise ProviderError(f"existing copied Skill lacks its managed marker: {name}")
             marker_payload = _load_json(marker, f"existing copied Skill marker {name}")
-            if marker_payload.get("repository") != "dodomouse/aiskill" or marker_payload.get("skill_name") != name:
+            if installed["install_kind"] not in {"copy-transaction", "copy-fallback-transaction"} or marker_payload.get("repository") != "dodomouse/aiskill" or marker_payload.get("skill_name") != name:
                 raise ProviderError(f"existing copied Skill marker identity mismatch: {name}")
+            if marker_payload.get("source_identity") != _skill_payload_identity(source):
+                raise ProviderError(f"existing copied Skill payload identity mismatch: {name}")
             skill_rows.append({"name": name, "source": source, "target_relative": name, "kind": "directory"})
         else:
             raise ProviderError(f"existing Skill is missing, indirect or unmanaged: {name}")
@@ -5149,7 +5168,11 @@ def _assert_replaceable_provider_target(target_root: Path, provider_id: str, tar
     runtime_path = managed_root / RUNTIME_MANIFEST
     resolver = _load_provider_resolver()
     try:
-        resolved = resolver.resolve_provider(target_root, provider_id)
+        resolved = (
+            resolver.validate_managed_generation(target_root, provider_id)
+            if runtime_path.is_file()
+            else resolver.resolve_provider(target_root, provider_id)
+        )
     except Exception as exc:
         if provider_id != "archify" or runtime_path.is_file():
             raise ProviderError(
@@ -5160,8 +5183,13 @@ def _assert_replaceable_provider_target(target_root: Path, provider_id: str, tar
     resolved_root = Path(str(resolved.get("runtime_root") or "")).resolve(strict=True)
     if resolved_root != target.resolve(strict=True):
         raise ProviderError(f"existing Provider target differs from its bound runtime root: {provider_id}")
-    if runtime_path.is_file() and resolution != "managed":
+    if runtime_path.is_file() and resolution != "validated-generation":
         raise ProviderError(f"existing Provider target is not active-managed: {provider_id}")
+    if runtime_path.is_file():
+        receipt = _load_json(Path(resolved["install_receipt"]), f"replaceable Provider receipt {provider_id}")
+        detail = receipt.get("detail")
+        if not isinstance(detail, dict) or detail.get("payload_identity") != _provider_payload_identity(target):
+            raise ProviderError(f"existing Provider target payload identity mismatch: {provider_id}")
     if not runtime_path.is_file() and (provider_id != "archify" or resolution != "legacy-managed"):
         raise ProviderError("only identity-validated legacy Archify can migrate without an active runtime")
 
@@ -6061,7 +6089,6 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             backup_directory_identities={".": backup_root_identity},
             backup_claims=[],
         )
-        self.committed_providers = True
         # Prove every collision belongs to the still-active runtime before its
         # manifest is moved into the transaction backup.  Keep a tree identity
         # and re-check immediately before each payload is replaced so the
@@ -6072,6 +6099,9 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             target = _provider_target(self.managed_root, staged.spec)
             _assert_replaceable_provider_target(self.target_root, staged.spec.provider_id, target)
             replaceable_identities[staged.spec.provider_id] = _tree_identity(target) if _lexists(target) else None
+        # Collision admission is read-only. A rejection here must not treat
+        # the still-active metadata as transaction-published rollback output.
+        self.committed_providers = True
         runtime_path = self.managed_root / RUNTIME_MANIFEST
         receipt_path = self.managed_root / INSTALL_RECEIPT
         self.old_runtime_present = self._backup(runtime_path, Path("metadata") / RUNTIME_MANIFEST)
@@ -7878,6 +7908,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 lock=restored_lock,
                 compatibility=restored_compatibility,
                 execute_doctor=True,
+                validate_generation=True,
             ).get("status") != "pass":
                 raise ProviderError("restored Provider doctor failed")
             record["phase"] = "cross-verified"
@@ -8245,6 +8276,7 @@ def _runtime_report(
     lock: dict[str, Any],
     compatibility: dict[str, Any],
     execute_doctor: bool,
+    validate_generation: bool = False,
 ) -> dict[str, Any]:
     managed_root = target_root / MANAGED_DIRECTORY
     runtime_path = managed_root / RUNTIME_MANIFEST
@@ -8264,6 +8296,8 @@ def _runtime_report(
         if not isinstance(rows, list) or [str(row.get("id") or "") for row in rows if isinstance(row, dict)] != list(PROVIDER_IDS):
             raise ProviderError("managed runtime Provider set/order is not the required active group")
         resolver = _load_provider_resolver()
+        if validate_generation and _active_installation(target_root, _parse_public_skills()) is None:
+            raise ProviderError("generation report requires a verified installed generation")
     except Exception as exc:
         return {"status": "unavailable", "reason": str(exc), "providers": [], "runtime_manifest": str(runtime_path)}
     results: list[dict[str, Any]] = []
@@ -8272,7 +8306,8 @@ def _runtime_report(
         status = "healthy"
         warnings: list[str] = []
         try:
-            resolver.resolve_provider(
+            resolve = resolver.validate_managed_generation if validate_generation else resolver.resolve_provider
+            resolve(
                 target_root,
                 provider_id,
                 expected_version=provider_spec.version,
@@ -8284,7 +8319,11 @@ def _runtime_report(
         results.append({"provider_id": provider_id, "status": status, "warnings": warnings})
     doctor_result: dict[str, Any] | None = None
     if execute_doctor and all(row["status"] == "healthy" for row in results):
-        provider_cli = ROOT / "wuyong-task-wizard" / "scripts" / "provider_cli.py"
+        provider_cli = (target_root if validate_generation else ROOT) / "wuyong-task-wizard" / "scripts" / "provider_cli.py"
+        # -B only disables writing bytecode. A retained Skill may contain
+        # ignored __pycache__ entries, so administrative doctor must also
+        # avoid reading them. A verified regular file cannot parent caches.
+        cache_arguments = ["-X", f"pycache_prefix={provider_cli}"] if validate_generation else []
         doctor_environment = dict(os.environ)
         doctor_environment["PYTHONDONTWRITEBYTECODE"] = "1"
         doctor_environment["PYTHONUTF8"] = "1"
@@ -8292,6 +8331,7 @@ def _runtime_report(
             [
                 Path(sys.executable).resolve(strict=True),
                 "-B",
+                *cache_arguments,
                 provider_cli,
                 "--install-root",
                 target_root,

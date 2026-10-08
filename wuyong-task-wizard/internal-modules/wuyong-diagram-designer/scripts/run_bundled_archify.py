@@ -134,7 +134,7 @@ def _entry_from_root(configured_root: str | Path) -> Path:
         version = resolver._version_tuple(package.get("version"))
     except resolver.BundledArchifyError as exc:
         raise ArchifyRunnerError(str(exc)) from exc
-    if not ((2, 15, 0) <= version < (3, 0, 0)):
+    if not ((2, 15, 0) <= version < (3, 0, 2)):
         raise ArchifyRunnerError("Archify package version is outside the supported range")
 
     entry = (package_root / "bin" / "archify.mjs").resolve()
