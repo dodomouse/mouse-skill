@@ -593,13 +593,13 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 
 ```text
 provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
-wuyong-skill-versions.md -> 8 个 public/installable Skill installer inputs
+wuyong-skill-versions.md -> 10 个 public/installable Skill installer inputs
 internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、四个 Provider
-暂存与逐个握手、Provider 原子认领、8 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
+暂存与逐个握手、Provider 原子认领、10 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
@@ -706,3 +706,22 @@ canonical Policy allow 后也不把发布动作重新包装为 Verification Gate
 
 执行链、状态机、数据流、授权边界、持久化、恢复、并发、失败语义、Verification 或发布规则
 发生变化时，同一提交更新本文件和 `CHANGELOG.md`。
+
+## HTML 输出与上游同步
+
+明确 HTML 解释页面请求或 `$wuyong-answer-html` 归一化到 `answer-html`，复用 Wizard 生命周期。
+适配器调用固定 bundle：render/video 默认解析到调用 cwd/output，显式文件或目录优先；patch 原位修改输入页。
+状态目录放在输出文件旁；默认关闭浏览器和上游联网更新，视频默认无语音。
+升级先验证旧快照和 bundle 未被修改，再从指定本地 Git 提交导出全树、核对并替换；失败恢复旧文件，
+进程中断遗留暂存需检查后恢复。正常页面生成不执行升级，不依赖源 checkout。
+
+## 简明技术中文与上游同步
+
+显式调用或中文技术说明、操作步骤、接口文档的撰写／改写归一化为
+`route_modifier=simplified-technical-chinese`，沿用 Wizard 生命周期，并与自然表达修订保护配合。
+明确拒绝优先；普通解释聊天、纯代码、营销／法律原文和非中文目标不自动触发。
+独立只读 checker 接受文件或 stdin，保留调用 cwd，使用固定上游词表，不联网、不改文稿。
+默认命中仍返回 0；`--strict` 仅在“必须”级命中时返回 1。检查不能证明事实正确，也不构成诊断门禁。
+升级以目录锁串行化同仓库同步，核验旧快照与 vendor 未被修改，再导出指定提交并事务替换。
+首次同步在发布前重核目标仍缺失，拒绝覆盖期间出现的文件。失败尝试恢复旧文件；
+恢复失败时保留备份并报告具体位置，不能以清理临时目录丢失唯一旧副本。运行检查不触发升级。

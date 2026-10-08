@@ -1,0 +1,192 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-10-08T06:06:05Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:7ef6b485b19ce1335b6e32c779ad54b95737b91ae5c399341c32cef4718b2237",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-answer-html/SKILL.md": "sha256:10ecb8ac19733462852f3c40ecf53a1d50f06dc17e1e4519fe2c7a46a6adc36f",
+        "wuyong-answer-html/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-answer-html/references/upstream.md": "sha256:450614100bff7646fc7cb508ba5a9cb485fb6d8836d5daee3062b59b4cd728dc",
+        "wuyong-answer-html/scripts/am.mjs": "sha256:41057297402f35b113b516ef8449bb857e158887f8d7e1f3561fde7b32d49686",
+        "wuyong-answer-html/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-answer-html/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-answer-html/scripts/linux/install.sh": "sha256:b00220141781668c00e04c71107b392426c3993a3279cac2a3b6ada505d72590",
+        "wuyong-answer-html/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-answer-html/scripts/macos/install.sh": "sha256:b00220141781668c00e04c71107b392426c3993a3279cac2a3b6ada505d72590",
+        "wuyong-answer-html/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-answer-html/scripts/self-test.ps1": "sha256:088e29aa99166385e94b88f37b9bb78c6f31c2f392342d397f3bcc3bc5ab2226",
+        "wuyong-answer-html/scripts/self-test.sh": "sha256:6eb2229b20cb0f6448ab530f9a164120a5b991fcfb4f8cfbccef6461a4f00838",
+        "wuyong-answer-html/scripts/selftest.py": "sha256:77294f51028b7013588fe1a7f1622a45f0a96a199da773be0b2664dcc8fae934",
+        "wuyong-answer-html/scripts/vendor/LICENSE": "sha256:752a1a34b40ae8e64e86f546ec699a691aff573179e1f96997e82757b2ee5d3f",
+        "wuyong-answer-html/scripts/vendor/am.mjs": "sha256:980f248600ab7516be3f8698c08c7f38f4d99b4b831188cccfdfe4f206fd0684",
+        "wuyong-answer-html/scripts/windows/install.ps1": "sha256:f22e74579e862d3f2f524b9b7e19802eeae8162448b9eeae3a0c4ab03170b4df",
+        "wuyong-answer-html/scripts/windows/self-test.ps1": "sha256:4a5b2ab600d65754a48c11e7852136f6ac042339d177a10a120a18de43ad23f0"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "固定上游 HTML 渲染器；默认 cwd/output，显式路径优先，独立安装与可核对升级。",
+    "manual_review_required": false,
+    "unknowns": [
+      "跨平台浏览器、MP4 与外部语音能力须实际验证。"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "modify the upstream snapshot in place",
+      "install upstream SKILL.md or plugin metadata as a public skill",
+      "silently download or update the runtime",
+      "claim unexecuted browser or video checks passed",
+      "commit, push, publish or create a branch without explicit current authorization"
+    ],
+    "may_access_credentials": true,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "explicit-request-only",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "user-selected drafts and referenced assets"
+    ],
+    "requires_user_confirmation": [
+      "unrequested paid voice services, credentials or external publication"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "cwd/output or user-selected output paths and adjacent local state"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-answer-html",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=answer-html",
+      "reason": "Reuse the existing Wizard lifecycle for an HTML artifact task.",
+      "syntax": [
+        "$wuyong-answer-html <instruction>",
+        "$wuyong-task-wizard $wuyong-answer-html <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-answer-html/references/upstream.md"
+    ],
+    "selftests": [
+      "wuyong-answer-html/scripts/linux/self-test.sh",
+      "wuyong-answer-html/scripts/macos/self-test.sh",
+      "wuyong-answer-html/scripts/self-test.ps1",
+      "wuyong-answer-html/scripts/self-test.sh",
+      "wuyong-answer-html/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-answer-html",
+      "生成 HTML 解释页",
+      "保存为离线 HTML 对比页"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "纯文本、普通聊天、现有网站开发或单独图片生成。"
+    ],
+    "when_to_use": [
+      "用户显式调用或明确需要 HTML 解释、分析、对比成品。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-answer-html",
+    "path": "wuyong-answer-html",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-answer-html/SKILL.md",
+      "version_file": "wuyong-answer-html/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-answer-html/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-answer-html/scripts/selftest.py",
+      "python3 -m unittest discover -s test -p 'test_answer_html_snapshot.py'",
+      "python3 scripts/update_answer_html_snapshot.py verify"
+    ],
+    "required_files": [
+      "wuyong-answer-html/SKILL.md",
+      "wuyong-answer-html/VERSION",
+      "wuyong-answer-html/skill.capability.json"
+    ],
+    "required_markers": [
+      "task-wizard+route_modifier=answer-html",
+      "output/",
+      "Verification Gate"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "修复现有网站按钮",
+        "只用纯文本回答",
+        "画一张独立的图片"
+      ],
+      "should_trigger": [
+        "$wuyong-answer-html 解释缓存一致性",
+        "生成 HTML 解释页",
+        "保存为离线 HTML 对比页"
+      ]
+    }
+  }
+}

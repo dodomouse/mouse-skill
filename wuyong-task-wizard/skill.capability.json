@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-09-19T09:03:29Z",
+    "last_synced_at": "2026-10-08T06:38:13Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:03955009f7752fb73f72e06cbbb588c6edc0ee21f927608886dd6695962eae4e",
+      "aggregate": "sha256:ae069f0dd753a5948c8019d93852098d3499fd250e01c61016196febf5813bfa",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:4b3f11d0b38b6c456d12245a3fc370eaae2e5cecce4dd40f0c4a989e6dcad2b8",
-        "wuyong-task-wizard/SKILL.md": "sha256:fbcac8d1d6a833dc57dc0312cabe1bc6ce51e20bfeac2a4d035892bc3558aee3",
-        "wuyong-task-wizard/VERSION": "sha256:09708bab3d496355e3fbda2d29d0c46fded981dbdb9a62d64f8f128a5fa800a9",
+        "wuyong-task-wizard/SKILL.md": "sha256:dde8f0c071206d867abf64fea0063b89a31007213d4d2c8efecf825036022132",
+        "wuyong-task-wizard/VERSION": "sha256:0f93bf8e268020eeedc6acfa3e37ed22a8d244b30d133288f9dbb6c5b79b24bd",
         "wuyong-task-wizard/internal-runtime/agent-context/README.md": "sha256:cc3943f1e5f35b39085e79c82cd47ecb00ac24c7fbfac928f1a7534057cc8e03",
         "wuyong-task-wizard/internal-runtime/agent-context/agent-context-pack-v1.schema.json": "sha256:c6ed89057f977ec2395b4387acb63f0d4b7b84735e2217a6fb648aa25efddf91",
         "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py": "sha256:51edc4664576b62675127831b6e56872de3fb4fbf616d3a37f636cde143f2e8b",
@@ -238,7 +238,7 @@
         "wuyong-task-wizard/references/diagram-activation.md": "sha256:7c043272961ee3e10576a1a3b4bb2b82ac323a2a11a1e2156dce571e8daf26fc",
         "wuyong-task-wizard/references/legacy-input-normalization.md": "sha256:5194b19bcf1d90a3b5b98244162aea6800acf2345b72b595b85d3325c70ecbed",
         "wuyong-task-wizard/references/managed-workflow-trigger.md": "sha256:67a4eacbfa04381e7a6ceec0c35fca4a84a316eb927484f5b34d4891cbacdca8",
-        "wuyong-task-wizard/references/natural-prose.md": "sha256:60a0c330a5cadc6de0e416edc42bbfc979dda97b76b03b9e269116c5d54e4092",
+        "wuyong-task-wizard/references/natural-prose.md": "sha256:6c2d1f4759ccc5b885ff5c8b81999e298a775d675e2a251b740947f4fd21abd0",
         "wuyong-task-wizard/references/platform-support.md": "sha256:26d28f74ffff57880f9b72c77b751203aba49973b98a068984aa1a2dc7a55769",
         "wuyong-task-wizard/references/project-intelligence.md": "sha256:57eac02ea1b4692087991e1e56d98990a450e92a0d94789ccc6477cef0f9e25f",
         "wuyong-task-wizard/references/provider-routing.md": "sha256:954a948559b2898f9399bf4ec81adf28fefb691e3adc5d0aa652ce6c93ddd585",
@@ -257,7 +257,7 @@
         "wuyong-task-wizard/scripts/linux/self-test.sh": "sha256:69d612e9ee052dcd5351a192eb30480b475e2c71b601f7719cf38dc8cad4e6cd",
         "wuyong-task-wizard/scripts/macos/install.sh": "sha256:d2aa3af91c791f36430a5b7987afd3ff5240c20a1100f83ad93be697ff274885",
         "wuyong-task-wizard/scripts/macos/self-test.sh": "sha256:69d612e9ee052dcd5351a192eb30480b475e2c71b601f7719cf38dc8cad4e6cd",
-        "wuyong-task-wizard/scripts/parse_task_wizard_activation.py": "sha256:73fdd9a4a25e54b8fef12004fe031fe21c8b5ed89e0578b6fe902cf784bad807",
+        "wuyong-task-wizard/scripts/parse_task_wizard_activation.py": "sha256:faeff3e3f535819e16e3c634164754dc51ec61d7db98dd156ca679a75dd0064c",
         "wuyong-task-wizard/scripts/parse_task_wizard_activation.py.source": "sha256:05cdaf8f8b86e6545d0e8ecb57bf229733d67699eb5d1bbeaeaef64f6beb1fdc",
         "wuyong-task-wizard/scripts/provider_cli.py": "sha256:f32ed648dd2eae89a05318f0fc032043cc11edf3b8293d81e37bd5f0bd0e93d8",
         "wuyong-task-wizard/scripts/provider_trust.py": "sha256:52a483b5e50de0d00231e10d172f484bbd7b325203e5e72246711b5c4be48fbb",
@@ -267,7 +267,7 @@
         "wuyong-task-wizard/scripts/windows/install.ps1": "sha256:016fa3b23195c6b74ad582fae7f8299042b54213d80d95093757a99e0f5cf902",
         "wuyong-task-wizard/scripts/windows/self-test.ps1": "sha256:b0393a0629ee8e48b7ad2dd076c9aae9de8ff5bea6741578d4ebbeeccba273c1",
         "wuyong-task-wizard/scripts/wuyong_process_containment.py": "sha256:6487765801f7c85016c102245bcf153e2a05b202509a685b738f1377beb559b7",
-        "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:05f56a6eaebe3ba8ade522228b26bf31007cf636064d9e300eda960a616d62fe"
+        "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:c5b1f0d6ef1f541aa08a061be5f20493e23392bbb072612fbc921784c3d586a8"
       }
     },
     "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
@@ -553,7 +553,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.25.0"
+    "version": "4.26.0"
   },
   "validation": {
     "commands": [

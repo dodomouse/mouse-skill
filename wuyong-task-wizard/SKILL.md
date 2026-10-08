@@ -35,6 +35,9 @@ wizard_session_retention: 3
 
 文章、技术说明、介绍文案的生成／润色及去 AI 味任务，默认使用
 [`自然表达`](./references/natural-prose.md)；保留事实和工程证据，短对话不启动文稿工具。
+中文技术说明、操作步骤或接口文档的撰写／改写，同时按需加载
+[`简明技术中文`](../wuyong-simplified-technical-chinese/SKILL.md)，使用其规范、词表和只读检查；
+用户拒绝该规范时不启用，普通解释聊天、纯代码和营销／法律原文不自动触发。
 
 旧名称只由 [`internal-modules/legacy-invocation-map.json`](./internal-modules/legacy-invocation-map.json) 无状态归一化；归一化本身不加载旧组件、创建额外 artifact 或调用外部 provider，进入规范 Wizard 生命周期后仍只创建一组当前 session。
 

@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WIZARD_ROOT = ROOT / "wuyong-task-wizard"
 PUBLIC_TERMS = {
+    "wuyong-simplified-technical-chinese": ("简明技术中文", "词表", "只读", "route_modifier=simplified-technical-chinese", "Verification Gate"),
     "wuyong-task-wizard": (
         "Instruction Analysis",
         "Risk Classification",
@@ -28,6 +29,7 @@ PUBLIC_TERMS = {
         "Windows",
         "POSIX",
     ),
+    "wuyong-answer-html": ("output/", "--out", "--output-dir", "route_modifier=answer-html", "Verification Gate"),
     "wuyong-code-map": ("code-map", "graph", "evidence", "frontend"),
     "wuyong-architecture": ("Architecture Map", "Business Map", "Code Map", "Verification Gate"),
     "wuyong-business-map": (

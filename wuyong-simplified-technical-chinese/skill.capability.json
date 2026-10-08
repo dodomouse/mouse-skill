@@ -1,0 +1,196 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-10-08T06:38:13Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:76c6e51e28402f6d95b1481ca858051828d6d5a17fe06ff771cc433a6dda3973",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-simplified-technical-chinese/SKILL.md": "sha256:29e7461febad11ee25540b806ebc0f8a847e90022d10b2f7698242e087f4af2a",
+        "wuyong-simplified-technical-chinese/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-simplified-technical-chinese/references/upstream.md": "sha256:f2724f4a93d3cd7fdf8a3f12005c92868f9d8af2475b5e0e1098cdd3892c091d",
+        "wuyong-simplified-technical-chinese/scripts/check.py": "sha256:d263b27d5e803faacf40e90c0a28cc788f7fd2ec6d391765d6eaad31686b5d9c",
+        "wuyong-simplified-technical-chinese/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-simplified-technical-chinese/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-simplified-technical-chinese/scripts/linux/install.sh": "sha256:730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+        "wuyong-simplified-technical-chinese/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-simplified-technical-chinese/scripts/macos/install.sh": "sha256:730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+        "wuyong-simplified-technical-chinese/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
+        "wuyong-simplified-technical-chinese/scripts/self-test.ps1": "sha256:e39b079ddabdcd8df75b6277eaa2e6bfd9b4a5ce0a5c6bdd131c590459cdac51",
+        "wuyong-simplified-technical-chinese/scripts/self-test.sh": "sha256:6eb2229b20cb0f6448ab530f9a164120a5b991fcfb4f8cfbccef6461a4f00838",
+        "wuyong-simplified-technical-chinese/scripts/selftest.py": "sha256:e202fe41d825e040913c6fffcb2d9dad0abf1f17a9599186987ada4aa4ffcefe",
+        "wuyong-simplified-technical-chinese/scripts/vendor/LICENSE": "sha256:ed3c1074259a9cf13fe6ae39dbaf892756d3863ac26550acfce0ce598a09e3f6",
+        "wuyong-simplified-technical-chinese/scripts/vendor/LICENSE-CC-BY-4.0": "sha256:9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "wuyong-simplified-technical-chinese/scripts/vendor/examples/after.md": "sha256:429469f0cacf8171ed1a2d5850cdbfe372b8c0b75a30bd540a4015835422d0ab",
+        "wuyong-simplified-technical-chinese/scripts/vendor/examples/before.md": "sha256:91d070739d57bf966878d4a2f03c75af1a2cbf176e8b6539ccf96b957e9e1aca",
+        "wuyong-simplified-technical-chinese/scripts/vendor/tests/test_check.py": "sha256:fec95a08d0b664fab5ff48a333b8d783c2f6e2b7cd2e6281a6e23e35d949790a",
+        "wuyong-simplified-technical-chinese/scripts/vendor/tools/check.py": "sha256:ee095de389ce9b0cd04e60d14dcbbc3e18a6653b62e17479acde9d29d2927844",
+        "wuyong-simplified-technical-chinese/scripts/vendor/规范.md": "sha256:e1fef3895064c944ff92eaf3f794ceef5bef1ae3b428cbd4952ab98d02a38846",
+        "wuyong-simplified-technical-chinese/scripts/vendor/词表.md": "sha256:3a40aba0aea4f03644703d2bb3f166293d0236a773f5c85afaf3a01de831bb09",
+        "wuyong-simplified-technical-chinese/scripts/windows/install.ps1": "sha256:3541f46a6205e5f1c4af2408443b00c5d124d6c5718d8b2f1ac5b19b72effeb3",
+        "wuyong-simplified-technical-chinese/scripts/windows/self-test.ps1": "sha256:cb407f2f838f63a1ba1795738cbd7530044b298d9b6712297dfa6548ffd8a079"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级。",
+    "manual_review_required": false,
+    "unknowns": [
+      "检查器不判断事实正确性或覆盖全部规范；行为收益尚未测量。"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "silently rewrite facts, numeric bounds, conditions or certainty to silence findings",
+      "modify the upstream snapshot or vendor files in place",
+      "install upstream SKILL.md as a public skill",
+      "treat diagnostic findings or --strict as a project acceptance gate",
+      "commit, push, publish or create a branch without explicit current authorization"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "offline-only",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "user-selected technical text and pinned rules/vocabulary"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "low",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "task-authorized document edits; checker itself is read-only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-simplified-technical-chinese",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese",
+      "reason": "Reuse the Wizard lifecycle and add pinned STC rules and read-only diagnostic support.",
+      "syntax": [
+        "$wuyong-simplified-technical-chinese <instruction>",
+        "$wuyong-task-wizard $wuyong-simplified-technical-chinese <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-simplified-technical-chinese/references/upstream.md"
+    ],
+    "selftests": [
+      "wuyong-simplified-technical-chinese/scripts/linux/self-test.sh",
+      "wuyong-simplified-technical-chinese/scripts/macos/self-test.sh",
+      "wuyong-simplified-technical-chinese/scripts/self-test.ps1",
+      "wuyong-simplified-technical-chinese/scripts/self-test.sh",
+      "wuyong-simplified-technical-chinese/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-simplified-technical-chinese",
+      "简明技术中文",
+      "改写中文技术说明",
+      "检查接口文档用词"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "普通短对话、纯代码修改、营销文案、文学叙事、法律或引用原文。"
+    ],
+    "when_to_use": [
+      "撰写、改写或检查中文技术说明、操作步骤、接口文档；用户显式调用。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-simplified-technical-chinese",
+    "path": "wuyong-simplified-technical-chinese",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-simplified-technical-chinese/SKILL.md",
+      "version_file": "wuyong-simplified-technical-chinese/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-simplified-technical-chinese/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-simplified-technical-chinese/scripts/selftest.py",
+      "python3 scripts/update_stc_snapshot.py verify"
+    ],
+    "required_files": [
+      "wuyong-simplified-technical-chinese/SKILL.md",
+      "wuyong-simplified-technical-chinese/VERSION",
+      "wuyong-simplified-technical-chinese/skill.capability.json"
+    ],
+    "required_markers": [
+      "task-wizard+route_modifier=simplified-technical-chinese",
+      "Verification Gate",
+      "--strict"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "修复 Python 函数",
+        "保留法律原文",
+        "写一段营销文案"
+      ],
+      "should_trigger": [
+        "$wuyong-simplified-technical-chinese 检查这篇说明",
+        "用简明技术中文改写接口文档",
+        "撰写中文技术说明"
+      ]
+    }
+  }
+}

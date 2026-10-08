@@ -236,6 +236,206 @@ def main() -> int:
 
     for label, text, expected in (
         (
+            "explicit simplified technical Chinese activation",
+            "$wuyong-simplified-technical-chinese 改写这段话。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "simplified technical Chinese named method",
+            "用简明技术中文改写这份说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC abbreviation without whitespace",
+            "请用STC改写这段操作说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "controlled Chinese explicit method",
+            "使用受控中文整理这段说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "Chinese technical prose writing",
+            "请用中文撰写缓存失效的技术说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "Chinese technical prose polish",
+            "润色这段中文技术文稿。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC technical wording inspection",
+            "检查接口文档用词。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC technical sentence inspection",
+            "校对中文技术说明中的句式和句长。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC general document review exclusion",
+            "检查接口文档是否与代码实现一致。",
+            [],
+        ),
+        (
+            "installation and deployment instructions",
+            "写一份安装部署步骤，供运维使用。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "API documentation writing",
+            "编写这个服务的 API 接口说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "Chinese technical documentation English request",
+            "Rewrite this Chinese technical documentation for operators.",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC ordinary explanation exclusion",
+            "解释一下缓存失效原理。",
+            [],
+        ),
+        (
+            "STC ordinary technical discussion exclusion",
+            "中文技术文档应该怎么写？",
+            [],
+        ),
+        (
+            "STC code modification exclusion",
+            "修复接口文档生成器的代码。",
+            [],
+        ),
+        (
+            "STC document generator code cleanup exclusion",
+            "整理接口文档生成器的代码。",
+            [],
+        ),
+        (
+            "STC prose about documentation tools remains eligible",
+            "为接口文档生成器撰写中文技术说明。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC tool implementation exclusion",
+            "编写简明技术中文检查器的单元测试。",
+            [],
+        ),
+        (
+            "STC marketing exclusion",
+            "用简明技术中文改写这段营销文案。",
+            [],
+        ),
+        (
+            "STC legal quotation exclusion",
+            "把法律原文改成简明技术中文。",
+            [],
+        ),
+        (
+            "STC technical writing with protected legal quotation",
+            "请用中文撰写安装手册，法律原文保持原样。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC protected legal quotation before technical writing",
+            "原样保留法律原文，请用中文撰写安装手册。",
+            ["wuyong-simplified-technical-chinese"],
+        ),
+        (
+            "STC preserved quotation retains cross-clause language constraint",
+            "请用英文，撰写安装手册，法律原文保持原样。",
+            [],
+        ),
+        (
+            "STC explicit refusal suppresses prose discovery",
+            "写一份中文技术说明，不要用STC。",
+            [],
+        ),
+        (
+            "STC named skill refusal",
+            "不要使用 $wuyong-simplified-technical-chinese，润色这段接口说明。",
+            [],
+        ),
+        (
+            "STC refusal to enable suppresses prose discovery",
+            "不要启用 STC，写一份中文技术说明。",
+            [],
+        ),
+        (
+            "STC English refusal",
+            "Rewrite this Chinese API documentation without STC.",
+            [],
+        ),
+        (
+            "STC code path mention exclusion",
+            "修复 wuyong-simplified-technical-chinese/scripts/selftest.py 的测试。",
+            [],
+        ),
+        (
+            "STC English documentation language exclusion",
+            "Write English technical documentation for this API.",
+            [],
+        ),
+        (
+            "STC Chinese request for English documentation exclusion",
+            "请用英语编写 API 接口说明。",
+            [],
+        ),
+        (
+            "explicit answer-html activation",
+            "$wuyong-answer-html 解释缓存失效。",
+            ["wuyong-answer-html"],
+        ),
+        (
+            "answer-html explanation page",
+            "把缓存失效的技术解释生成可离线打开的 HTML 页面。",
+            ["wuyong-answer-html"],
+        ),
+        (
+            "answer-html comparison output",
+            "用 HTML 对比 TCP 和 UDP。",
+            ["wuyong-answer-html"],
+        ),
+        (
+            "answer-html English explanation",
+            "Explain caching as a standalone HTML page.",
+            ["wuyong-answer-html"],
+        ),
+        (
+            "answer-html path mention",
+            "修复 wuyong-answer-html/scripts/selftest.py 的单元测试。",
+            [],
+        ),
+        (
+            "answer-html format teaching is not artifact intent",
+            "解释 HTML 中的语义标签。",
+            [],
+        ),
+        (
+            "answer-html ordinary website exclusion",
+            "制作产品官网，用 HTML 页面介绍功能。",
+            [],
+        ),
+        (
+            "answer-html existing page fix exclusion",
+            "分析并修复 HTML 说明页面的显示问题。",
+            [],
+        ),
+        (
+            "answer-html negative suppression",
+            "解释缓存失效，不要生成 HTML 页面。",
+            [],
+        ),
+        (
+            "answer-html ordinary diagram exclusion",
+            "画一张流程图解释缓存失效。",
+            [],
+        ),
+        (
             "frontend source composite",
             "分析这个前端项目的页面、路由、组件、依赖、控件和测试候选，并保留源码证据。",
             ["wuyong-code-map"],
@@ -307,6 +507,32 @@ def main() -> int:
         ),
     ):
         assert_discoverable_skills(problems, label, text, expected)
+
+    expect(
+        problems,
+        "simplified technical Chinese task intent",
+        engine.decide_route(task_intent="simplified-technical-chinese").get(
+            "optional_discoverable_skills"
+        ),
+        ["wuyong-simplified-technical-chinese"],
+    )
+    expect(
+        problems,
+        "STC user refusal overrides task intent",
+        engine.decide_route(user_text="不要用 STC", task_intent="simplified-technical-chinese").get(
+            "optional_discoverable_skills"
+        ),
+        [],
+    )
+
+    expect(
+        problems,
+        "answer-html task intent",
+        engine.decide_route(task_intent="answer-html").get(
+            "optional_discoverable_skills"
+        ),
+        ["wuyong-answer-html"],
+    )
 
     expect(
         problems,

@@ -3,6 +3,20 @@
 本文件只记录会改变代码结构、执行链、业务能力或地图事实的仓库变更。它是地图事实账本，
 不是每次普通修改的强制流水账、release note，也不替代 Git 历史。
 
+## 2026-10-08：独立简明技术中文 Skill 与 Wizard 集成（4.26.0）
+
+- 新增 `wuyong-simplified-technical-chinese` 0.1.0，公开可安装 Skill 从 9 增至 10。
+- 固定吸收上游 0.2 完整 Git 树；保存 MIT 与 CC BY 4.0 许可证、提交身份及完整性清单，提供事务同步与失败备份保留。
+- 独立安装包含只读 checker、原始规范与词表；Wizard 为中文技术文稿按需发现该能力，保留自然表达与事实修订保护，不新增生命周期或诊断门禁。
+- 同步结构、逻辑、业务地图、注册与安装投影；验证入口包括新 Skill selftest、snapshot 故障注入测试、route/activation 测试与仓库 full checks，实际结果见任务验证记录。
+
+## 2026-10-08：独立 Answer HTML Skill
+
+- 新增 `wuyong-answer-html` 0.1.0，公开可安装 Skill 从 8 增至 9；显式调用归一化到同一 Wizard 生命周期。
+- 固定吸收 answer-me-with-html 0.4.14 的完整 Git 提交树和 MIT 许可证，提供本地 checkout 同步、完整性核验及独立分发 bundle。
+- 本地适配器实现 cwd/output 默认输出、显式文件/目录优先、patch 原位修改与输出旁状态；关闭默认联网更新和浏览器启动。
+- 注册、安装投影、路由和对应真实渲染/快照完整性测试同步。
+
 ## 2026-09-19：合入文章自然表达与修订保护（4.25.0）
 
 - 从 mouse-writer V2 提炼五类中文表达聚集检查、Markdown 保护和词法锚点，作为 Wizard 自带的未注册标准库 package；不迁入完整工作台、SQLite 或外部模型依赖。

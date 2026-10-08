@@ -37,7 +37,7 @@ $wuyong-code-review <instruction>
 <!-- BEGIN GENERATED: public-capabilities -->
 <!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可安装 Skill 共 8 个；invocation 三轴由 capability metadata 决定：
+公开可安装 Skill 共 10 个；invocation 三轴由 capability metadata 决定：
 
 | Skill | Invocation | 角色 |
 | --- | --- | --- |
@@ -48,6 +48,8 @@ $wuyong-code-review <instruction>
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
 | `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` | 在唯一 Wizard 生命周期内维护 DELTA、FULL、TARGETED 代码审查运行、覆盖率与 Finding 状态合同 |
+| `wuyong-answer-html` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定上游 HTML 渲染器 |
+| `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
@@ -89,7 +91,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
-仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。四个 Provider 全部成功后，才从公开版本注册表安装 8 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。四个 Provider 全部成功后，才从公开版本注册表安装 9 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
 
@@ -104,7 +106,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 8 个公开技能；Ralph Loop 为可选依赖。
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能；Ralph Loop 为可选依赖。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 

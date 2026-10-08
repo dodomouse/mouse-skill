@@ -1,0 +1,139 @@
+{
+  "schema_version": "wuyong-simplified-technical-chinese-upstream/v1",
+  "upstream": "https://github.com/mzopedia/simplified-technical-chinese.git",
+  "source": {
+    "kind": "local_git",
+    "checkout": "/Users/wuyong/workspace/opensource/simplified-technical-chinese",
+    "ref": "90ad0f004b26d7a66e286980b5efaf4769ad8584"
+  },
+  "commit": "90ad0f004b26d7a66e286980b5efaf4769ad8584",
+  "tree": "9ae097f293cab419e406a9fdefa44a7b766670a8",
+  "commit_object_base64": "dHJlZSA5YWUwOTdmMjkzY2FiNDE5ZTQwNmE5ZmRlZmE0NGE3Yjc2NjY3MGE4CnBhcmVudCA4ZWQ5MTA2ZGEwNjZkZDg3MzUyMjY2ZDcyYTMyMjY5NTQ4MzkzMzYxCmF1dGhvciBtem9wZWRpYSA8bWVtem9vaHVhbmdAZ21haWwuY29tPiAxNzkxMjAzNDgxICswODAwCmNvbW1pdHRlciBtem9wZWRpYSA8bWVtem9vaHVhbmdAZ21haWwuY29tPiAxNzkxMjAzNDgxICswODAwCgowLjLvvJrlnKggMzUwIOS4h+Wtl+ecn+WunuaWh+aho+S4iuagoeWHhuinhOWImeOAgemYiOWAvOWSjOivjeihqAoK5LiJ6L2u5oq95qC35qCH5rOo77yM5q+P6L2u5q+P5p2h6KeE5YiZ5pyA5aSaIDYwIOadoeOAguWlveaWh+aho+S4iueahOaPkOekuuS7juavj+S4h+WtlyAxOTQg5p2hCumZjeWIsCA4OCDmnaHvvJvkuI3nrpflj6Xplb/vvIzku44gMTUxIOadoemZjeWIsCA0MCDmnaHjgILnu4boioLop4EgZG9jcy/moKHlh4bmiqXlkYoubWTjgIIKCuinhOiMg++8mgotIDIuMSDmk43kvZzlj6XkuIrpmZAgMjUg5a2X5pS55Li6IDMwIOWtl++8iOWlveaWh+ahoyBwOTAgPSAzMyDlrZfvvInvvJvmj4/ov7Dlj6UgNDAg5a2X77yIcDkwID0gNDHvvIkKLSDpmYTlvZUgRCDmlLnlhpnvvJrlk6rkupvop4TliJnohJrmnKzkuI3mn6XjgIHlj6rmn6Xmk43kvZzlj6XjgIHpmY3kuLrlu7rorq4KLSDniYjmnKzlj7cgMC4y77yM5Y675o6J44CM6I2J5qGI44CNCgrmo4Dmn6XohJrmnKzvvJoKLSDlpJrooYzmi7zmiJDkuIDmrrXlho3liIblj6XvvJvot7Pov4cgSFRNTCDms6jph4rlkozmlbTooYwgSFRNTCDmoIfnrb7vvJvmrrXokL3lj6XmlbDlj6rmlbDmnInlj6XmnKvmoIfngrnnmoTlj6XlrZAKLSDkuI3mn6UgMS4244CBMi4344CBMi4444CBMy4z44CBNC4z44CBNC4144CBNC4277yI57K+56Gu546HIDAlIOWIsCA0MCXvvIkKLSAyLjTjgIEyLjUg5Y+q5p+l5pON5L2c5Y+l77ybMi4y44CBMi4044CBMi4244CBNS4zIOmZjeS4uuW7uuiurgotIDEuNSDnqIvluqbor43jgIEyLjMg5oOF5oCB6K+N5Y+q5Zyo5pON5L2c5Y+l5p+l77ybNS40IOS8sOiuoeivjeWPquWcqOaTjeS9nOWPpeWSjOihqOagvOafpQotIDIwIOWkmuWkhOi3qOivjeivr+WMuemFjeWKoOaOkumZpO+8m+OAjOS+i+WmguKApuKApuetieOAjeWSjOaLrOWPt+mHjOeahOWIl+S4vuS4jeaKpSAzLjUKLSDnvJblj7fliJfooajpobnku6XmjIfku6PjgIHkuL7kvovjgIHljp/lm6Dor43lvIDlpLTnmoTmjInmj4/ov7Dlj6XlpITnkIYKCuivjeihqO+8mgotIOebuOWFs+OAgeW/heimgeaXtuOAgeWQjOaXtuOAgeiQveWcsOOAgeaJk+mAmuOAgeaWuemdouOAgeaJgOiwk+OAgeS4jeW+l+OAgeS9oOOAgeW6lOivpSAvIOW6lOW9k+OAgeS4gOS6m+OAgeWkmuasoeOAgQogIOWQiOmAgiAvIOmAguW9kyAvIOmAgumHj+OAgeW+iCAvIOmdnuW4uCAvIOaegeWFtiAvIOebuOW9kyAvIOWNgeWIhiDmlLnkuLrkuI3oh6rliqjmo4Dmn6UKLSDpgI/kvKDjgIHlhZzlupUg5pS55Li65LiA6K+N5LiA5LmJ6ZmQ5a6a77ybMTEg6KGM6YCJ6K+N6KGo5ZCM5LmJ6K+N5pS55Li65LiN6Ieq5Yqo5qOA5p+lCi0g55m76ZmG44CB5YWl5Y+C44CB5oql6ZSZ44CB5byA5ZCvIOWOu+aOiemHjeWkjeadoeebrgoKdG9vbHMvY2FsaWJyYXRpb24vIOWKoOagh+azqOaPkOekuuivjeeahOWtl+aVsOeul+azleivtOaYju+8m0NJIOeahOiHquajgOWKoOS4iuagoeWHhuaKpeWRiuOAggoKQ28tQXV0aG9yZWQtQnk6IENsYXVkZSBGYWJsZSA1LjEgPG5vcmVwbHlAYW50aHJvcGljLmNvbT4K",
+  "version": "0.2",
+  "licenses": {
+    "code": "MIT",
+    "specification_and_vocabulary": "CC-BY-4.0"
+  },
+  "files": {
+    ".github/workflows/test.yml": {
+      "mode": "100644",
+      "git_blob": "15a8e37af87dcac7146bf5a4f5904a3566edbc79",
+      "sha256": "eef6d3ca03c8b03b52b6c95bb6c548e1942bd21c8799625384e6815c4c5e4c92",
+      "size": 585
+    },
+    ".gitignore": {
+      "mode": "100644",
+      "git_blob": "8062a23f2639fa6b9f89204df7590e79057879ff",
+      "sha256": "7dd85986babff3ddebd355fda796e14eda2ddb4ae7ced63b1780b20a3ce25868",
+      "size": 94
+    },
+    "LICENSE": {
+      "mode": "100644",
+      "git_blob": "64bc16aefaf19d4866d9ab39087b0e836f4ef4b1",
+      "sha256": "ed3c1074259a9cf13fe6ae39dbaf892756d3863ac26550acfce0ce598a09e3f6",
+      "size": 1065
+    },
+    "LICENSE-CC-BY-4.0": {
+      "mode": "100644",
+      "git_blob": "da6ab6cc8f333d7e89a99812866df8f24374d47c",
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+      "size": 18657
+    },
+    "README.en.md": {
+      "mode": "100644",
+      "git_blob": "d24524712691ce06b23073a9e09e5b8dce041917",
+      "sha256": "6191123de88404b620c6bff13ba720888c9bd9e81b29bec391f5aa2164eb66a3",
+      "size": 8102
+    },
+    "README.md": {
+      "mode": "100644",
+      "git_blob": "a495cdccee87444c3a5cfa2be997e025739caf6f",
+      "sha256": "b1a94de6d621a3befc1078d65a7269f073fc8e5fca03dc81639e7db49fc7a5d2",
+      "size": 9909
+    },
+    "SKILL.md": {
+      "mode": "100644",
+      "git_blob": "ef5f7804ae031db6c5239ba022d787dcedd95ec3",
+      "sha256": "a136e93dd109412748ae2c841a605c7d2a95a9380d69c75f0de0a7001972ebf1",
+      "size": 6275
+    },
+    "docs/校准报告.md": {
+      "mode": "100644",
+      "git_blob": "dad0ff2024a54b6aebf91399a26d3dc15fada2bf",
+      "sha256": "56861b84e4d0989ead806db497a0e606063711315dbee7579a716e3c075fb4ee",
+      "size": 15402
+    },
+    "examples/after.md": {
+      "mode": "100644",
+      "git_blob": "009ffbc65d04a3320c0065797ea04a4b3ffc7a7c",
+      "sha256": "429469f0cacf8171ed1a2d5850cdbfe372b8c0b75a30bd540a4015835422d0ab",
+      "size": 1590
+    },
+    "examples/before.md": {
+      "mode": "100644",
+      "git_blob": "2622ffadc8f564d62ccf639244850b8fa6e164c3",
+      "sha256": "91d070739d57bf966878d4a2f03c75af1a2cbf176e8b6539ccf96b957e9e1aca",
+      "size": 1865
+    },
+    "tests/test_check.py": {
+      "mode": "100644",
+      "git_blob": "6d436e39e877bc19154031fb2eacef96cf7cb548",
+      "sha256": "fec95a08d0b664fab5ff48a333b8d783c2f6e2b7cd2e6281a6e23e35d949790a",
+      "size": 14673
+    },
+    "tools/calibration/README.md": {
+      "mode": "100644",
+      "git_blob": "74e6695343636cb58061ad9a1521e58dfbd20953",
+      "sha256": "ff3360b10044e74e31d76eebe7589be215e39c2577f30a15aea24b029cf819e2",
+      "size": 2366
+    },
+    "tools/calibration/label.py": {
+      "mode": "100644",
+      "git_blob": "4bd9bdc735026389e6bbecd4fc7ddc9ca63d777f",
+      "sha256": "348baf52390ba7cd80cc825e33fa6a2a9a804b93feea6b3da30f2162e4831228",
+      "size": 8023
+    },
+    "tools/calibration/manifest.py": {
+      "mode": "100644",
+      "git_blob": "c53fcadc03a4147e37d588d5686b63bf6100da00",
+      "sha256": "fec500732a4d66266b2e676d87cdb3d85eaaa0a90975e1556dc1031eef86de02",
+      "size": 1523
+    },
+    "tools/calibration/report.py": {
+      "mode": "100644",
+      "git_blob": "b1780cc255c9be950a03a8015f076a69abc04934",
+      "sha256": "7590e94d7e118f5e5aa8e6355238272e56246b8af9e4579c145dd52ccf79029a",
+      "size": 7884
+    },
+    "tools/calibration/sample.py": {
+      "mode": "100644",
+      "git_blob": "db8983cf523994a877004c6de980f6a4fabb8d2a",
+      "sha256": "d422a1d7dc949dde12163a115b786ea249fb7b56487f6ab7b8378fa90a257c8b",
+      "size": 3499
+    },
+    "tools/calibration/stats.py": {
+      "mode": "100644",
+      "git_blob": "10f3ab2d509361f2c1fd854473d7d268a524048e",
+      "sha256": "3d0a64eed137cd4e25c28b4d0403412898d8a33e8fed372e0e16e7a07f879a6a",
+      "size": 10488
+    },
+    "tools/check.py": {
+      "mode": "100644",
+      "git_blob": "2bc38889cb364eed22168b036188a71d91ee3f3e",
+      "sha256": "ee095de389ce9b0cd04e60d14dcbbc3e18a6653b62e17479acde9d29d2927844",
+      "size": 30657
+    },
+    "规范.md": {
+      "mode": "100644",
+      "git_blob": "0947f50d77499bf5cb0553597cd9fc9b14ebc234",
+      "sha256": "e1fef3895064c944ff92eaf3f794ceef5bef1ae3b428cbd4952ab98d02a38846",
+      "size": 16928
+    },
+    "词表.md": {
+      "mode": "100644",
+      "git_blob": "e66c79b6bc2b32f37bac95fc350c2a27f98d2bfa",
+      "sha256": "3a40aba0aea4f03644703d2bb3f166293d0236a773f5c85afaf3a01de831bb09",
+      "size": 15820
+    }
+  }
+}

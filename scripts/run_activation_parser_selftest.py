@@ -14,6 +14,8 @@ ROOT_PARSER = ROOT / "scripts" / "parse_task_wizard_activation.py"
 WIZARD_PARSER = ROOT / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_activation.py"
 
 CANONICAL_TARGETS = {
+    "wuyong-simplified-technical-chinese": ("task-wizard+route_modifier=simplified-technical-chinese", ["simplified-technical-chinese"]),
+    "wuyong-answer-html": ("task-wizard+route_modifier=answer-html", ["answer-html"]),
     "wuyong-task-wizard": ("task-wizard", []),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", ["code-map"]),
     "wuyong-architecture": ("task-wizard+route_modifier=architecture", ["architecture"]),

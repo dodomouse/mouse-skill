@@ -44,6 +44,8 @@ Archify 2.15.0 的受管安装，再调用其公开命令行接口。DiagramSpec
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-answer-html` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 
 Only `model_discoverable=true` descriptions pay catalog context cost; user-only entries remain installed and explicitly callable.
@@ -147,7 +149,7 @@ Map 继续决定代码业务关系是采用、替换、冲突、需要复核还�
   -> 核对来源、版本、完整性和运行身份
   -> doctor（健康诊断）/ smoke（最小功能试运行）/ adapter handshake（适配器握手）
   -> 原子认领受管 Provider 组合
-  -> 暂存、核对并更新 8 个公开 Skills
+  -> 暂存、核对并更新 10 个公开 Skills
   -> 最终交叉核对
   -> 写入安装回执
 ```

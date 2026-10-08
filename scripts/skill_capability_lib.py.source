@@ -50,6 +50,8 @@ SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 PUBLIC_ENTRY = "wuyong-task-wizard"
 
 DISCOVERABLE_CONTRACTS = {
+    "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
+    "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},
     "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
     "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
     "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
@@ -840,6 +842,9 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
     skill_path = root / str(item.get("path") or "")
 
     path_value = str(item.get("path") or "")
+
+    if str(item.get("name") or "") in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
+        return [f"python3 {path_value}/scripts/selftest.py"]
 
     if str(item.get("name") or "") == "wuyong-architecture":
         return [

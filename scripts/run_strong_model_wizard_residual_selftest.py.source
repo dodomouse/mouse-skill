@@ -46,6 +46,8 @@ RETIRED_MODULES = {
     "wuyong-vertical-slice-planner",
 }
 EXPECTED_PUBLIC = {
+    "wuyong-simplified-technical-chinese",
+    "wuyong-answer-html",
     "wuyong-architecture",
     "wuyong-business-knowledge",
     "wuyong-business-map",

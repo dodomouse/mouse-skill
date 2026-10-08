@@ -567,6 +567,78 @@ BUSINESS_KNOWLEDGE_TERMS = (
     "research domain knowledge from business map",
 )
 EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
+EXPLICIT_ANSWER_HTML_RE = re.compile(r"(?<![\w-])\$wuyong-answer-html\b", re.IGNORECASE)
+STC_NAME = r"(?:\$?wuyong-simplified-technical-chinese\b|simplified\s+technical\s+chinese\b|(?<![a-z0-9_])stc(?![a-z0-9_])|简明技术中文|受控中文)"
+EXPLICIT_STC_RE = re.compile(r"(?<![\w-])\$wuyong-simplified-technical-chinese\b", re.IGNORECASE)
+STC_NEGATIVE_RE = re.compile(
+    r"(?:不要|不用|无需|不需要|拒绝|禁止|不采用|不使用|跳过|别|不|without|do\s+not|don['’]?t|skip)"
+    r"\s*(?:用|使用|采用|应用|启用|按|调用|加载|检查|use|apply|invoke)?\s*" + STC_NAME,
+    re.IGNORECASE,
+)
+STC_METHOD_RE = re.compile(
+    r"(?:用|使用|采用|按照|按|遵循|遵守|改成|改为|转成|转换为|use|using|apply|follow)\s*" + STC_NAME
+    + r"|" + STC_NAME + r"\s*(?:改写|润色|检查|校对|rewrite|check)",
+    re.IGNORECASE,
+)
+STC_WRITING_RE = re.compile(
+    r"撰写|编写|写(?:一份|一段|一篇)?|改写|重写|润色|整理|生成|补充|更新|"
+    r"\b(?:write|draft|rewrite|edit|polish|revise|compose|document)\b",
+    re.IGNORECASE,
+)
+STC_WORDING_CHECK_RE = re.compile(
+    r"(?:检查|校对|核对|审查).{0,40}(?:用词|句式|句长|术语)|"
+    r"(?:用词|句式|句长|术语).{0,16}(?:检查|校对|核对)|"
+    r"\b(?:check|proofread)\b.{0,60}\b(?:wording|terminology|sentence\s+length)\b",
+    re.IGNORECASE,
+)
+STC_DOCUMENT_RE = re.compile(
+    r"(?:技术(?:说明|文档|文稿|文章|手册)|接口(?:说明|文档|手册)|"
+    r"(?:api|sdk)\s*(?:接口)?(?:说明|文档|手册)|"
+    r"(?:安装|部署|操作|配置|升级|排障|运维)(?:(?:和|与|及|、)?(?:安装|部署|操作|配置|升级|排障|运维))*"
+    r"(?:步骤|指南|说明|手册|流程))(?!生成器|解析器|检查器)|"
+    r"\b(?:technical\s+(?:documentation|document|manual|guide|instructions?)|"
+    r"api\s+(?:documentation|reference)|(?:installation|deployment|operation)\s+(?:steps|guide|instructions?))\b",
+    re.IGNORECASE,
+)
+STC_PRESERVED_ORIGINAL_RE = re.compile(
+    r"(?:(?:法律|法条|合同|法规)原文\s*(?:保持原样|原样保留|不得改动|不作修改)|"
+    r"(?:原样保留|不要改动|不要修改)\s*(?:法律|法条|合同|法规)原文)"
+)
+STC_OUTSIDE_SCOPE_RE = re.compile(
+    r"营销|广告|品牌文案|销售文案|法律原文|法条原文|合同原文|法规原文|"
+    r"\b(?:marketing|advertising|sales\s+copy|legal\s+(?:text|quotation)|verbatim\s+(?:law|contract))\b|"
+    r"(?:如何|怎么|怎样|是否|为什么).{0,16}(?:写|改写|润色)|"
+    r"^(?:请|帮我)?\s*(?:解释|讲解).{0,24}(?:编写|撰写|改写|润色)|"
+    r"(?:修复|重构|调试).{0,36}(?:代码|函数|脚本|解析器|检查器|生成器|单元测试)|"
+    r"(?:编写|实现|修改|更新).{0,20}(?:解析器|检查器|生成器|单元测试|测试脚本|路由|算法)|"
+    r"(?:不要|不用|无需|不需要)\s*(?:撰写|编写|写|改写|重写|润色)|"
+    r"错别字|拼写|触发词|(?:修改|更新).{0,12}版本号",
+    re.IGNORECASE,
+)
+ANSWER_HTML_FORMAT_RE = re.compile(r"(?<![a-z0-9_])html(?![a-z0-9_])", re.IGNORECASE)
+ANSWER_HTML_EXPLANATION_RE = re.compile(
+    r"解释|讲解|对比|比较|分析|介绍|说明|总结|"
+    r"\b(?:explain|explanation|explainer|compare|comparison|analy[sz]e|analysis|"
+    r"summari[sz]e|summary|answer)\b",
+    re.IGNORECASE,
+)
+ANSWER_HTML_OUTPUT_RE = re.compile(
+    r"(?:生成|制作|输出|产出|转成|做成|导出|保存为|另存为).{0,24}html|"
+    r"(?:用|以|使用)\s*(?:离线|自包含|单文件)?\s*html|"
+    r"html\s*(?:解释|说明|对比|分析|离线|单文件|自包含)*\s*(?:页面|网页|报告)|"
+    r"\bhtml\s+(?:(?:explanation|explainer|comparison|analysis|offline|standalone)\s+)*"
+    r"(?:page|report|document)\b",
+    re.IGNORECASE,
+)
+ANSWER_HTML_NEGATIVE_RE = re.compile(
+    r"(?:不要|不用|无需|不需要|不生成|不输出|without|do\s+not|don['’]?t|skip)"
+    r"\s*(?:用|使用|生成|输出|制作|create|generate|use|an?)?\s*"
+    r"(?:离线|单文件|自包含)?\s*(?:\$?wuyong-answer-html|html)|"
+    r"(?:网站|官网|仪表盘|落地页|网页应用|\b(?:website|web\s+app|dashboard|"
+    r"landing\s+page|portfolio)\b)|"
+    r"(?:修复|修改|重构|维护|调试|\b(?:fix|modify|refactor|maintain|debug)\b).{0,24}html",
+    re.IGNORECASE,
+)
 EXPLICIT_ARCHITECTURE_RE = re.compile(r"(?<![\w-])\$wuyong-architecture\b", re.IGNORECASE)
 EXPLICIT_BUSINESS_MAP_RE = re.compile(
     r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
@@ -1111,9 +1183,47 @@ def _code_review_route(text: str, task_intent: str | None) -> str | None:
     return "REVIEW_DELTA"
 
 
+def _simplified_technical_chinese_requested(text: str, task_intent: str | None) -> bool:
+    # An explicit refusal takes precedence over automatic discovery and modifiers.
+    if STC_NEGATIVE_RE.search(text):
+        return False
+    if (task_intent or "").strip().casefold() == "simplified-technical-chinese" or EXPLICIT_STC_RE.search(text):
+        return True
+    for clause in re.split(r"[。；;!?！？\r\n]+", text):
+        # A separately stated preservation constraint is not a request to rewrite
+        # the quoted original. Keep the other clauses together so language and
+        # writing constraints still apply across commas.
+        clause = "，".join(
+            part for part in re.split(r"[，,]", clause)
+            if not STC_PRESERVED_ORIGINAL_RE.fullmatch(part.strip())
+        )
+        if STC_OUTSIDE_SCOPE_RE.search(clause):
+            continue
+        if STC_METHOD_RE.search(clause) or re.fullmatch(STC_NAME, clause.strip(), re.IGNORECASE):
+            return True
+        if re.search(r"英文|英语|\benglish\b", clause, re.IGNORECASE) and not re.search(r"中文|汉语|\bchinese\b", clause, re.IGNORECASE):
+            continue
+        chinese = re.search(r"[\u3400-\u9fff]|\bchinese\b", clause, re.IGNORECASE)
+        if chinese and (STC_WRITING_RE.search(clause) or STC_WORDING_CHECK_RE.search(clause)) and STC_DOCUMENT_RE.search(clause):
+            return True
+    return False
+
+
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
+    if _simplified_technical_chinese_requested(text, task_intent):
+        selected.append("wuyong-simplified-technical-chinese")
+    if (task_intent or "").strip().casefold() == "answer-html" or EXPLICIT_ANSWER_HTML_RE.search(joined):
+        selected.append("wuyong-answer-html")
+    elif any(
+        ANSWER_HTML_FORMAT_RE.search(clause)
+        and ANSWER_HTML_EXPLANATION_RE.search(clause)
+        and ANSWER_HTML_OUTPUT_RE.search(clause)
+        and not ANSWER_HTML_NEGATIVE_RE.search(clause)
+        for clause in re.split(r"[。；;!?！？\r\n]+", joined)
+    ):
+        selected.append("wuyong-answer-html")
     explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
     explicit_architecture = bool(EXPLICIT_ARCHITECTURE_RE.search(joined))
     explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))

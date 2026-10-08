@@ -6,8 +6,8 @@
 
 ```json
 {
-  "discoverable_skill_count": 8,
-  "installable_skill_count": 8,
+  "discoverable_skill_count": 10,
+  "installable_skill_count": 10,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "public_installable_skills",
@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.25.0"
+      "version": "4.26.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -56,12 +56,24 @@
       "version": "0.1.0"
     },
     {
+      "description": "把技术解释、对比或分析生成可离线打开的 HTML 页面；默认输出到当前工作目录 output，显式路径优先。",
+      "name": "wuyong-answer-html",
+      "path": "wuyong-answer-html",
+      "version": "0.1.0"
+    },
+    {
+      "description": "用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。",
+      "name": "wuyong-simplified-technical-chinese",
+      "path": "wuyong-simplified-technical-chinese",
+      "version": "0.1.0"
+    },
+    {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
       "version": "3.7.2"
     }
   ],
-  "updated_at": "2026-09-19"
+  "updated_at": "2026-10-08"
 }
 ```

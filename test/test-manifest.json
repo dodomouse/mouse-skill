@@ -1123,6 +1123,44 @@
         "test/test_natural_prose.py"
       ],
       "command": "python3 -B wuyong-task-wizard/internal-runtime/natural-prose/selftest.py"
+    },
+    {
+      "case_id": "answer-html-adapter-001",
+      "type": "behavior",
+      "acceptance": [
+        "HTML defaults to cwd/output and explicit file/directory overrides win.",
+        "The installed skill renders without an upstream checkout.",
+        "Fixed snapshot and distributed CLI retain verified byte identity."
+      ],
+      "command": "python3 wuyong-answer-html/scripts/selftest.py",
+      "evidence": "codex_artifact/answer-html-selftest.txt",
+      "test_files": [
+        "wuyong-answer-html/scripts/selftest.py",
+        "test/test_answer_html_snapshot.py"
+      ],
+      "source_change": [
+        "wuyong-answer-html/scripts/am.mjs",
+        "scripts/update_answer_html_snapshot.py"
+      ]
+    },
+    {
+      "case_id": "simplified-technical-chinese-adapter-001",
+      "type": "behavior",
+      "acceptance": [
+        "The standalone skill checks files and stdin with original STC rules and vocabulary while preserving inputs.",
+        "Default findings are diagnostic; strict mode fails only for MUST findings.",
+        "Pinned full snapshot and runtime subset retain upstream identity, licensing and safe upgrade rollback."
+      ],
+      "command": "python3 wuyong-simplified-technical-chinese/scripts/selftest.py",
+      "test_files": [
+        "wuyong-simplified-technical-chinese/scripts/selftest.py",
+        "test/test_stc_snapshot.py"
+      ],
+      "source_change": [
+        "wuyong-simplified-technical-chinese/scripts/check.py",
+        "scripts/update_stc_snapshot.py",
+        "wuyong-task-wizard/references/natural-prose.md"
+      ]
     }
   ],
   "project": "aiskill",

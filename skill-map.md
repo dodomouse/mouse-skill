@@ -6,7 +6,7 @@
 
 本页是公开 Skill 与内部 Module 注册表的精简投影，不承载字段级运行合同。
 
-## Public/installable Skills (8)
+## Public/installable Skills (10)
 
 | Skill | 用途 |
 | --- | --- |
@@ -17,6 +17,8 @@
 | `wuyong-business-map` | 业务知识治理：建设、维护、晋升和投影可追溯的项目 Business Map，并负责正式代码业务关系的采用。 |
 | `wuyong-business-knowledge` | 基于已有 Business Map 联网研究外部领域知识，生成离线 HTML Knowledge Site 与业务复核材料。 |
 | `wuyong-code-review` | 代码审查治理：维护 DELTA、FULL、TARGETED 审查运行、诚实覆盖率与可验证 Finding 合同。 |
+| `wuyong-answer-html` | 把技术解释、对比或分析生成可离线打开的 HTML 页面；默认输出到当前工作目录 output，显式路径优先。 |
+| `wuyong-simplified-technical-chinese` | 用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。 |
 | `wuyong-workflow-runtime` | 显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。 |
 
 用户任务仍从 Wizard 进入；本表表示可安装清单，模型发现与直接调用规则由能力注册表表达。
