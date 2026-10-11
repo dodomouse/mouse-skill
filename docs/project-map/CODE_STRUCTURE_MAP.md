@@ -115,7 +115,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.27.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.27.1 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -124,7 +124,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
 | `wuyong-answer-html` | 0.1.1 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
 | `wuyong-simplified-technical-chinese` | 0.1.0 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
-| `wuyong-workflow-runtime` | 3.7.2 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
+| `wuyong-workflow-runtime` | 3.7.3 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 

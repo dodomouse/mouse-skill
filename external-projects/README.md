@@ -17,11 +17,11 @@ Graphify、code-review-graph 和 CodeGraph 默认不把源码复制进本仓库�
 
 - 标准根安装先准备、核对并握手全部必需 Provider，再安装公开 Skills。
 - 任一必需 Provider 失败时不得开始更新公开 Skills。
-- 四个代码智能 Provider 的离线缓存必须同时包含固定产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。Graphify 和 code-review-graph 的 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成，并由离线 `uv export --frozen --no-header` 漂移检查逐字核对，缓存不能用自造 requirements 缩小依赖集合。CLI-Anything 和 Ralph Loop 不进入该缓存：CLI-Anything 继续是必须预先安装并核对的兼容依赖，Ralph Loop 继续保持可选。
+- 四个代码智能 Provider 的离线缓存必须同时包含固定产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。Graphify 和 code-review-graph 的 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成，并由离线 `uv export --frozen --no-header` 漂移检查逐字核对，缓存不能用自造 requirements 缩小依赖集合。CLI-Anything 不进入该缓存：CLI-Anything 继续是必须预先安装并核对的兼容依赖。
 - 普通 Wizard 任务不联网安装、检查更新或升级 Provider。
 - Catalog 和 Lock 不得包含 `install_command`、`shell`、`pre_install_script`、`post_install_script` 或 `arbitrary_argv` 等任意命令字段。
 - 下载、安装、身份确认和参数构造只能由仓库内受审查的 Provider-specific adapter（特定 Provider 适配器）完成。
-- `cli-anything` 的 required 语义和 `ralph-loop` 的 optional 语义继续由现有外部能力注册表维护，不由新 Catalog 重复解释。
+- `cli-anything` 的 required 语义继续由现有外部能力注册表维护，不由新 Catalog 重复解释。
 
 确定性检查：
 

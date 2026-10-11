@@ -356,14 +356,15 @@ class UninstallTests(unittest.TestCase):
             uninstall._validate_legacy_archify(managed)
         self.assertTrue(managed.exists())
 
-    def test_external_ralph_is_only_reported_as_retained(self):
-        external = self.base / "external-ralph.exe"
+    def test_external_tools_are_not_probed_or_removed(self):
+        external = self.base / "external-tool.exe"
         external.write_bytes(b"external")
-        with mock.patch.object(uninstall.shutil, "which", return_value=str(external)):
+        with mock.patch.object(uninstall.shutil, "which", return_value=str(external)) as probe:
             result = self.execute()
+        probe.assert_not_called()
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(external.read_bytes(), b"external")
-        self.assertEqual(result["items"][0]["status"], "retained")
+        self.assertEqual(result["items"], [])
 
     def test_damaged_archify_returns_json_nonzero_and_preserves_batch(self):
         old = self.skill()

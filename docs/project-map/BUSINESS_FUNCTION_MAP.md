@@ -325,7 +325,7 @@ CodeGraph 负责精确符号、调用关系和影响查询；Archify 负责图�
 `PATH` 或 Shell 配置。普通任务不自动安装或升级；缺失时按实际能力诚实降级。
 
 历史 `external_dependency_bootstrap.py` 调用继续可用，但只转发到 Provider Manager 和静态旧依赖适配器；
-CLI-Anything、Ralph Loop、四个代码智能 Provider 与公开 Skill 的正式认领和失败恢复属于同一次事务。
+CLI-Anything、四个代码智能 Provider 与公开 Skill 的正式认领和失败恢复属于同一次事务。
 仓库提供 Windows、Ubuntu、macOS 的 GitHub Actions 端到端执行入口；在托管运行器实际完成前，这项
 能力只表示可以触发跨平台验证，不表示三个系统已经通过。每个平台在安装前后还会用独立只读探针
 比较全局包、PATH、用户配置、Git Hook 和 Provider 相关残留进程，避免只依赖安装器自行填写的无副作用声明。

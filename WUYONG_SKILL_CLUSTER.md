@@ -24,7 +24,7 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：存在独�
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
 明确绘图意图命中时，Wizard 才按需加载 `wuyong-diagram-designer`（内部图形设计组件）。当前
-Wizard 4.27.0 与 Diagram Designer 0.8.0 通过 Provider Hub（内部 Provider 解析和执行库）核对
+Wizard 4.27.1 与 Diagram Designer 0.8.0 通过 Provider Hub（内部 Provider 解析和执行库）核对
 Archify 3.0.1 的受管安装，再调用其公开命令行接口。DiagramSpec（图形规格）校验和旧兼容入口
 不会形成并列绘制路径，也不能在 Archify 已经开始执行后接管失败。固定快照及上游 `SKILL.md`
 不注册为公开 Skill；普通任务和否定绘图请求不解析或启动 Archify，任何图形检查结果也不能自动
@@ -158,7 +158,7 @@ Map 继续决定代码业务关系是采用、替换、冲突、需要复核还�
 已经认领而后续 Skill 安装或最终交叉核对失败时，安装器恢复本次安装前的 Provider、运行清单和
 Skills，不留下新旧版本混合组合。普通任务不会触发这条安装或升级事务。
 
-`scripts/external_dependency_bootstrap.py` 仅保留旧调用方式并转发给 Provider Manager；CLI-Anything 和 Ralph Loop 的固定行为由静态 legacy adapter 实现，认领、回退和回执仍归同一次安装事务，不形成第二套安装流程。离线缓存由 `provider_cache.py` 按 SHA-256 内容地址管理，`cache-prepare`、`cache-status`、`cache-verify`、`cache-prune` 分别完成导入、查看、完整核对和受控清理，均不直接安装 Provider。该缓存只覆盖四个代码智能 Provider，不包含必需的 CLI-Anything；全新隔离用户目录需先联网安装并核对 CLI-Anything，Ralph Loop 仍为可选。Python requirements 由 active lock 已绑定的冻结文件生成并离线逐字对账，缓存不能自报依赖集合；缓存操作租约（跨进程互斥凭据）串行化换代、物化和清理。只有连续受控换代中已证明归属、已经退休且没有活动引用的对象会被删除，活动对象、未知对象和身份不符对象保持不动，双槽状态记录支持进程意外退出后的精确续作。
+`scripts/external_dependency_bootstrap.py` 仅保留旧调用方式并转发给 Provider Manager；CLI-Anything 的固定行为由静态 legacy adapter 实现，认领、回退和回执仍归同一次安装事务，不形成第二套安装流程。离线缓存由 `provider_cache.py` 按 SHA-256 内容地址管理，`cache-prepare`、`cache-status`、`cache-verify`、`cache-prune` 分别完成导入、查看、完整核对和受控清理，均不直接安装 Provider。该缓存只覆盖四个代码智能 Provider，不包含必需的 CLI-Anything；全新隔离用户目录需先联网安装并核对 CLI-Anything。Python requirements 由 active lock 已绑定的冻结文件生成并离线逐字对账，缓存不能自报依赖集合；缓存操作租约（跨进程互斥凭据）串行化换代、物化和清理。只有连续受控换代中已证明归属、已经退休且没有活动引用的对象会被删除，活动对象、未知对象和身份不符对象保持不动，双槽状态记录支持进程意外退出后的精确续作。
 
 Graphify、code-review-graph 和 CodeGraph 使用由激活锁条目摘要派生的短物理目录名，完整运行身份保存在清单和回执中；Archify 继续使用兼容受管位置。Windows 深路径实装回执的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符；任何目标写入前会同时核算最终目录与事务目录，超过 288 字符的互操作上限时明确阻断。仓库的三平台 GitHub Actions 工作流只提供远端执行入口，并在安装前后用独立只读探针对比全局包、PATH、配置、Git Hook 和 Provider 相关残留进程；在托管运行器实际完成前不构成 Windows、Ubuntu 或 macOS 已通过的结论。
 

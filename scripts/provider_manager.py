@@ -723,9 +723,6 @@ class _LegacyCoordinatorMethods:
     def plan_install(self, provider_id: str, *, staging_root: Path | None = None) -> dict[str, Any]:
         return self.adapter.plan_install(provider_id, staging_root=staging_root)
 
-    def _verify_existing_ralph_runtime(self, detected: dict[str, Any]) -> tuple[bool, str]:
-        return self.adapter._verify_existing_ralph_runtime(detected)
-
     def _claim_pending_path_install(
         self,
         provider_id: str,
@@ -736,10 +733,6 @@ class _LegacyCoordinatorMethods:
     ) -> _InstallTargetOwnership:
         fixed_targets = {
             "cli-anything": (self.context.codex_home / "skills" / "cli-anything", self.context.codex_home / "skills"),
-            "ralph-loop": (
-                _legacy_adapters._ralph_environment_paths(self.context.codex_home, self.context.platform)[0],
-                self.context.codex_home / "external-providers" / "ralph-loop",
-            ),
         }
         expected = fixed_targets.get(provider_id)
         if expected is None or target.expanduser().absolute() != expected[0].expanduser().absolute() or expected_parent.expanduser().absolute() != expected[1].expanduser().absolute():
@@ -977,11 +970,6 @@ class _LegacyCoordinatorMethods:
                     results.append(detected)
                     continue
             if detected["status"] == "present":
-                if provider_id == "ralph-loop":
-                    runtime_ok, runtime_error = self._verify_existing_ralph_runtime(detected)
-                    if not runtime_ok:
-                        detected.update({"status": "identity-conflict", "identity_status": "runtime-smoke-failed", "error": runtime_error, "install_attempted": False})
-                        failed = True
                 results.append(detected)
                 continue
             if detected["status"] in {"identity-conflict", "policy-blocked", "provider-query-failed"}:
@@ -5387,9 +5375,6 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             "provider_stage_root_identity": provider_stage_root_identity,
             "legacy_targets": {
                 "cli-anything": str(self.context.codex_home / "skills" / "cli-anything"),
-                "ralph-loop": str(
-                    _legacy_adapters._ralph_environment_paths(self.context.codex_home, self.context.platform)[0]
-                ),
             },
             "legacy_codex_home": str(self.context.codex_home),
             "legacy_home": str(self.context.home),
@@ -5968,10 +5953,6 @@ class InstallTransaction(_LegacyCoordinatorMethods):
             ("legacy Provider home", context.home),
             ("legacy Provider Codex home", context.codex_home),
             ("legacy CLI-Anything parent", context.codex_home / "skills"),
-            (
-                "legacy Ralph parent",
-                _legacy_adapters._ralph_environment_paths(context.codex_home, context.platform)[0].parent,
-            ),
         ):
             _assert_plain_existing_ancestry(path, label)
         self._initialize_legacy(
@@ -10323,13 +10304,9 @@ def _validated_legacy_target(owner: dict[str, Any], provider_id: str) -> tuple[P
         _assert_plain_existing_ancestry(root, label)
         if _lexists(root) and (_is_indirect(root) or not root.is_dir()):
             raise ProviderError(f"{label} is indirect or has the wrong type: {root}")
-    if provider_id == "cli-anything":
-        target, parent = codex_home / "skills" / "cli-anything", codex_home / "skills"
-    elif provider_id == "ralph-loop":
-        target = _legacy_adapters._ralph_environment_paths(codex_home, platform_name)[0]
-        parent = codex_home / "external-providers" / "ralph-loop"
-    else:
+    if provider_id != "cli-anything":
         raise ProviderError(f"unknown legacy Provider in transaction: {provider_id}")
+    target, parent = codex_home / "skills" / "cli-anything", codex_home / "skills"
     recorded_targets = owner.get("legacy_targets")
     if not isinstance(recorded_targets, dict) or str(target) != str(recorded_targets.get(provider_id) or ""):
         raise ProviderError("legacy Provider target differs from its immutable owner")
@@ -10411,6 +10388,20 @@ def _release_install_lock_exact(lock_root: Path, released: Path, marker: dict[st
         raise ProviderError(f"Provider transaction lock release failed safely: {exc}") from exc
 
 
+def _assert_supported_legacy_selection(journal: dict[str, Any]) -> None:
+    """Preserve older transactions whose Provider set we can no longer verify."""
+
+    selected = journal.get("legacy_selected_provider_ids", [])
+    if not isinstance(selected, list) or any(not isinstance(item, str) for item in selected):
+        raise ProviderError("legacy Provider selection is malformed; transaction preserved")
+    unsupported = sorted(set(selected) - set(_legacy_adapters.TRUSTED_PROVIDER_IDS))
+    if unsupported:
+        raise ProviderError(
+            "unsupported legacy Provider selection; transaction preserved: "
+            + ", ".join(unsupported)
+        )
+
+
 def _resume_claimed_transaction_cleanups(managed_root: Path) -> list[str]:
     """Finish cleanup roots that still contain a durable transaction journal."""
 
@@ -10432,6 +10423,7 @@ def _resume_claimed_transaction_cleanups(managed_root: Path) -> list[str]:
             marker = _load_transaction_journal(primary, "claimed Provider transaction cleanup")
         except ProviderError:
             continue
+        _assert_supported_legacy_selection(marker)
         transaction_id = str(marker.get("transaction_id") or "")
         if not re.fullmatch(r"[0-9a-f]{32}", transaction_id) or transaction_id[:12] != suffix:
             raise ProviderError("claimed Provider transaction cleanup identity is malformed")
@@ -10822,6 +10814,7 @@ def _cleanup_abandoned_prelock_artifacts(
             marker = _load_json(marker_path, "orphan Provider transaction")
         except ProviderError:
             continue
+        _assert_supported_legacy_selection(marker)
         transaction_id = str(marker.get("transaction_id") or "")
         if (
             not re.fullmatch(r"[0-9a-f]{32}", transaction_id)
@@ -11207,6 +11200,7 @@ def _restore_interrupted_installation(
         raise ProviderError("Provider transaction owner and transaction journals disagree")
     if owner != marker.get("immutable_owner"):
         raise ProviderError("Provider transaction immutable owner content changed")
+    _assert_supported_legacy_selection(owner)
     state_name = str(marker.get("state") or "")
     if state_name not in _TRANSACTION_STATES:
         raise ProviderError("Provider transaction journal state is unsupported")

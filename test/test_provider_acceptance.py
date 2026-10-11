@@ -80,8 +80,7 @@ class RequiredResultTests(unittest.TestCase):
                  "cross_verification": cross, "skill_install_started_after_provider_commit": True,
                  "provider_install_order": list(acceptance.PROVIDERS),
                  "providers": [{"id": p, "health_status": "healthy"} for p in acceptance.PROVIDERS],
-                 "legacy_providers": {"providers": [{"provider_id": "cli-anything", "required": True, "status": "installed"},
-                                                     {"provider_id": "ralph-loop", "required": False, "status": "optional-unavailable"}]}})
+                 "legacy_providers": {"providers": [{"provider_id": "cli-anything", "required": True, "status": "installed"}]}})
         self.put("provider-installed-identity.json", {"status": "PASS", "installation_id": self.installation_id, "skills": self.payloads})
         self.put("provider-same-lock-noop.json", {"operation": "same-lock-no-op", "writes": []})
         self.put("provider-idempotency.json", {"status": "PASS", "provider_identity_stable": True})

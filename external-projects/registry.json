@@ -88,27 +88,6 @@
       "vendor_policy": "no-vendor"
     },
     {
-      "id": "ralph-loop-compatibility-provider",
-      "integration_scope": "PyPI distribution identity, pinned package provenance and compatibility evidence only; Wuyong runtime remains execution authority",
-      "last_reviewed_at": "2026-07-14",
-      "license": "upstream license not imported; source not vendored",
-      "name": "Ralph Loop compatibility provider",
-      "related_local_skills": [
-        "wuyong-workflow-runtime"
-      ],
-      "update_policy": [
-        "identify by ralph-loop distribution metadata and console entry point, never command name alone",
-        "install only when missing and never auto-upgrade or overwrite",
-        "do not use current Ralph Loop as the Codex execution backend",
-        "never vendor package source, wheel or installer"
-      ],
-      "provenance_provider_id": "ralph-loop",
-      "provenance_registry": "external-projects/wuyong-external-capabilities.json",
-      "upstream_repo": "iwebercodes/ralph",
-      "upstream_url": "https://github.com/iwebercodes/ralph",
-      "vendor_policy": "no-vendor"
-    },
-    {
       "id": "graphify-candidate-provider",
       "integration_scope": "fixed external Provider package and adapter-mediated candidate extraction for Code Map and Business Map; no upstream Skill, hook, MCP service, watcher or source tree vendored",
       "last_reviewed_at": "2026-09-04",

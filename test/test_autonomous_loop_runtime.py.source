@@ -790,7 +790,6 @@ class AutonomousLoopRuntimeTests(unittest.TestCase):
         decision = trusted_admit(executable_intent(), admission_contract)
         self.assertEqual(decision["status"], "admitted")
         self.assertEqual(decision["activation_source"], "final-goal-default-auto")
-        self.assertEqual(decision["ralph_provider_role"], "compatibility-only-not-execution-backend")
         self.assertTrue(decision["runnable"])
 
     def test_legacy_command_string_rejects_backslashes_but_argv_preserves_them(self):

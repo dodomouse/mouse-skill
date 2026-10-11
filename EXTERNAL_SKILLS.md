@@ -2,7 +2,7 @@
 
 本文件记录互联网第三方 Skill、工具和受管外部能力提供方（Provider，即由 mouse-skill 内部适配器核对并调用的运行组件）的来源与安装边界。适配器是负责构造受控参数、核对运行身份并归一化输出的仓内代码。本仓库默认不保存第三方源码、上游安装器副本或生成包装器；允许保存经过审计的冻结依赖文件。Archify 的固定完整工作树暂时保留在 `3rd-project/archify`，直到网络安装、离线缓存、旧安装兼容和完整回退均通过端到端验证。快照内的上游 `SKILL.md` 只是原样文件，不进入 mouse-skill 的公开清单或路由。
 
-根安装器通过 `scripts/provider_manager.py` 执行四个代码智能 Provider、CLI-Anything、Ralph Loop 与公开 Skill 的统一事务。现有 `scripts/external_dependency_bootstrap.py` 是纯兼容转发入口：命令行和 Python 调用都委托 Provider Manager，再由仓内静态 legacy adapter（旧依赖适配器）保留 CLI-Anything 和 Ralph Loop 的既有语义。兼容入口不再拥有 Provider 定义、事务状态或安装结果；这两个旧依赖的认领和恢复也由同一次 Provider Manager 事务负责。Provider 品牌不会注册为公开 Skill，用户继续通过稳定的 `wuyong-*` 能力表达目的。
+根安装器通过 `scripts/provider_manager.py` 执行四个代码智能 Provider、CLI-Anything 与公开 Skill 的统一事务。现有 `scripts/external_dependency_bootstrap.py` 是纯兼容转发入口：命令行和 Python 调用都委托 Provider Manager，再由仓内静态 legacy adapter（旧依赖适配器）保留 CLI-Anything 的既有语义。兼容入口不再拥有 Provider 定义、事务状态或安装结果；该旧依赖的认领和恢复也由同一次 Provider Manager 事务负责。Provider 品牌不会注册为公开 Skill，用户继续通过稳定的 `wuyong-*` 能力表达目的。
 
 非 skill 的外部上游项目放在 [external-projects/](./external-projects/)。例如 TACO 不是可安装 skill，本仓只在 `external-projects/taco-observational-context-compression.md` 和 `upstream-audits/taco-observational-context-compression.md` 记录 no-vendor 采用关系。
 
@@ -81,7 +81,7 @@ Graphify、code-review-graph 和 CodeGraph 的正式目录使用 `Provider ID + 
 - `check`：只核对当前安装，不下载、不修改。
 - `dry-run`：只展示将处理的 Provider、版本、目标和动作，不下载、不修改。
 - `doctor`：从受管运行清单核对身份并执行有界健康检查，不搜索全局同名命令。
-- 离线安装：根安装器的 `--offline-cache <CacheRoot>` 只读取与 active lock 绑定的四个代码智能 Provider 受控缓存；缓存缺项、摘要不符或身份不符时失败，不回退联网。该缓存不收录兼容依赖 CLI-Anything；全新的隔离用户目录必须先执行 `scripts/external_dependency_bootstrap.py --mode ensure --provider cli-anything --scope user --codex-home <CodexHome> --home <Home>` 联网安装并核对这一必需前置，或者先完成一次标准联网根安装。Ralph Loop 保持可选，离线阶段不会为缺失的兼容依赖回退联网。
+- 离线安装：根安装器的 `--offline-cache <CacheRoot>` 只读取与 active lock 绑定的四个代码智能 Provider 受控缓存；缓存缺项、摘要不符或身份不符时失败，不回退联网。该缓存不收录兼容依赖 CLI-Anything；全新的隔离用户目录必须先执行 `scripts/external_dependency_bootstrap.py --mode ensure --provider cli-anything --scope user --codex-home <CodexHome> --home <Home>` 联网安装并核对这一必需前置，或者先完成一次标准联网根安装。离线阶段不会为缺失的兼容依赖回退联网。
 
 受控缓存使用 SHA-256 内容地址布局 `objects/sha256/<前两位>/<完整摘要>`，逻辑文件名、所属 Provider 和用途保存在 `provider-cache-manifest.json`。相同字节只存一份，安装前先把已核对对象物化到本次事务的只读视图。四个缓存子命令不安装 Provider：
 
@@ -286,28 +286,6 @@ TACO 属于非 skill 外部项目：<https://github.com/multimodal-art-projectio
 - 本仓只把该 GitHub 仓库作为历史实现的只读审计来源，用于必要的来源追溯；它不是本仓能力、依赖或执行入口。
 - 本仓不安装、检测、调用、信任、适配或回退到该外部方法，也不记录其安装身份、安装命令、安装参数、固定版本或任何宿主集成信息。
 - 用户提及旧名称时，由当前 `wuyong-task-wizard` 合同处理输入；不得从本节推导安装、检测、调用或兼容行为。
-
-### Ralph Loop
-
-- 官方 PyPI：<https://pypi.org/project/ralph-loop/>
-- 官方仓库：<https://github.com/iwebercodes/ralph>
-- canonical identity：Python distribution `ralph-loop`，console entry point `ralph`
-- 当前审计版本：`0.6.0`；wheel SHA256 `b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49`
-- `ralph-loop` 是 optional compatibility dependency。根安装器默认只做 bounded metadata
-  detect：缺失或查询不可用时报告 `optional-unavailable`，不下载 wheel、不创建 venv、
-  不执行 `ralph`，也不阻断 repo-managed skill 安装。只有显式运行
-  `python3 scripts/external_dependency_bootstrap.py --mode ensure --provider ralph-loop`
-  才逐个下载 manifest 中锁定的 10 个 `py3-none-any` wheel、校验 SHA256，并在
-  `$CODEX_HOME/external-providers/ralph-loop/0.6.0` 创建专用 venv，以
-  `--no-index --no-deps` 从已验证的本地 wheel 闭包安装并执行 import +
-  `ralph --version` 烟测。不会调用未锁定传递依赖，也不使用 `pip --user` fallback。
-
-在显式 `--provider ralph-loop` ensure 中，已存在且通过真实 `--version` 烟测的
-canonical pipx / Python 安装只报告 equal/outdated/newer，不自动升级或覆盖；缺失时
-才创建上述隔离环境。默认 metadata detect 不创建环境。仅 PATH 上存在同名 `ralph`
-命令不能证明 identity。
-
-当前上游主要监督 Claude Code，因此 mouse-skill 只把 Ralph Loop 作为安装身份和 compatibility evidence；自动循环执行权属于 Wuyong workflow runtime，不能把 `ralph run` 自动接管 Codex。`JH427/ralph-codex` 是另一个项目，可作为外部参考，但不是本集成的 canonical provider，也不能用于满足 `ralph-loop` identity。
 
 ## AI 处理规则
 

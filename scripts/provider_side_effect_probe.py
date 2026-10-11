@@ -35,7 +35,6 @@ PROVIDER_PROCESS_TERMS = (
     "codegraph",
     "archify",
     "cli-anything",
-    "ralph-loop",
 )
 HOME_CONFIGURATION_PATHS = (
     ".profile",

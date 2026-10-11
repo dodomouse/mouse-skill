@@ -1,5 +1,14 @@
 # 工程地图变更记录
 
+## 2026-10-10 — 清理退役外部依赖集成
+
+- 外部能力注册表和安装事务只保留 CLI-Anything 兼容依赖。移除退役依赖的探测、安装计划、私有环境和运行检查。
+- 移除退役依赖的版本检查目标、卸载探测及循环运行结果中的专用字段；独立安装不受影响。
+- CI 和验收回执按现有依赖核对。通用中断恢复测试改用 CLI-Anything，保留事务恢复和文件归属检查。
+- 旧事务含已退役的 Provider 时停止恢复并保留现场。回归测试覆盖回执发布、归属标记释放和锁释放三个中断点。
+- 同步安装说明、工程逻辑图、业务能力图和版本索引。Wizard 更新为 4.27.1，Workflow Runtime 更新为 3.7.3。
+
+
 本文件只记录会改变代码结构、执行链、业务能力或地图事实的仓库变更。它是地图事实账本，
 不是每次普通修改的强制流水账、release note，也不替代 Git 历史。
 
@@ -50,7 +59,7 @@
 ## 2026-09-07：本机安装与卸载入口
 
 - 复用已有根安装器，补齐 `install.bat`、`uninstall.bat` 和 `uninstall.sh`；安装脚本增加无写入的帮助入口，Windows 适配保留在 `.bat` 与 PowerShell 脚本内，既有 macOS/Linux 安装分派不变。
-- 卸载脚本调用同一 Python 实现，按用户选择的安装根处理 `wuyong-*` 技能与有完整安装记录的私有配套软件；预览不写入，未知内容保留并明确报告。源码目录、无关技能、共享 Python/Node/uv 和独立 Ralph 不属于删除目标。
+- 卸载脚本调用同一 Python 实现，按用户选择的安装根处理 `wuyong-*` 技能与有完整安装记录的私有配套软件；预览不写入，未知内容保留并明确报告。源码目录、无关技能、共享 Python/Node/uv 和独立安装的第三方工具不属于删除目标。
 - 技能链接只移除链接自身；实际目录复用已有内容及文件身份检查，拒绝目录内的未知链接、来源不明的软件与仍被其他安装根使用的共享配套软件。
 - 同步更新三张工程地图与 README。Windows 入口的 5 项定向测试通过；POSIX 脚本的 Bash 语法和帮助检查通过，本次未做 macOS/Linux 原生安装验证。Windows 本机旧技能已卸载，8 个当前技能与必需配套软件标准安装成功，版本核对及八项实际能力通过；卸载定向安全回归结果由本轮实际运行记录保存。
 - 本次修改尚未提交；四个配套软件的固定版本、锁文件及公开技能集合保持不变。
@@ -118,8 +127,7 @@
   8 个公开 Skill。check、dry-run、doctor、离线缓存和候选检查使用同一 Lock 解析实现；active 与
   candidate 分离绑定，只有显式激活后才更新 active Lock。事务内失败
   自动恢复旧组合，未绑定安全旧回执的独立历史版本回退明确阻断。
-- `external_dependency_bootstrap.py` 收敛为 Provider Manager 的纯兼容转发入口，CLI-Anything 和 Ralph
-  Loop 由静态 legacy adapter 保留既有规则，并与四个代码智能 Provider、公开 Skill 共用一次认领和
+- `external_dependency_bootstrap.py` 收敛为 Provider Manager 的纯兼容转发入口，当时的兼容依赖由静态 legacy adapter 保留既有规则，并与四个代码智能 Provider、公开 Skill 共用一次认领和
   回退事务，不再形成第二份安装状态。
 - 离线缓存改为 SHA-256 内容地址对象库，并提供 `cache-prepare`、`cache-status`、`cache-verify`、
   `cache-prune` 四个只处理缓存的子命令；安装前把已核对对象物化到事务私有视图。缓存操作租约串行化
@@ -1252,7 +1260,6 @@ accepted_contract:
   - wuyong-task-resume 是唯一公开工程任务恢复别名；它只读校验当前项目 canonical v4 snapshot，并归一化回 Wizard resume/preflight。
   - Foundation assignment identity 必须端到端绑定 spawn request、assignment、runtime identity 与 result reference，exact replay 幂等而 mismatch fail closed。
   - 已做 digest 完整性绑定的 legacy v2 snapshot 不直接改写；残留检查只对 digest 匹配、结构位置受限的精确退休路径提供窄兼容。
-  - ralph-loop 默认是可选兼容依赖；只有显式选择时才执行严格依赖准入。
 verification:
   - "工程恢复别名、assignment identity、legacy v2 residual 与可选依赖专项：PASS。"
   - "quick：68 PASS，3 个环境性 SKIP，0 FAIL。"

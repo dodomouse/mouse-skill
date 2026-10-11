@@ -244,22 +244,6 @@ def _validate_cli(path: Path) -> str:
     return "CLI-Anything 固定来源回执与实际文件已核对"
 
 
-def _validate_ralph(path: Path, codex_home: Path) -> str:
-    adapter = manager._legacy_adapters
-    expected, _python, executable, receipt_path = adapter._ralph_environment_paths(
-        codex_home, "windows" if os.name == "nt" else "posix")
-    if path != expected:
-        raise ValueError("Ralph 不在固定版本私有环境")
-    receipt = _json(receipt_path)
-    if (receipt.get("schema_version") != "1.0"
-            or receipt.get("provider_id") != "ralph-loop"
-            or receipt.get("distribution") != adapter.TRUSTED_RALPH_DISTRIBUTION
-            or receipt.get("version") != adapter.TRUSTED_RALPH_VERSION
-            or receipt.get("locked_wheel_closure_sha256") != adapter._locked_wheel_closure_sha256()
-            or _absolute(str(receipt.get("environment_root") or "")) != path
-            or receipt.get("ralph_sha256") != adapter._sha256_file(executable)):
-        raise ValueError("Ralph 私有环境回执不符")
-    return "Ralph 固定版本私有环境与回执相符"
 
 
 def _candidate(path: Path, component: str, reason: str) -> dict[str, Any]:
@@ -337,17 +321,6 @@ def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
                          "reason": "独立 CLI-Anything 没有本工程归属回执；保留整个目录"})
         else:
             _add(rows, cli, "cli-anything", lambda: _validate_cli(cli))
-        codex_home = codex_root.parent
-        ralph, *_ = manager._legacy_adapters._ralph_environment_paths(
-            codex_home, "windows" if os.name == "nt" else "posix")
-        if _exists(ralph) and shared_reason:
-            rows.append({"path": str(ralph), "component": "ralph-loop", "status": "retained", "reason": shared_reason})
-        else:
-            _add(rows, ralph, "ralph-loop", lambda: _validate_ralph(ralph, codex_home))
-    external = shutil.which("ralph")
-    if external and roots:
-        rows.append({"path": external, "component": "external-ralph", "status": "retained",
-                     "reason": "PATH 中的外部 Ralph 不授予卸载归属；全局或 pipx 安装保留"})
     return {"schema_version": "wuyong-uninstall/v1", "scope": scope,
             "roots": [str(p) for p in roots], "items": rows,
             "guidance": "repo 范围不安装或卸载全局技能；请选择 user、codex-home 或显式根" if not roots else ""}

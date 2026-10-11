@@ -3,12 +3,12 @@
     {
       "audited_version": "0.4.0",
       "canonical_identity": {
-          "frontmatter_name": "cli-anything",
-          "installer_sha256": {
-            "codex-skill/scripts/install.ps1": "46dd3b37d46fa1705bd230ff9b9bedf49103667a88b92e49856f020a7dff2598",
-            "codex-skill/scripts/install.sh": "d66b6928276a5f75a6adb27e6c6a4610eaf6048fe106c6bffafadb6adc951b62"
-          },
-          "required_sentinels": [
+        "frontmatter_name": "cli-anything",
+        "installer_sha256": {
+          "codex-skill/scripts/install.ps1": "46dd3b37d46fa1705bd230ff9b9bedf49103667a88b92e49856f020a7dff2598",
+          "codex-skill/scripts/install.sh": "d66b6928276a5f75a6adb27e6c6a4610eaf6048fe106c6bffafadb6adc951b62"
+        },
+        "required_sentinels": [
           "SKILL.md",
           "references/HARNESS.md"
         ],
@@ -31,42 +31,6 @@
         "git_commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
         "git_ref": "v0.4.0",
         "git_url": "https://github.com/HKUDS/CLI-Anything.git"
-      },
-      "upgrade_policy": "never"
-    },
-    {
-      "audited_version": "0.6.0",
-      "canonical_identity": {
-        "console_entry_point": "ralph",
-        "distribution": "ralph-loop",
-        "source_repo": "https://github.com/iwebercodes/ralph"
-      },
-      "id": "ralph-loop",
-      "install_scope": "user-tool",
-      "kind": "python-application",
-      "official_urls": [
-        "https://pypi.org/project/ralph-loop/",
-        "https://github.com/iwebercodes/ralph"
-      ],
-      "overwrite_policy": "never",
-      "required": false,
-      "runtime_default": "compatibility-only-not-codex-executor",
-      "source": {
-        "distribution": "ralph-loop",
-        "locked_wheels": [
-          {"distribution": "annotated-doc", "version": "0.0.4", "filename": "annotated_doc-0.0.4-py3-none-any.whl", "sha256": "571ac1dc6991c450b25a9c2d84a3705e2ae7a53467b5d111c24fa8baabbed320"},
-          {"distribution": "colorama", "version": "0.4.6", "filename": "colorama-0.4.6-py2.py3-none-any.whl", "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"},
-          {"distribution": "mdurl", "version": "0.1.2", "filename": "mdurl-0.1.2-py3-none-any.whl", "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"},
-          {"distribution": "markdown-it-py", "version": "4.2.0", "filename": "markdown_it_py-4.2.0-py3-none-any.whl", "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a"},
-          {"distribution": "pathspec", "version": "1.1.1", "filename": "pathspec-1.1.1-py3-none-any.whl", "sha256": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189"},
-          {"distribution": "pygments", "version": "2.20.0", "filename": "pygments-2.20.0-py3-none-any.whl", "sha256": "81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176"},
-          {"distribution": "rich", "version": "15.0.0", "filename": "rich-15.0.0-py3-none-any.whl", "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"},
-          {"distribution": "shellingham", "version": "1.5.4", "filename": "shellingham-1.5.4-py2.py3-none-any.whl", "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"},
-          {"distribution": "typer", "version": "0.26.8", "filename": "typer-0.26.8-py3-none-any.whl", "sha256": "3512ca79ac5c11113414b36e80281b872884477722440691c89d1112e321a49c"},
-          {"distribution": "ralph-loop", "version": "0.6.0", "filename": "ralph_loop-0.6.0-py3-none-any.whl", "sha256": "b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49"}
-        ],
-        "version": "0.6.0",
-        "wheel_sha256": "b9e40c4b70e47e7ede8832f33f8c5962db5293a898ef7ca4d91b588ef4ea2a49"
       },
       "upgrade_policy": "never"
     }

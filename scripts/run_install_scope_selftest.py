@@ -711,7 +711,7 @@ def case_root_copy_closes_graph_ir_dependency() -> None:
             )
 
 
-def case_default_root_installer_keeps_ralph_optional() -> None:
+def case_default_root_installer_selects_only_active_legacy_provider() -> None:
     with tempfile.TemporaryDirectory(prefix="aiskill-install-bootstrap-") as tmp:
         tmpdir = Path(tmp)
         record_path, env_overrides = write_bootstrap_recorder(tmpdir)
@@ -738,7 +738,7 @@ def case_default_root_installer_keeps_ralph_optional() -> None:
             f"formal Manager parser changed root defaults: {record}",
         )
         assert_true(
-            record["required_legacy_providers"] == ["cli-anything"] and record["optional_legacy_providers"] == ["ralph-loop"],
+            record["required_legacy_providers"] == ["cli-anything"] and record["optional_legacy_providers"] == [],
             f"canonical legacy manifest changed the default required/optional boundary: {record}",
         )
         assert_true(
@@ -751,8 +751,8 @@ def case_default_root_installer_keeps_ralph_optional() -> None:
             f"bootstrap recorder escaped the isolated test roots: {record}",
         )
         assert_true(
-            not (tmpdir / "codex-home" / "external-providers" / "ralph-loop").exists(),
-            "default root install must not materialize a Ralph environment",
+            not (tmpdir / "codex-home" / "external-providers").exists(),
+            "default root install must not materialize retired provider environments",
         )
         assert_no_wuyong_skills(
             tmpdir / "home" / ".agents" / "skills",
@@ -795,7 +795,7 @@ def main() -> int:
 
     case_root_copy_closes_graph_ir_dependency()
 
-    case_default_root_installer_keeps_ralph_optional()
+    case_default_root_installer_selects_only_active_legacy_provider()
 
     print("install scope selftest passed")
 

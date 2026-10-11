@@ -634,9 +634,9 @@ Provider 提交后验证使用的固定 root、Provider、home 与 temp 目录�
 空目录树。清理支持已消费空目录及删除隔离目录的重入，未知内容或物理身份变化仍保留并拒绝。
 已释放锁的旧诊断只经正式恢复入口完成该清理；两个只读识别器均拒绝残留树，不进行删除或放宽
 既有诊断目录合同。
-`external_dependency_bootstrap.py` 只把旧命令行和 Python 调用转给 Provider Manager；CLI-Anything 与
-Ralph Loop 由静态 legacy adapter 保持既有规则，其正式认领延迟到同一外层事务成功，失败时由同一
+`external_dependency_bootstrap.py` 只把旧命令行和 Python 调用转给 Provider Manager；CLI-Anything 由静态 legacy adapter 保持既有规则，其正式认领延迟到同一外层事务成功，失败时由同一
 回退负责人恢复。该兼容链不拥有第二份 Provider 定义、锁解释或安装状态。
+旧事务选择了当前已不支持的 Provider 时，恢复入口报错并原样保留现场，不回滚已有安装。
 CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本地核对路径和文件摘要后复制认领，
 不执行上游安装脚本；计划如实报告固定 Git 获取命令与本地复制。Git 长路径设置仅作用于该次命令。
 `provider_cache.py` 把固定 artifact、冻结 Python 依赖和 npm 缓存导入 SHA-256 内容地址对象库；
@@ -653,7 +653,7 @@ CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本�
 `pyproject.toml` 和固定 extras 生成，离线 drift check（漂移检查）重跑固定 `uv export` 并逐字比较，
 平面缓存不能自行缩小依赖集合。标准离线
 安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖四个代码智能 Provider，
-不包含必需的 CLI-Anything，Ralph Loop 仍为可选。活动安装仍引用同一锁时清理操作保护缓存，未知
+不包含必需的 CLI-Anything。活动安装仍引用同一锁时清理操作保护缓存，未知
 文件或身份不符对象不猜测删除。
 Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 与锁条目摘要生成短名称，
 逻辑版本和来源身份仍由 runtime manifest 与 receipt 解释。Windows 前置检查在目标写入前用实际

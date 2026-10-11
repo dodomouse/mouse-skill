@@ -362,7 +362,7 @@
                     {
                         "module_id":  "wuyong-skill-maintenance",
                         "owner":  "wuyong-task-wizard",
-                        "version":  "2.0",
+                        "version":  "2.0.1",
                         "path":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance",
                         "entry":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/MODULE.md",
                         "capability":  "wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/module.capability.json",

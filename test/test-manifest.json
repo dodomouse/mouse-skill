@@ -449,7 +449,7 @@
         "wuyong-task-resume remains a read-only project recovery alias and returns to the existing Wizard lifecycle.",
         "Activation, discoverability and capability metadata register exactly five public skills while preserving the Wizard-first task execution entry.",
         "Foundation owns spawn request and assignment identity; Workflow binds before dispatch and validates the full result binding plus identity XOR.",
-        "Legacy v2 residual compatibility is digest-bound and field-limited, while default ralph-loop handling is optional and explicit selection stays strict."
+        "Legacy v2 residual compatibility is digest-bound and field-limited; only the active CLI-Anything compatibility provider participates in current installation transactions."
       ],
       "case_id": "resume-foundation-optional-dependency-20260727",
       "command": "bash wuyong-task-resume/scripts/self-test.sh && python3 scripts/run_activation_parser_selftest.py && python3 scripts/run_workflow_runtime_selftest.py && python3 -m unittest test.test_external_dependency_bootstrap && python3 scripts/run_strong_model_wizard_residual_selftest.py",

@@ -171,17 +171,6 @@ def default_targets(home: Path, env: Mapping[str, str] | None = None) -> tuple[C
 
     superpowers_names = ("superpowers",)
     cli_anything_names = ("cli-anything", "CLI-Anything")
-    ralph_names = (
-        "ralph-codex",
-        "ralph-loop",
-        "ralph-interview",
-        "ralph-orchestrator",
-        "cancel-ralph",
-        "ralph-claude-loop",
-        "ralph-claude-interview",
-        "ralph-claude-orchestrator",
-        "ralph-claude-cancel",
-    )
 
     return (
         CheckTarget(
@@ -207,18 +196,6 @@ def default_targets(home: Path, env: Mapping[str, str] | None = None) -> tuple[C
             upstream="https://github.com/HKUDS/CLI-Anything",
             upgrade_hint="npx skills add HKUDS/CLI-Anything --skill cli-anything -g -y",
             local_names=cli_anything_names,
-        ),
-        CheckTarget(
-            name="ralph-codex",
-            local_paths=candidate_paths_for(
-                home,
-                ralph_names,
-                (),
-                env,
-            ),
-            upstream="https://github.com/JH427/ralph-codex",
-            upgrade_hint="按 https://github.com/JH427/ralph-codex README 的安装/升级说明执行。",
-            local_names=ralph_names,
         ),
     )
 

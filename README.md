@@ -106,7 +106,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能；Ralph Loop 为可选依赖。
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 
@@ -152,7 +152,7 @@ py -3 -B scripts/provider_manager.py doctor --scope user --format text
 python3 -B scripts/provider_manager.py doctor --scope user --format text
 ```
 
-从完整离线缓存安装四个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装；Ralph Loop 仍为可选项。离线阶段发现该必需前置缺失时直接失败：
+从完整离线缓存安装四个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装。离线阶段发现该必需前置缺失时直接失败：
 
 ```powershell
 .\install.bat --offline-cache D:\provider-cache

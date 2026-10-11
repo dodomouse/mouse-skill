@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.27.0"
+      "version": "4.27.1"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -71,7 +71,7 @@
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
-      "version": "3.7.2"
+      "version": "3.7.3"
     }
   ],
   "updated_at": "2026-10-08"

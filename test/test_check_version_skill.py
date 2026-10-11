@@ -522,23 +522,14 @@ class CheckVersionSkillTests(unittest.TestCase):
             "update_available",
         )
 
-    def test_default_ralph_target_discovers_installed_ralph_loop_skill(self) -> None:
+    def test_default_targets_ignore_unmanaged_skill_even_when_installed(self) -> None:
         module = load_check_versions_module()
-        ralph_loop = self.root / ".codex" / "skills" / "ralph-loop"
-        ralph_loop.mkdir(parents=True)
-        (ralph_loop / "SKILL.md").write_text(
-            "---\nname: ralph-loop\n---\n# Ralph Loop\n",
-            encoding="utf-8",
-        )
-
-        targets = module.default_targets(self.root)
-        ralph_target = next(target for target in targets if target.name == "ralph-codex")
-        result = module.check_target(ralph_target, network_enabled=False)
-
-        self.assertEqual(result["status"], "unknown_local_version")
-        self.assertEqual(result["relation"], "not_git")
-        self.assertEqual(Path(result["local_path"]), ralph_loop)
-        self.assertIn(str(ralph_loop), result["candidate_paths"])
+        unmanaged = self.root / ".codex" / "skills" / "unmanaged-skill-fixture"
+        unmanaged.mkdir(parents=True)
+        (unmanaged / "SKILL.md").write_text("---\nname: unmanaged-skill-fixture\n---\n", encoding="utf-8")
+        targets = module.default_targets(self.root, {})
+        self.assertEqual([target.name for target in targets], ["superpowers", "cli-anything"])
+        self.assertTrue(all(str(unmanaged) not in target.local_paths for target in targets))
 
     def test_capability_declares_internal_read_only_audit(self) -> None:
         capability = json.loads(

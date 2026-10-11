@@ -4143,7 +4143,6 @@ def main() -> int:
                     "mode": "ensure",
                     "providers": [
                         {"provider_id": "cli-anything", "required": True, "status": "present"},
-                        {"provider_id": "ralph-loop", "required": False, "status": "optional-unavailable"},
                     ],
                     "exit_code": 0,
                     "installation_id": transaction.transaction_id,
@@ -5538,12 +5537,12 @@ def main() -> int:
         prevalidation_root = root / "legacy-stage-prevalidation"
         prevalidation = manager.InstallTransaction(prevalidation_root, {}, {}, {}, [], [])
         prevalidation.begin()
-        private_stage = prevalidation.transaction_root / "legacy-stage" / "ralph-loop"
+        private_stage = prevalidation.transaction_root / "legacy-stage" / "cli-anything"
         private_stage_identity = manager._tree_cleanup_identity(private_stage)
         prevalidation._journal_state(
             "providers-verified",
             legacy_stage_active={
-                "provider_id": "ralph-loop",
+                "provider_id": "cli-anything",
                 "path": str(private_stage),
                 "cleanup_identity": private_stage_identity,
             },
@@ -5938,14 +5937,14 @@ def main() -> int:
             "codex=Path(sys.argv[2]); home=Path(sys.argv[3]); selected=sys.argv[4]\n"
             "def detected(self, provider_id, offline=False):\n"
             "    result=self._base_result(provider_id)\n"
-            "    target=(self.context.codex_home/'skills'/'cli-anything') if provider_id=='cli-anything' else pm._legacy_adapters._ralph_environment_paths(self.context.codex_home,self.context.platform)[0]\n"
+            "    target=(self.context.codex_home/'skills'/'cli-anything')\n"
             "    if (target/'fake-provider.json').is_file():\n"
             "        result.update(status='present',identity_status='verified',installed_version='test-fixed',version_status='audited-equal')\n"
             "    return result\n"
             "def planned(self, provider_id, staging_root=None):\n"
             "    return {'provider_id':provider_id,'staging_root':str(staging_root or '')}\n"
             "def installed(self, provider_id, plan, claim_target):\n"
-            "    target=(self.context.codex_home/'skills'/'cli-anything') if provider_id=='cli-anything' else pm._legacy_adapters._ralph_environment_paths(self.context.codex_home,self.context.platform)[0]; parent=target.parent\n"
+            "    target=(self.context.codex_home/'skills'/'cli-anything'); parent=target.parent\n"
             "    prepared=Path(plan['staging_root'])/'prepared-source'; prepared.mkdir()\n"
             "    (prepared/'fake-provider.json').write_text(json.dumps({'schema_version':'test-fixed','provider_id':provider_id})+'\\n',encoding='utf-8')\n"
             "    claim_target(provider_id,target=target,expected_parent=parent,prepared_source=prepared)\n"
@@ -5992,28 +5991,28 @@ def main() -> int:
             check(not (legacy_managed / manager.INSTALL_LOCK).exists(), f"legacy facade lock remained: {legacy_pause}")
             check(not list(legacy_managed.glob(".transaction-*")), f"legacy facade transaction remained: {legacy_pause}")
             check((legacy_codex / "skills" / "cli-anything" / "fake-provider.json").is_file(), f"legacy target was lost: {legacy_pause}")
-        for ralph_pause in ("legacy-receipt-published", "legacy-marker-released", "lock-released"):
-            explicit_ralph_codex = root / f"standalone-explicit-ralph-{ralph_pause}-codex"
-            explicit_ralph_home = root / f"standalone-explicit-ralph-{ralph_pause}-home"
-            explicit_ralph_home.mkdir()
+        for cli_pause in ("legacy-receipt-published", "legacy-marker-released", "lock-released"):
+            explicit_cli_codex = root / f"standalone-explicit-cli-{cli_pause}-codex"
+            explicit_cli_home = root / f"standalone-explicit-cli-{cli_pause}-home"
+            explicit_cli_home.mkdir()
             killed_code, _killed_out, _killed_error = legacy_interrupt_run(
-                explicit_ralph_codex,
-                explicit_ralph_home,
-                ralph_pause,
-                "ralph-loop",
+                explicit_cli_codex,
+                explicit_cli_home,
+                cli_pause,
+                "cli-anything",
             )
-            check(killed_code != 0, f"explicit Ralph legacy interruption returned success: {ralph_pause}")
-            ralph_receipt = json.loads(
-                (explicit_ralph_codex / manager.MANAGED_DIRECTORY / manager.LEGACY_INSTALL_RECEIPT).read_text(encoding="utf-8")
+            check(killed_code != 0, f"explicit CLI-Anything legacy interruption returned success: {cli_pause}")
+            cli_receipt = json.loads(
+                (explicit_cli_codex / manager.MANAGED_DIRECTORY / manager.LEGACY_INSTALL_RECEIPT).read_text(encoding="utf-8")
             )
-            check([row["provider_id"] for row in ralph_receipt["providers"]] == ["ralph-loop"], "explicit Ralph selection was expanded")
+            check([row["provider_id"] for row in cli_receipt["providers"]] == ["cli-anything"], "explicit CLI-Anything selection was expanded")
             retry_code, retry_out, retry_error = legacy_interrupt_run(
-                explicit_ralph_codex,
-                explicit_ralph_home,
+                explicit_cli_codex,
+                explicit_cli_home,
                 "",
-                "ralph-loop",
+                "cli-anything",
             )
-            check(retry_code == 0, f"explicit Ralph recovery failed ({ralph_pause}): {retry_error or retry_out}")
+            check(retry_code == 0, f"explicit CLI-Anything recovery failed ({cli_pause}): {retry_error or retry_out}")
 
         # A hard process exit while a legacy installer is still filling its
         # private transaction stage must not cause the reconciler to adopt or
@@ -6030,7 +6029,7 @@ def main() -> int:
             "codex=Path(sys.argv[2]); home=Path(sys.argv[3]); home.mkdir(exist_ok=True)\n"
             "context=legacy.BootstrapContext(codex_home=codex,home=home,platform='windows',scope='codex-home')\n"
             "transaction=pm.InstallTransaction(legacy.load_manifest(),context)\n"
-            "missing=transaction._base_result('ralph-loop')\n"
+            "missing=transaction._base_result('cli-anything')\n"
             "transaction.detect=lambda provider_id,offline=False: dict(missing)\n"
             "transaction.plan_install=lambda provider_id,staging_root=None: {'provider_id':provider_id,'staging_root':str(staging_root)}\n"
             "def interrupted(provider_id,plan):\n"
@@ -6038,11 +6037,11 @@ def main() -> int:
             "    partial.mkdir(); (partial/'partial.txt').write_text('partial-owned-by-no-one',encoding='utf-8')\n"
             "    os._exit(91)\n"
             "transaction._execute_plan=interrupted\n"
-            "transaction.ensure(['ralph-loop'],install_optional=True)\n",
+            "transaction.ensure(['cli-anything'],install_optional=True)\n",
             encoding="utf-8",
         )
-        partial_codex = root / "standalone-ralph-partial-codex"
-        partial_home = root / "standalone-ralph-partial-home"
+        partial_codex = root / "standalone-cli-partial-codex"
+        partial_home = root / "standalone-cli-partial-home"
         partial_home.mkdir()
         partial_child = subprocess.run(
             [
@@ -6063,7 +6062,7 @@ def main() -> int:
             partial_codex,
             partial_home,
             "",
-            "ralph-loop",
+            "cli-anything",
         )
         check(retry_code == 0, f"legacy private-stage hard-kill retry failed: {retry_error or retry_out}")
         partial_managed = partial_codex / manager.MANAGED_DIRECTORY
@@ -6076,13 +6075,13 @@ def main() -> int:
         )
         check(abandoned_marker.get("state") == "abandoned-private-staging", "legacy partial transaction lacks an abandoned state")
         check(
-            (abandoned[0] / "legacy-stage" / "ralph-loop" / "partial-private-environment" / "partial.txt").read_text(encoding="utf-8")
+            (abandoned[0] / "legacy-stage" / "cli-anything" / "partial-private-environment" / "partial.txt").read_text(encoding="utf-8")
             == "partial-owned-by-no-one",
             "legacy partial bytes were deleted or adopted during recovery",
         )
         check(
             (
-                manager._legacy_adapters._ralph_environment_paths(partial_codex, "windows")[0]
+                (partial_codex / "skills" / "cli-anything")
                 / "fake-provider.json"
             ).is_file(),
             "fresh legacy transaction did not complete after abandoning partial staging",
@@ -6098,20 +6097,20 @@ def main() -> int:
             "codex=Path(sys.argv[2]); home=Path(sys.argv[3]); home.mkdir(exist_ok=True)\n"
             "context=legacy.BootstrapContext(codex_home=codex,home=home,platform='windows',scope='codex-home')\n"
             "transaction=pm.InstallTransaction(legacy.load_manifest(),context)\n"
-            "missing=transaction._base_result('ralph-loop')\n"
+            "missing=transaction._base_result('cli-anything')\n"
             "transaction.detect=lambda provider_id,offline=False: dict(missing)\n"
             "transaction.plan_install=lambda provider_id,staging_root=None: {'provider_id':provider_id,'staging_root':str(staging_root)}\n"
             "def interrupted(provider_id,plan):\n"
             "    staging=Path(plan['staging_root']); prepared=staging/'prepared-source'; prepared.mkdir(); (prepared/'fake-provider.json').write_text('{}\\n',encoding='utf-8')\n"
-            "    target=pm._legacy_adapters._ralph_environment_paths(transaction.context.codex_home,transaction.context.platform)[0]\n"
+            "    target=(transaction.context.codex_home/'skills'/'cli-anything')\n"
             "    transaction._claim_pending_path_install(provider_id,target=target,expected_parent=target.parent,prepared_source=prepared)\n"
             "    os._exit(92)\n"
             "transaction._execute_plan=interrupted\n"
-            "transaction.ensure(['ralph-loop'],install_optional=True)\n",
+            "transaction.ensure(['cli-anything'],install_optional=True)\n",
             encoding="utf-8",
         )
-        claimed_codex = root / "standalone-ralph-claimed-partial-codex"
-        claimed_home = root / "standalone-ralph-claimed-partial-home"
+        claimed_codex = root / "standalone-cli-claimed-partial-codex"
+        claimed_home = root / "standalone-cli-claimed-partial-home"
         claimed_home.mkdir()
         claimed_child = subprocess.run(
             [
@@ -6132,7 +6131,7 @@ def main() -> int:
             claimed_codex,
             claimed_home,
             "",
-            "ralph-loop",
+            "cli-anything",
         )
         check(retry_code == 0, f"claimed legacy hard-kill retry failed: {retry_error or retry_out}")
         claimed_managed = claimed_codex / manager.MANAGED_DIRECTORY
@@ -6148,12 +6147,12 @@ def main() -> int:
             "claimed legacy partial transaction lacks an abandoned state",
         )
         check(
-            not any(claimed_codex.glob("external-providers/ralph-loop/.*.wuyong-claim-*")),
+            not any(claimed_codex.glob("skills/.*.wuyong-claim-*")),
             "claimed legacy target was not rolled back before abandoning private staging",
         )
         check(
             (
-                manager._legacy_adapters._ralph_environment_paths(claimed_codex, "windows")[0]
+                (claimed_codex / "skills" / "cli-anything")
                 / "fake-provider.json"
             ).is_file(),
             "fresh legacy transaction did not replace the rolled-back interrupted claim",

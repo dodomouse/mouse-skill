@@ -248,10 +248,8 @@ jobs:
           legacy = {row.get("provider_id"): row for row in receipt.get("legacy_providers", {}).get("providers", [])}
           if receipt.get("skill_install_started_after_provider_commit") is not True:
               raise SystemExit("final receipt does not prove Providers committed before Skills started")
-          if set(legacy) != {"cli-anything", "ralph-loop"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
+          if set(legacy) != {"cli-anything"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
               raise SystemExit("required CLI-Anything legacy Provider was not installed and verified")
-          if legacy["ralph-loop"].get("required") is not False or legacy["ralph-loop"].get("status") not in {"present", "installed", "optional-present", "optional-unavailable"}:
-              raise SystemExit("optional Ralph Loop semantics drifted")
           if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
               raise SystemExit("installed Provider list does not contain the exact managed Provider set")
           if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):
@@ -455,10 +453,8 @@ jobs:
           legacy = {row.get("provider_id"): row for row in receipt.get("legacy_providers", {}).get("providers", [])}
           if receipt.get("skill_install_started_after_provider_commit") is not True:
               raise SystemExit("final receipt does not prove Providers committed before Skills started")
-          if set(legacy) != {"cli-anything", "ralph-loop"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
+          if set(legacy) != {"cli-anything"} or legacy["cli-anything"].get("required") is not True or legacy["cli-anything"].get("status") not in {"present", "installed"}:
               raise SystemExit("required CLI-Anything legacy Provider was not installed and verified")
-          if legacy["ralph-loop"].get("required") is not False or legacy["ralph-loop"].get("status") not in {"present", "installed", "optional-present", "optional-unavailable"}:
-              raise SystemExit("optional Ralph Loop semantics drifted")
           if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
               raise SystemExit("installed Provider list does not contain the exact managed Provider set")
           if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):

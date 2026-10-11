@@ -1103,7 +1103,6 @@ def admit_autonomous_loop(
         "runnable": status == "admitted",
         "activation_source": "final-goal-default-auto" if status == "admitted" else "gate-rejected",
         "missing_or_blocked": sorted(set(missing)),
-        "ralph_provider_role": "compatibility-only-not-execution-backend",
         "execution_model": "foreground-host-mediated",
         "bundled_producer_status": "host_capability_required",
         "runnable_scope": "contract-state-machine-only",

@@ -890,8 +890,8 @@ def validate(repository: Path, root: Path, *, install_root: Path | None = None, 
     cli_checks = cross.get("provider_cli_checks", [])
     require([r.get("command") for r in cli_checks] == commands and all(r.get("exit_code") == 0 and not r.get("timed_out") and not r.get("truncated") and not r.get("background_processes_started") for r in cli_checks), "installation cross CLI checks incomplete or unsuccessful")
     require(receipt.get("skill_install_started_after_provider_commit") is True, "public Skill ordering evidence missing")
-    legacy = _exact_rows(receipt.get("legacy_providers", {}).get("providers"), "provider_id", ("cli-anything", "ralph-loop"), "legacy dependencies")
-    require(legacy["cli-anything"].get("required") is True and legacy["cli-anything"].get("status") in {"present", "installed"} and legacy["ralph-loop"].get("required") is False and legacy["ralph-loop"].get("status") in {"present", "installed", "optional-present", "optional-unavailable"}, "complete installation skipped required legacy dependencies")
+    legacy = _exact_rows(receipt.get("legacy_providers", {}).get("providers"), "provider_id", ("cli-anything",), "legacy dependencies")
+    require(legacy["cli-anything"].get("required") is True and legacy["cli-anything"].get("status") in {"present", "installed"}, "complete installation skipped required legacy dependencies")
     identity = reports["provider-installed-identity.json"]
     require(identity.get("status") == "PASS" and identity.get("installation_id") == installation_id and identity.get("skills") == provenance.get("public_skill_payloads"), "installed Skill payload differs from captured source")
     if install_root is not None:
