@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "adapter_version": "1.1.1",
+      "adapter_version": "1.1.2",
       "architecture": [
         "x86_64",
         "arm64"
@@ -40,7 +40,7 @@
         "macos"
       ],
       "provider_id": "graphify",
-      "provider_version_or_range": "0.9.80",
+      "provider_version_or_range": "0.9.90",
       "runtime": {
         "python": ">=3.10"
       },
@@ -152,7 +152,7 @@
         "macos"
       ],
       "provider_id": "archify",
-      "provider_version_or_range": "3.0.1",
+      "provider_version_or_range": "3.1.0",
       "runtime": {
         "node": ">=18"
       },
@@ -171,6 +171,6 @@
       ]
     }
   ],
-  "matrix_revision": "2026-10-08.1",
+  "matrix_revision": "2026-10-14.1",
   "schema_version": "wuyong-provider-compatibility-matrix/v1"
 }

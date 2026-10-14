@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEGACY_ARCHIFY_COMMIT = "98648ce928d2bda5516ec85b699e0b1ae8530885"
 LEGACY_ARCHIFY_VERSIONS = {
     LEGACY_ARCHIFY_COMMIT: "2.15.0",
+    "1c2b42d660e4a7571813fb43839c79e3e9ca7720": "3.1.0",
     "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c": "3.0.1",
 }
 
@@ -124,7 +125,7 @@ def _validate_legacy_archify(managed: Path) -> None:
             "kind": "installed_companion", "path": ".wuyong-third-party/archify",
             "manifest": ".wuyong-third-party/archify.upstream.json",
             "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify",
-            "supported_version": ">=2.15.0,<3.0.2",
+            "supported_version": ">=2.15.0,<3.0.2 || =3.1.0",
         })
     except validator.BundledArchifyError as exc:
         raise ValueError(f"旧 Archify 载荷核对失败：{exc}") from exc

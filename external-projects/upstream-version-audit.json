@@ -1,0 +1,127 @@
+{
+  "checked_at": "2026-10-14T16:42:10+08:00",
+  "scope": "Canonical external-projects registries and all 3rd-project upstream snapshot manifests; excludes incidental documentation links and transitive-package upgrades.",
+  "policy": "Prefer official stable release; preserve no-vendor reference boundaries. This report records repository updates, not installed user environments.",
+  "projects": [
+    {
+      "repository": "tt-a1i/archify",
+      "repository_url": "https://github.com/tt-a1i/archify",
+      "previous_local": "3.0.1",
+      "selected_or_latest_reference": "3.1.0",
+      "status": "updated",
+      "latest_stable_tag": "v3.1.0",
+      "release_url": "https://github.com/tt-a1i/archify/releases/tag/v3.1.0",
+      "published_at": "2026-10-13T17:23:05Z",
+      "observed_default_head": "c21c31ffb879668900c5487ea24993bf45d89b15",
+      "notes": "Pinned source/artifact and local integration updated."
+    },
+    {
+      "repository": "Graphify-Labs/graphify",
+      "repository_url": "https://github.com/Graphify-Labs/graphify",
+      "previous_local": "0.9.80",
+      "selected_or_latest_reference": "0.9.90",
+      "status": "updated",
+      "latest_stable_tag": "v0.9.90",
+      "release_url": "https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.90",
+      "published_at": "2026-10-13T22:17:06Z",
+      "observed_default_head": "041771be72229bb2c8d8205b9cc6871c6be52b91",
+      "notes": "Pinned source/artifact and local integration updated."
+    },
+    {
+      "repository": "tirth8205/code-review-graph",
+      "repository_url": "https://github.com/tirth8205/code-review-graph",
+      "previous_local": "2.3.9",
+      "selected_or_latest_reference": "2.3.9",
+      "status": "current-stable",
+      "latest_stable_tag": "v2.3.9",
+      "release_url": "https://github.com/tirth8205/code-review-graph/releases/tag/v2.3.9",
+      "published_at": "2026-09-18T19:41:30Z",
+      "observed_default_head": "6b12d11625cbec3b6773e076cb3d136464fa90e5",
+      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+    },
+    {
+      "repository": "colbymchenry/codegraph",
+      "repository_url": "https://github.com/colbymchenry/codegraph",
+      "previous_local": "1.6.2",
+      "selected_or_latest_reference": "1.6.2",
+      "status": "current-stable",
+      "latest_stable_tag": "v1.6.2",
+      "release_url": "https://github.com/colbymchenry/codegraph/releases/tag/v1.6.2",
+      "published_at": "2026-10-03T06:41:20Z",
+      "observed_default_head": "1753472a3f25a43e97bfcadc79fa8bd2d7eb32cc",
+      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+    },
+    {
+      "repository": "QingYunA/answer-me-with-html",
+      "repository_url": "https://github.com/QingYunA/answer-me-with-html",
+      "previous_local": "0.4.15",
+      "selected_or_latest_reference": "0.5.3",
+      "status": "updated",
+      "latest_stable_tag": "v0.5.3",
+      "release_url": "https://github.com/QingYunA/answer-me-with-html/releases/tag/v0.5.3",
+      "published_at": "2026-10-14T06:31:29Z",
+      "observed_default_head": "af0239c9f1d1f061870d6c592f09f87acec920d1",
+      "notes": "Pinned source/artifact and local integration updated."
+    },
+    {
+      "repository": "mzopedia/simplified-technical-chinese",
+      "repository_url": "https://github.com/mzopedia/simplified-technical-chinese",
+      "previous_local": "0.2",
+      "selected_or_latest_reference": "0.2",
+      "status": "current-stable",
+      "latest_stable_tag": "v0.2",
+      "release_url": "https://github.com/mzopedia/simplified-technical-chinese/releases/tag/v0.2",
+      "published_at": "2026-10-05T12:31:49Z",
+      "observed_default_head": "90ad0f004b26d7a66e286980b5efaf4769ad8584",
+      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+    },
+    {
+      "repository": "HKUDS/CLI-Anything",
+      "repository_url": "https://github.com/HKUDS/CLI-Anything",
+      "previous_local": "0.4.0",
+      "selected_or_latest_reference": "0.4.0",
+      "status": "current-stable",
+      "latest_stable_tag": "v0.4.0",
+      "release_url": "https://github.com/HKUDS/CLI-Anything/releases/tag/v0.4.0",
+      "published_at": "2026-06-25T15:17:49Z",
+      "observed_default_head": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
+      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+    },
+    {
+      "repository": "multimodal-art-projection/TACO",
+      "repository_url": "https://github.com/multimodal-art-projection/TACO",
+      "previous_local": "2b048988e77ea67e6165450c97ebe66ce23a033f",
+      "selected_or_latest_reference": "2b048988e77ea67e6165450c97ebe66ce23a033f",
+      "status": "reference-current",
+      "latest_stable_tag": null,
+      "release_url": null,
+      "published_at": null,
+      "observed_default_head": "2b048988e77ea67e6165450c97ebe66ce23a033f",
+      "notes": "No formal release; reviewed upstream commit is still current."
+    },
+    {
+      "repository": "rtk-ai/rtk",
+      "repository_url": "https://github.com/rtk-ai/rtk",
+      "previous_local": "55f998d08cd80ece970fe5e61eaae3533512288b",
+      "selected_or_latest_reference": "v1.0.0",
+      "status": "reference-only",
+      "latest_stable_tag": "v1.0.0",
+      "release_url": "https://github.com/rtk-ai/rtk/releases/tag/v1.0.0",
+      "published_at": "2026-10-13T19:51:12Z",
+      "observed_default_head": "8157d4dcdc3c011f6251de2c972ff6ef8006df7b",
+      "notes": "Concept-only reference; no executable or vendored source to upgrade. Public release metadata refreshed; local adoption scope unchanged."
+    },
+    {
+      "repository": "Egonex-AI/Understand-Anything",
+      "repository_url": "https://github.com/Egonex-AI/Understand-Anything",
+      "previous_local": "concept-review-2026-06-12",
+      "selected_or_latest_reference": "v2.9.0",
+      "status": "reference-only",
+      "latest_stable_tag": "v2.9.0",
+      "release_url": "https://github.com/Egonex-AI/Understand-Anything/releases/tag/v2.9.0",
+      "published_at": "2026-07-10T09:36:42Z",
+      "observed_default_head": "f2d0164f72fe678805c34245a6df36acededfebd",
+      "notes": "Concept-only reference; no executable or vendored source to upgrade. Public release metadata refreshed; local adoption scope unchanged."
+    }
+  ]
+}

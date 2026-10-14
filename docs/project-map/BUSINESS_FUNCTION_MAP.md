@@ -119,7 +119,7 @@ Graphify 或 CodeGraph 缺失时，内建 Code Map 扫描和模型原生读代�
 不可用能力、覆盖缺口和剩余风险，不把降级结果描述成完整 Provider 分析。普通 Wizard 任务不会为此
 联网安装、检查或升级 Provider。
 
-Graphify 0.9.80 的必需离线能力会确定性提取代码、Markdown 和 PDF，并为文档候选保留相对路径、
+Graphify 0.9.90 的必需离线能力会确定性提取代码、Markdown 和 PDF，并为文档候选保留相对路径、
 行定位或页码，便于用户回到原资料核对。模型参与的语义增强与 Office 扩展处理是按需能力，不是
 标准安装或离线提取成功的前提，也不会自动把候选提升为业务事实。
 
@@ -315,7 +315,7 @@ Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 cli
 execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
 Diagram Designer 对明确绘图意图默认通过 `run_bundled_archify.py` 调用 Archify。Archify 是采用
-MIT 开源许可证的第三方图形引擎；统一 Provider Manager 按激活锁安装并核对 3.0.1 固定提交，Provider
+MIT 开源许可证的第三方图形引擎；统一 Provider Manager 按激活锁安装并核对 3.1.0 固定提交，Provider
 Hub 只解析受管理运行位置并调用公开命令行接口，不导入或修改上游内部实现。DiagramSpec 校验、修改
 和旧本地渲染器仅作内部检查或明确兼容工具。Archify 不注册为公开 Skill，也不进入 Mouse Skill 路由。
 
@@ -376,7 +376,7 @@ Provider 返回成功、风险分数较高或图谱已建立，都不能单独�
 - SafeNet 受保护健康检查镜像没有仓内合法物化器；权威 `.source` 与 sidecar 固定摘要不一致时，Windows
   正式 full 必须在测试前失败并阻断，不能把平台投影单元测试冒充为正式 full 已执行。
 - 浏览器、生产系统和 credential-sensitive 外部动作仍依赖真实宿主授权与可用 adapter。
-- Archify 3.0.1 当前只支持已登记的五类新图、架构差异比较及其公开命令；超出合同的图形类型、格式或视觉能力
+- Archify 3.1.0 的本地 Provider 合同只登记五类新图、架构差异比较及其公开命令；超出合同的图形类型、格式或视觉能力
   必须明确标为阻断或未验证，不能伪造产物或通过结果，也不能静默改用旧本地渲染器。
 - Archify 默认只从受管理运行清单解析。旧 `.wuyong-third-party/archify` 位置在兼容周期内仍须通过
   身份核对；受管理候选半安装、版本不一致、缺少回执或入口身份不符时直接报告不可用，不能改用全局
@@ -394,7 +394,7 @@ Provider 返回成功、风险分数较高或图谱已建立，都不能单独�
 
 ## 离线 HTML 解释页
 
-Answer HTML 自带上游 0.4.15 固定渲染 bundle，可在 Node.js 20+ 环境直接运行；支持扩展 Markdown、主题、局部页面修改和变更标记。
+Answer HTML 自带上游 0.5.3 固定渲染 bundle，可在 Node.js 20+ 环境直接运行；支持扩展 Markdown、主题、局部页面修改和变更标记。
 用户可指定输出文件或目录，内容与运行状态不默认写入用户 home。默认不联网检查更新、不打开浏览器。
 完整源码、许可证与同步入口保留在仓库，升级不覆盖本地路径适配规则；实际浏览器、视频导出和付费语音
 能力仍需按当前平台和授权验证。

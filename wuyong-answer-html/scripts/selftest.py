@@ -112,13 +112,25 @@ class AnswerHtmlTests(unittest.TestCase):
         self.assertTrue((self.cwd / "output/.wuyong-answer-html/config.json").is_file())
         self.run_cli("__update-check", expected=2)
         self.run_cli("clean", expected=2)
+        self.run_cli("serve", expected=2)
+        self.run_cli("theme", "add", "comic", expected=2)
 
     def test_copy_install_runs_without_source_repository(self):
         installed = self.root / "installed/wuyong-answer-html"
-        shutil.copytree(SKILL, installed, ignore=shutil.ignore_patterns("__pycache__"))
+        if os.name == "nt":
+            # Exercise the real Windows copy installer. Protected hosts can expose
+            # a different file view to Python than to PowerShell and Node.
+            subprocess.run(["powershell.exe", "-NoProfile", "-File",
+                str(SKILL / "scripts/windows/install.ps1"), "--scope", "user", "--copy"],
+                check=True, capture_output=True, timeout=30,
+                env={**os.environ, "AISKILL_SKILLS_ROOT": str(installed.parent)})
+        else:
+            shutil.copytree(SKILL, installed, ignore=shutil.ignore_patterns("__pycache__"))
         self.cli = installed / "scripts/am.mjs"
-        self.run_cli("render", "-")
-        self.assert_page(next((self.cwd / "output").glob("*.html")))
+        self.run_cli("render", "-", draft=DRAFT + "\n$x^2 + y^2 = z^2$\n")
+        page = next((self.cwd / "output").glob("*.html"))
+        self.assert_page(page)
+        self.assertIn("<math", page.read_text(encoding="utf-8"))
         self.assertFalse(any((installed / "scripts/vendor").rglob("SKILL.md")))
 
     def test_video_defaults_to_captions_and_respects_output_directory(self):

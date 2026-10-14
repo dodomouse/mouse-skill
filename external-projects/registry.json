@@ -90,7 +90,7 @@
     {
       "id": "graphify-candidate-provider",
       "integration_scope": "fixed external Provider package and adapter-mediated candidate extraction for Code Map and Business Map; no upstream Skill, hook, MCP service, watcher or source tree vendored",
-      "last_reviewed_at": "2026-09-04",
+      "last_reviewed_at": "2026-10-14",
       "license": "Apache-2.0",
       "name": "Graphify candidate extraction Provider",
       "related_local_skills": [
@@ -162,7 +162,7 @@
     {
       "id": "archify-diagram-engine",
       "integration_scope": "complete pinned upstream working-tree snapshot, verified companion installation, deterministic runtime resolution, and default drawing and delivery through the public Archify CLI without restoring the retired local facade",
-      "last_reviewed_at": "2026-08-21",
+      "last_reviewed_at": "2026-10-14",
       "license": "MIT",
       "name": "Archify Diagram Engine",
       "related_local_skills": [

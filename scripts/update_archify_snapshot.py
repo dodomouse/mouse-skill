@@ -43,7 +43,7 @@ MAX_TREE_ENTRIES = MAX_FILE_COUNT * 2
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 SUPPORTED_PACKAGE_BIN = "./bin/archify.mjs"
-SUPPORTED_STABLE_VERSION = (3, 0, 1)
+SUPPORTED_STABLE_VERSIONS = {(3, 0, 1), (3, 1, 0)}
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{number}" for number in range(1, 10)),
@@ -100,13 +100,16 @@ def _git_blob_sha1(data: bytes) -> str:
 
 
 def _git_blob_sha1_file(path: Path, expected_size: int | None = None) -> tuple[str, int]:
-    size = path.stat().st_size
-    if expected_size is not None and size != expected_size:
-        raise SnapshotError(f"snapshot file size changed before hashing: {path}")
     digest = hashlib.sha1(usedforsecurity=False)
-    digest.update(f"blob {size}\0".encode("ascii"))
     bytes_read = 0
     with path.open("rb") as handle:
+        # Protected Windows files can report their encrypted storage size via
+        # stat(), while this stream exposes the original Git blob bytes.
+        size = handle.seek(0, os.SEEK_END)
+        handle.seek(0)
+        if expected_size is not None and size != expected_size:
+            raise SnapshotError(f"snapshot file size changed before hashing: {path}")
+        digest.update(f"blob {size}\0".encode("ascii"))
         while True:
             limit = 1024 * 1024
             if expected_size is not None:
@@ -563,7 +566,7 @@ def verify_snapshot(
     ):
         raise SnapshotError("Archify package metadata differs from the snapshot manifest")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 0) or version == SUPPORTED_STABLE_VERSION):
+    if not ((2, 15, 0) <= version < (3, 0, 0) or version in SUPPORTED_STABLE_VERSIONS):
         raise SnapshotError("Archify package version is outside the supported range")
     bin_entry = package.get("bin")
     if not isinstance(bin_entry, str):
@@ -606,7 +609,7 @@ def _build_manifest(upstream: dict[str, Any], archive_sha256: str, staging: Path
     if package.get("name") != "archify" or package.get("license") != "MIT":
         raise SnapshotError("upstream Archify package identity or license differs")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 0) or version == SUPPORTED_STABLE_VERSION):
+    if not ((2, 15, 0) <= version < (3, 0, 0) or version in SUPPORTED_STABLE_VERSIONS):
         raise SnapshotError("upstream Archify package version is outside the supported range")
     bin_value = package.get("bin")
     bin_entry = bin_value.get("archify") if isinstance(bin_value, dict) else None

@@ -24,8 +24,8 @@ Direct Execution 的并行目标是安全前提下缩短 wall-clock：存在独�
 方案讨论保持独立判断：用户判断与假设需要核验，不默认视为事实。Agent 以事实、可复现实证、约束和权衡检验前提，指出反例、隐含成本与更优替代方案；禁止谄媚、拍马屁、迎合式同意和无依据赞美，但不为反对而反对。除非目标有歧义、不安全或未授权，不得借挑战前提改写用户目标。
 
 明确绘图意图命中时，Wizard 才按需加载 `wuyong-diagram-designer`（内部图形设计组件）。当前
-Wizard 4.27.1 与 Diagram Designer 0.8.0 通过 Provider Hub（内部 Provider 解析和执行库）核对
-Archify 3.0.1 的受管安装，再调用其公开命令行接口。DiagramSpec（图形规格）校验和旧兼容入口
+Wizard 4.27.2 与 Diagram Designer 0.8.0 通过 Provider Hub（内部 Provider 解析和执行库）核对
+Archify 3.1.0 的受管安装，再调用其公开命令行接口。DiagramSpec（图形规格）校验和旧兼容入口
 不会形成并列绘制路径，也不能在 Archify 已经开始执行后接管失败。固定快照及上游 `SKILL.md`
 不注册为公开 Skill；普通任务和否定绘图请求不解析或启动 Archify，任何图形检查结果也不能自动
 升级为整个任务完成。

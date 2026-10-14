@@ -40,6 +40,11 @@ _PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {('grap
                                   'metadata_sha256': 'b851d7c8ffb98e3139e5e5cad3f7bbf94090f0e1a2806e313589f6e9eb24b901',
                                   'entry_points_sha256': '1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d',
                                   'payload_sha256': '300ff0944e2bd5d06aaccadcf758756a13769493c83207a951586a2501c1d299'},
+ ('graphify', '0.9.90'): {'distribution': 'graphifyy',
+                          'package_root': 'graphify',
+                          'metadata_sha256': '8f92d2baf41d9af97c976e23c55255a268e1f9b43800485d8776854dd8e34796',
+                          'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43',
+                          'payload_sha256': '893f33a7a4e43b53c52b4c1c71a24f8677e216e2b76299f8a5667518dabcde69'},
  ('graphify', '0.9.80'): {'distribution': 'graphifyy',
                           'package_root': 'graphify',
                           'metadata_sha256': 'a9edb9c8c73715830204c03696951a42737fd114e6401b121b21c097f626f13e',
@@ -966,7 +971,7 @@ def _resolve_provider(
             validator = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = validator
             spec.loader.exec_module(validator)
-            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.2"}
+            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.2 || =3.1.0"}
 
             def read_legacy_manifest_bytes() -> bytes:
                 if validator._is_reparse_point(legacy_manifest) or not legacy_manifest.is_file():

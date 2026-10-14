@@ -1,0 +1,2 @@
+# Vendored distribution bytes must match the upstream integrity manifest.
+vendor/** -text

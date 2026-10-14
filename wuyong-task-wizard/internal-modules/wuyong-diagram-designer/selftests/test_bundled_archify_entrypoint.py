@@ -26,8 +26,8 @@ UPDATER_PATH = REPOSITORY_ROOT / "scripts" / "update_archify_snapshot.py"
 CURRENT_CONTRACT_PATH = MODULE_ROOT / "selftests" / "test_archify_provider_hub_contract.py"
 SNAPSHOT_ROOT = REPOSITORY_ROOT / "3rd-project" / "archify"
 SNAPSHOT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
-ARCHIFY_STABLE_COMMIT = "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c"
-ARCHIFY_STABLE_TREE = "b33243ebe2bd6878a9ae58417ff8597c94d31e12"
+ARCHIFY_STABLE_COMMIT = "1c2b42d660e4a7571813fb43839c79e3e9ca7720"
+ARCHIFY_STABLE_TREE = "05a8194da98683b33b92e716fe4f34108cabd180"
 
 
 def load_module(name: str, path: Path):
@@ -169,7 +169,7 @@ class BundledArchifyResolverTests(unittest.TestCase):
         ):
             runtime = provider_resolver.resolve_provider(self.base, "archify")
         self.assertEqual(runtime["resolution"], "legacy-managed")
-        self.assertEqual(runtime["active_version"], "3.0.1")
+        self.assertEqual(runtime["active_version"], "3.1.0")
         self.assertEqual(manifest["upstream"]["commit"], ARCHIFY_STABLE_COMMIT)
         self.assertEqual(runtime["provider_source_revision"], manifest["upstream"]["commit"])
         self.assertEqual(runtime["source_revision"], manifest["upstream"]["commit"])
@@ -290,12 +290,23 @@ class BundledArchifyResolverTests(unittest.TestCase):
         self.assertNotIn("copytree(", facade)
         self.assertNotIn("os.symlink(", facade)
 
+    def test_blob_hash_uses_readable_stream_length(self) -> None:
+        path = self.base / "protected.bin"
+        data = b"original upstream bytes"
+        path.write_bytes(data)
+        with mock.patch.object(Path, "stat", return_value=SimpleNamespace(st_size=len(data) + 4096)):
+            digest, size = UPDATER._git_blob_sha1_file(path, len(data))
+        self.assertEqual((digest, size), (UPDATER._git_blob_sha1(data), len(data)))
+        for expected in (len(data) - 1, len(data) + 1):
+            with self.assertRaisesRegex(UPDATER.SnapshotError, "size changed"):
+                UPDATER._git_blob_sha1_file(path, expected)
+
     def test_checked_in_snapshot_verifies_with_updater(self) -> None:
         result = UPDATER.verify_snapshot()
         self.assertEqual(result["status"], "pass")
         self.assertEqual(result["commit"], ARCHIFY_STABLE_COMMIT)
         self.assertEqual(result["tree"], ARCHIFY_STABLE_TREE)
-        self.assertEqual(result["version"], "3.0.1")
+        self.assertEqual(result["version"], "3.1.0")
 
 
 class ArchifyCompanionInstallerTests(unittest.TestCase):

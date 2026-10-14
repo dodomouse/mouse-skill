@@ -16,7 +16,7 @@
 
 | 官方来源 | 本工程 Skill | 固定上游版本 | 同步与核验入口 |
 | --- | --- | --- | --- |
-| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.1 | 0.4.15 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
+| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.2 | 0.5.3 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
 | [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `wuyong-simplified-technical-chinese` 0.1.0 | 0.2 | `scripts/update_stc_snapshot.py`；独立只读检查，Wizard 按需接入 |
 
 两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
@@ -36,10 +36,10 @@
 
 | Provider | 官方来源与 active lock | 运行要求 | 受管用途 |
 | --- | --- | --- | --- |
-| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.80`，标签 `v0.9.80`，提交 `6478eb71237c86ee5fb6a35c702835e987ca445d` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
+| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.90`，标签 `v0.9.90`，提交 `6996bcd3380adb02897c011847bd66350735459d` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
 | code-review-graph | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph)，PyPI 包 `code-review-graph` `2.3.9`，标签 `v2.3.9`，提交 `343ab7cea29d47a3e805381e09f8243a43d43d88` | Python `>=3.10`；独立 Python 环境；冻结完整核心依赖而不选择附加依赖。核心虽含 MCP 与文件观察库，也不创建 MCP 配置、Hook 或常驻服务 | 差异影响、受影响流程、最小审查上下文和测试缺口候选；不启动 MCP（模型上下文协议）服务或 daemon（常驻后台进程） |
 | CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)，npm 包 `@colbymchenry/codegraph` `1.6.2`，标签 `v1.6.2`，提交 `6560052a6f856855d3f71eee838fd66ccfa4285d` | Node.js `>=20 <25`；受管本地安装根；禁止全局安装 | 符号、源位置、调用者、被调用者和精确影响查询 |
-| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`3.0.1`，固定提交 `2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
+| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`3.1.0`，固定提交 `1c2b42d660e4a7571813fb43839c79e3e9ca7720` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
 
 这些版本来自 2026-10-08 的正式发布核对，不自动追随上游 `main`。Python Provider 使用从固定发布清单生成并带摘要核对的仓内 `uv.lock`，CodeGraph 使用仓内固定 `package-lock.json`，Archify 延续完整工作树身份核对。
 
@@ -60,7 +60,7 @@
 
 Provider 只安装到当前 Skill 根的 `.wuyong-third-party/`。安装阶段的 `uv`、pip 和 npm 可写缓存、用户配置替代目录、临时目录都固定到本次事务目录；离线 npm 缓存先复制到事务私有目录，再由 npm 读取和更新。不得修改系统 Python、全局 Node.js、npm 全局目录、用户缓存、命令搜索路径（`PATH`）、命令行启动配置、用户级 Codex/Claude/Cursor 配置或其他工具目录。旧 `.wuyong-third-party/archify` 至少保留一个兼容周期的受控解析，但不能被 `PATH` 中的另一个 Archify 替代。
 
-Graphify `0.9.80` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
+Graphify `0.9.90` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
 
 Graphify、code-review-graph 和 CodeGraph 的正式目录使用 `Provider ID + 激活锁条目摘要` 派生的短物理名，完整版本、artifact 和来源身份仍只由运行清单与回执解释；Archify 在兼容周期内保持旧受管位置。Windows 前置检查会同时估算最终目录和事务暂存目录的最长路径；深路径实装回执记录的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符。互操作上限收紧为 288 字符，超出时会在创建受管目录前阻断并提示使用更短的 Skill 安装根。该数值是 Python、uv、npm 与四个 CLI 共同通过实装验证的预算，不是对 Windows 内核最大路径的声明。
 

@@ -22,7 +22,7 @@ FACADE_PATH = SCRIPT_DIR / "diagram_capability.py"
 POINTER_SCHEMA = "mouse-skill-archify-runtime-link/v1"
 SNAPSHOT_SCHEMA = "mouse-skill-third-project-snapshot/v1"
 EXPLICIT_FLAGS = ("--archify-bin", "--archify-root")
-SUPPORTED_VERSION = ">=2.15.0,<3.0.2"
+SUPPORTED_VERSION = ">=2.15.0,<3.0.2 || =3.1.0"
 SUPPORTED_PACKAGE_BIN = "./bin/archify.mjs"
 ALLOWED_FILE_MODES = {"100644", "100755"}
 MAX_FILE_COUNT = 100_000
@@ -59,13 +59,15 @@ def _load_json(path: Path) -> dict[str, Any]:
 
 
 def _git_blob_sha1(path: Path, expected_size: int | None = None) -> tuple[str, int]:
-    size = path.stat().st_size
-    if expected_size is not None and size != expected_size:
-        raise BundledArchifyError(f"bundled Archify file size changed before hashing: {path}")
     digest = hashlib.sha1(usedforsecurity=False)
-    digest.update(f"blob {size}\0".encode("ascii"))
     bytes_read = 0
     with path.open("rb") as handle:
+        # Match the readable Git blob, including on transparent Windows storage.
+        size = handle.seek(0, os.SEEK_END)
+        handle.seek(0)
+        if expected_size is not None and size != expected_size:
+            raise BundledArchifyError(f"bundled Archify file size changed before hashing: {path}")
+        digest.update(f"blob {size}\0".encode("ascii"))
         while True:
             limit = 1024 * 1024
             if expected_size is not None:
@@ -260,7 +262,7 @@ def validate_candidate(root: Path, manifest_path: Path, pointer: Mapping[str, An
     ):
         raise BundledArchifyError("bundled Archify package metadata differs from provenance")
     version = _version_tuple(package.get("version"))
-    if not ((2, 15, 0) <= version < (3, 0, 2)):
+    if not ((2, 15, 0) <= version < (3, 0, 2) or version == (3, 1, 0)):
         raise BundledArchifyError("bundled Archify package version is outside the supported range")
     bin_relative = _safe_relative(bin_entry, "package.bin.archify")
     bin_path = package_root.joinpath(*bin_relative.parts).resolve()

@@ -113,7 +113,7 @@ GRAPHIFY_BUILD_DEPENDENCIES = [
 ]
 
 PYTHON_FROZEN_LOCK_EXPECTATIONS = {'graphify': {'package_name': 'graphifyy',
-              'version': '0.9.80',
+              'version': '0.9.90',
               'requires_python': '>=3.10',
               'dependencies': ['networkx>=3.4',
                                'numpy>=1.21',

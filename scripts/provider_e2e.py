@@ -32,9 +32,9 @@ FORBIDDEN_PUBLIC_PROVIDER_SKILLS = {
     "wuyong-archify",
 }
 GRAPHIFY_IDENTITY = {
-    "active_version": "0.9.80",
-    "provider_source_revision": "6478eb71237c86ee5fb6a35c702835e987ca445d",
-    "adapter_version": "1.1.1",
+    "active_version": "0.9.90",
+    "provider_source_revision": "6996bcd3380adb02897c011847bd66350735459d",
+    "adapter_version": "1.1.2",
     "distribution": "graphifyy",
 }
 

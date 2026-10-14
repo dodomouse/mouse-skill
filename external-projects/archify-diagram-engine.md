@@ -5,16 +5,16 @@ Archify 是固定外部能力提供方（Provider，即由内部 Diagram Designe
 ## 当前固定版本
 
 - 上游项目：[tt-a1i/archify](https://github.com/tt-a1i/archify)
-- 正式标签：`v3.0.1`
-- 固定提交：`2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c`
-- Git 树：`b33243ebe2bd6878a9ae58417ff8597c94d31e12`
-- 软件包版本：`3.0.1`
+- 正式标签：`v3.1.0`
+- 固定提交：`1c2b42d660e4a7571813fb43839c79e3e9ca7720`
+- Git 树：`05a8194da98683b33b92e716fe4f34108cabd180`
+- 软件包版本：`3.1.0`
 - 运行要求：Node.js 18 或更高版本
 - 许可证：MIT License（MIT 开源许可证）
 - 现有快照：`3rd-project/archify`
 - 完整性清单：`3rd-project/archify.upstream.json`
 
-现有快照包含 714 个文件、100 个目录和 57,071,726 字节，不包含上游 `.git` 元数据。它完整保留上游源码，用于网络安装、离线缓存、旧安装兼容与回退校验；不能逐文件打本地补丁，也不把其中的 `SKILL.md` 注册为公开 Skill。
+现有快照包含 1,002 个文件、132 个目录和 90,012,334 字节，不包含上游 `.git` 元数据。它完整保留上游源码，用于网络安装、离线缓存、旧安装兼容与回退校验；不能逐文件打本地补丁，也不把其中的 `SKILL.md` 注册为公开 Skill。
 
 ## 统一解析与安装
 
@@ -31,6 +31,6 @@ Archify 是固定外部能力提供方（Provider，即由内部 Diagram Designe
 - 命令成功只说明对应图形操作完成，不证明图中事实、代码安全性或整个任务已经验证。
 - `visual-check` 需要 Chrome 或 Chromium；缺少浏览器时必须报告未验证。
 - CLI 的图形交付格式为 HTML，页面内嵌 SVG；SVG、PNG 等独立文件由页面导出功能生成，浏览器导出应单独验证。
-- 3.0.1 的默认交付更新检查必须通过 `ARCHIFY_UPDATE_CHECK_DISABLED=1` 关闭；受管运行保持离线，不写上游更新缓存。
+- 3.1.0 的默认交付更新检查必须通过 `ARCHIFY_UPDATE_CHECK_DISABLED=1` 关闭；受管运行保持离线，不写上游更新缓存。
 - 不执行 `npx skills add`、`npx skills use`、上游 Skill 安装、自更新或全局 npm 安装。
 - 普通任务不联网安装或升级；只读上游检查不会修改 active lock。

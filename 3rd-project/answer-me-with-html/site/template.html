@@ -5,41 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{meta_title}}</title>
 <meta name="description" content="{{meta_desc}}">
-<link rel="canonical" href="{{canonical}}">
-<link rel="alternate" hreflang="en" href="https://qingyuna.github.io/answer-me-with-html/">
-<link rel="alternate" hreflang="zh-CN" href="https://qingyuna.github.io/answer-me-with-html/zh/">
-<link rel="alternate" hreflang="x-default" href="https://qingyuna.github.io/answer-me-with-html/">
+<link rel="canonical" href="{{CANONICAL}}">
+<link rel="alternate" hreflang="en" href="{{SITE_URL}}">
+<link rel="alternate" hreflang="zh-CN" href="{{SITE_URL}}zh/">
+<link rel="alternate" hreflang="x-default" href="{{SITE_URL}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Answer me with HTML">
 <meta property="og:title" content="{{meta_title}}">
 <meta property="og:description" content="{{meta_desc}}">
-<meta property="og:url" content="{{canonical}}">
+<meta property="og:url" content="{{CANONICAL}}">
 <meta property="og:locale" content="{{og_locale}}">
-<meta property="og:image" content="https://qingyuna.github.io/answer-me-with-html/images/{{og_image}}">
+<meta property="og:image" content="{{SITE_URL}}images/{{og_image}}">
 <meta property="og:image:alt" content="{{og_image_alt}}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{meta_title}}">
 <meta name="twitter:description" content="{{meta_desc}}">
-<meta name="twitter:image" content="https://qingyuna.github.io/answer-me-with-html/images/{{og_image}}">
+<meta name="twitter:image" content="{{SITE_URL}}images/{{og_image}}">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#081322" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="{{BASE}}favicon.svg" type="image/svg+xml">
-<script>
-(function () {
-  var d = document.documentElement, s = null;
-  d.className += ' js';
-  try { s = localStorage.getItem('am-site-mode'); } catch (e) {}
-  d.setAttribute('data-mode', s === 'light' || s === 'dark' ? s : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  if (s === 'light' || s === 'dark') d.setAttribute('data-mode-locked', '');
-  try {
-    if (d.lang === 'en' && !localStorage.getItem('am-site-lang') && /^zh/i.test(navigator.language || '')) {
-      localStorage.setItem('am-site-lang', 'zh');
-      location.replace('{{ALT_HREF}}' + location.hash);
-    }
-  } catch (e) {}
-})();
-</script>
+<script defer src="{{STATS_SCRIPT}}" data-website-id="{{STATS_WEBSITE_ID}}" data-domains="answer-me-with-html.com"></script>
+{{PARTIAL_BOOT}}
 <link rel="stylesheet" href="{{BASE}}assets/style.css">
 <link rel="modulepreload" href="{{BASE}}assets/main.js">
 <script type="module" src="{{BASE}}assets/main.js"></script>
@@ -54,28 +41,16 @@
 
 <header class="topbar">
   <div class="topbar-in">
-    <a class="brand" href="#top">
-      <svg class="brand-mark" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect x="1" y="1" width="62" height="62" fill="var(--head-bg)"/><text x="32" y="40" text-anchor="middle" font-size="32" font-weight="700" fill="var(--head-fg)" font-family="var(--sans)">A</text><path d="M17 46 V51 H47 V46" fill="none" stroke="var(--brand-accent)" stroke-width="3"/></svg>
-      <span>Answer me with HTML</span>
-    </a>
+{{PARTIAL_BRAND}}
     <nav class="nav" aria-label="{{nav_label}}">
       <a href="#top">{{nav_home}}</a>
       <a href="#playground">{{nav_playground}}</a>
       <a href="#video">{{nav_video}}</a>
       <a href="#benchmark">{{nav_benchmark}}</a>
       <a href="#install">{{nav_install}}</a>
+      <a href="{{BASE}}themes/">{{nav_catalog}}</a>
     </nav>
-    <div class="tools">
-      <a class="tool lang-switch" href="{{ALT_HREF}}" hreflang="{{alt_hreflang}}" lang="{{alt_hreflang}}" data-lang="{{alt_code}}" aria-label="{{alt_label_long}}">{{alt_label}}</a>
-      <button class="tool icon-btn" type="button" id="mode-toggle" aria-label="{{mode_toggle}}" title="{{mode_toggle}}">
-        <svg class="i-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <svg class="i-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-      <a class="tool gh" href="https://github.com/QingYunA/answer-me-with-html" aria-label="{{gh_label}}">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-        <span class="gh-text">GitHub</span><span class="stars" data-stars="{{STARS}}">{{STARS}}</span>
-      </a>
-    </div>
+{{PARTIAL_TOOLS}}
   </div>
 </header>
 
@@ -100,7 +75,7 @@
       <div><dt>{{tb_license}}</dt><dd class="mono">MIT</dd></div>
       <div><dt>{{tb_output}}</dt><dd>{{tb_output_v}}</dd></div>
       <div><dt>{{tb_file}}</dt><dd>{{tb_file_v}}</dd></div>
-      <div class="tb-wide"><dt>{{tb_works}}</dt><dd>Claude Code · Codex · Cursor · OpenCode · Pi</dd></div>
+      <div class="tb-wide"><dt>{{tb_works}}</dt><dd>Claude Code · Codex · Cursor · OpenCode · Pi · DeepSeek Harness</dd></div>
     </dl>
   </div>
 
@@ -394,6 +369,7 @@
         <button type="button" role="radio" aria-checked="false" data-v="dark">{{pg_mode_dark}}</button>
       </div>
       <p class="fine">{{s6_note}}</p>
+      <p class="fine"><a href="{{BASE}}themes/">{{s6_catalog}} →</a></p>
     </div>
     <div class="themes-view">
       <div class="pane-head mono"><span id="th-label">blueprint · light</span><span id="th-ms"></span></div>
@@ -452,29 +428,29 @@
 
     <h3 class="minor">{{b_pages}}</h3>
     <div class="metrics">
-      <div class="metric" role="group" aria-label="{{b_tokens}}: 5,341 → 870">
-        <div class="metric-name">{{b_tokens}}</div>
+      <div class="metric" role="group" aria-label="{{b_written}}: 4,893 → 612">
+        <div class="metric-name">{{b_written}}</div>
         <div class="bars">
-          <div class="bar base" style="--w:100%"><i></i><span class="mono" data-count="5341">5,341</span></div>
-          <div class="bar skill" style="--w:16.3%"><i></i><span class="mono" data-count="870">870</span></div>
+          <div class="bar base" style="--w:100%"><i></i><span class="mono" data-count="4893">4,893</span></div>
+          <div class="bar skill" style="--w:12.5%"><i></i><span class="mono" data-count="612">612</span></div>
         </div>
-        <div class="metric-gain"><b class="mono">6.1×</b><span>{{b_fewer}}</span></div>
+        <div class="metric-gain"><b class="mono">8.0×</b><span>{{b_fewer}}</span></div>
       </div>
-      <div class="metric" role="group" aria-label="{{b_time}}: 33 s → 12 s">
+      <div class="metric" role="group" aria-label="{{b_time}}: 31 s → 12 s">
         <div class="metric-name">{{b_time}}</div>
         <div class="bars">
-          <div class="bar base" style="--w:100%"><i></i><span class="mono"><span data-count="33">33</span> s</span></div>
-          <div class="bar skill" style="--w:36.4%"><i></i><span class="mono"><span data-count="12">12</span> s</span></div>
+          <div class="bar base" style="--w:100%"><i></i><span class="mono"><span data-count="31">31</span> s</span></div>
+          <div class="bar skill" style="--w:38.7%"><i></i><span class="mono"><span data-count="12">12</span> s</span></div>
         </div>
-        <div class="metric-gain"><b class="mono">2.8×</b><span>{{b_faster}}</span></div>
+        <div class="metric-gain"><b class="mono">2.6×</b><span>{{b_faster}}</span></div>
       </div>
-      <div class="metric" role="group" aria-label="{{b_cost}}: $0.092 → $0.067">
+      <div class="metric" role="group" aria-label="{{b_cost}}: $0.091 → $0.077">
         <div class="metric-name">{{b_cost}}</div>
         <div class="bars">
-          <div class="bar base" style="--w:100%"><i></i><span class="mono">$<span data-count="0.092" data-dec="3">0.092</span></span></div>
-          <div class="bar skill" style="--w:72.8%"><i></i><span class="mono">$<span data-count="0.067" data-dec="3">0.067</span></span></div>
+          <div class="bar base" style="--w:100%"><i></i><span class="mono">$<span data-count="0.091" data-dec="3">0.091</span></span></div>
+          <div class="bar skill" style="--w:84.6%"><i></i><span class="mono">$<span data-count="0.077" data-dec="3">0.077</span></span></div>
         </div>
-        <div class="metric-gain"><b class="mono">27%</b><span>{{b_cheaper}}</span></div>
+        <div class="metric-gain"><b class="mono">15%</b><span>{{b_cheaper}}</span></div>
       </div>
     </div>
 
@@ -557,6 +533,7 @@
       <div class="seg-tabs" role="tablist" aria-label="{{i_tabs}}">
         <button role="tab" type="button" id="it-agent" aria-controls="ip-agent" aria-selected="true">{{i_agent}} <span class="rec mono">{{i_rec}}</span></button>
         <button role="tab" type="button" id="it-plugin" aria-controls="ip-plugin" aria-selected="false" tabindex="-1">{{i_plugin}}</button>
+        <button role="tab" type="button" id="it-dsh" aria-controls="ip-dsh" aria-selected="false" tabindex="-1" title="DeepSeek Harness">DSH</button>
         <button role="tab" type="button" id="it-npx" aria-controls="ip-npx" aria-selected="false" tabindex="-1">npx skills</button>
         <button role="tab" type="button" id="it-manual" aria-controls="ip-manual" aria-selected="false" tabindex="-1">{{i_manual}}</button>
       </div>
@@ -569,6 +546,11 @@
         <p>{{i_plugin_d}}</p>
         <div class="copybox"><pre>/plugin marketplace add QingYunA/answer-me-with-html
 /plugin install answer-me-with-html@answer-me-with-html</pre><button type="button" class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="ip-dsh" aria-labelledby="it-dsh" hidden>
+        <p>{{i_dsh_d}}</p>
+        <div class="copybox"><pre>dsh plugin --profile web add github:QingYunA/answer-me-with-html</pre><button type="button" class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
+        <p class="fine">{{i_dsh_note}}</p>
       </div>
       <div class="tab-panel" role="tabpanel" id="ip-npx" aria-labelledby="it-npx" hidden>
         <p>{{i_npx_d}}</p>
@@ -598,22 +580,7 @@ cp -R /tmp/answer-me-with-html/skills/answer-me-with-html ~/.claude/skills/answe
 
 </main>
 
-<footer class="footer">
-  <div class="footer-in">
-    <div class="footer-story">
-      <span class="mono footer-k">{{f_why_k}}</span>
-      <p>{{f_why}}</p>
-    </div>
-    <dl class="footer-block mono">
-      <div class="tb-wide"><dt>{{tb_project}}</dt><dd>Answer me with HTML</dd></div>
-      <div><dt>{{tb_rev}}</dt><dd>{{VERSION}}</dd></div>
-      <div><dt>{{tb_license}}</dt><dd><a href="https://github.com/QingYunA/answer-me-with-html/blob/main/LICENSE">MIT</a></dd></div>
-      <div><dt>{{f_source}}</dt><dd><a href="https://github.com/QingYunA/answer-me-with-html">GitHub</a></dd></div>
-      <div><dt>{{f_community}}</dt><dd><a href="https://linux.do">LINUX DO</a></dd></div>
-      <div class="tb-wide"><dt>{{f_drawn}}</dt><dd>{{f_drawn_v}}</dd></div>
-    </dl>
-  </div>
-</footer>
+{{PARTIAL_FOOTER}}
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="{{zoom_dialog}}">
   <button type="button" class="lightbox-close" aria-label="{{close}}">✕</button>

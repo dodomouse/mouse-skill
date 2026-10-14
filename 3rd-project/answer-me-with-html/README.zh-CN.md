@@ -15,11 +15,12 @@
 <p align="center">
   <a href="https://github.com/QingYunA/answer-me-with-html/releases"><img src="https://img.shields.io/github/v/release/QingYunA/answer-me-with-html?style=flat-square&logo=github&labelColor=16181d&color=2ea44f" alt="Release"></a>
   <a href="https://github.com/QingYunA/answer-me-with-html/stargazers"><img src="https://img.shields.io/github/stars/QingYunA/answer-me-with-html?style=flat-square&logo=github&labelColor=16181d&color=2ea44f" alt="Stars"></a>
-  <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Cursor%20%C2%B7%20OpenCode%20%C2%B7%20Pi-2ea44f?style=flat-square&labelColor=16181d" alt="Works with Claude Code, Codex, Cursor, OpenCode, Pi">
+  <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Cursor%20%C2%B7%20OpenCode%20%C2%B7%20Pi%20%C2%B7%20DeepSeek%20Harness-2ea44f?style=flat-square&labelColor=16181d" alt="Works with Claude Code, Codex, Cursor, OpenCode, Pi, DeepSeek Harness">
+  <a href="https://www.theagenticleaderboard.com/alternatives/answer-me-with-html/"><img src="https://www.theagenticleaderboard.com/badges/new/answer-me-with-html.svg" alt="The New 100"></a>
 </p>
 
 <p align="center">
-  <a href="https://qingyuna.github.io/answer-me-with-html/zh/"><b>官网</b></a> · <a href="#安装">安装</a> · <a href="#你说什么会得到什么">示例</a> · <a href="#解释视频">视频</a> · <a href="#高频模式推荐">高频模式</a> · <a href="docs/reference.zh-CN.md">参考文档</a> · <a href="README.md">English</a>
+  <a href="https://answer-me-with-html.com/zh/"><b>官网</b></a> · <a href="#安装">安装</a> · <a href="#你说什么会得到什么">示例</a> · <a href="#解释视频">视频</a> · <a href="#高频模式推荐">高频模式</a> · <a href="docs/reference.zh-CN.md">参考文档</a> · <a href="README.md">English</a>
 </p>
 
 <p align="center">
@@ -89,6 +90,14 @@ token 数存在 [bench/corpus/tokens.json](bench/corpus/tokens.json) 里，运�
 /plugin install answer-me-with-html@answer-me-with-html
 ```
 
+### DeepSeek Harness 插件
+
+在终端里执行。换成你在用的 profile，自带的是 `web`：
+
+```bash
+dsh plugin --profile web add github:QingYunA/answer-me-with-html
+```
+
 ### 一条命令
 
 ```bash
@@ -151,7 +160,7 @@ Server -> Client: SYN-ACK
 > [Server] 听到了，回一个 SYN-ACK："收到，我这边也没问题。"
 ````
 
-`am video` 把它做成一个播放页：图随旁白一步步画出来，镜头跟着方括号里的节点走。配音内嵌在页面里，离线也能播。加 `--mp4` 可以另存视频文件。只有你要视频时 Agent 才会做。细节见[解释视频的细节](docs/video.zh-CN.md)。
+`am video` 把它做成一个播放页：图随旁白一步步画出来，镜头跟着方括号里的节点走。配音内嵌在页面里，离线也能播。播放器带章节栏（在场景之间跳转）、倍速按钮，以及一个导出按钮 —— 同一个视频由浏览器自己编码并下载（本地文件或 `localhost` 打开即可，不需要 ffmpeg）。加 `--mp4` 另存 MP4 文件（需要 ffmpeg），加 `--webm` 另存由页面自己编码的 WebM 文件（不需要 ffmpeg）。只有你要视频时 Agent 才会做。细节见[解释视频的细节](docs/video.zh-CN.md)。
 
 ## 配置
 
@@ -163,7 +172,7 @@ Server -> Client: SYN-ACK
 | 任意 Agent | `/answer-me-with-html config open off`，或者直接说"别再自动弹浏览器了" |
 | 终端 | `am config` 查看，`am config set open off` 修改，`am config reset` 恢复默认 |
 
-配置项有 `open`（自动打开浏览器）、`theme`、`mode`（亮色或暗色）、`style`（写作检查）、`update_check` 和 `voice`（视频配音）。默认值和可选值见[参考](docs/reference.zh-CN.md#配置)。
+配置项有 `open`（自动打开浏览器）、`theme`、`mode`（亮色或暗色）、`style`（写作检查）、`update_check`、`close_after_reply`（复制回复后关闭标签页）和 `voice`（视频配音）。默认值和可选值见[参考](docs/reference.zh-CN.md#配置)。
 
 ## 高频模式（推荐）
 
@@ -221,7 +230,7 @@ SYN_RCVD -> *ESTABLISHED: 收 ACK
 
 - **版面由代码计算:** 面板位置和图形坐标都是算出来的，不靠模型猜。文字不会被截断，网格里也不会留空洞。
 - **出错能自己改:** 稿件写错时，CLI 会给出行号、组件名和一段正确示例。Agent 照着改一次就行。
-- **三套主题:** blueprint 是图纸风，shadcn 是卡片风，paper 适合读长文。默认由 CLI 按内容自动选：长文用 paper，有图表用 blueprint。三套都带亮色和暗色，页面上可以用下拉框随时切换，也可以添加你自己的主题。
+- **三套主题:** blueprint 是图纸风，shadcn 是卡片风，paper 适合读长文。默认由 CLI 按内容自动选：长文用 paper，有图表用 blueprint。三套都带亮色和暗色，页面上可以用下拉框随时切换，也可以添加你自己的主题，或者从[主题库](https://answer-me-with-html.com/zh/themes/)里取一个。
 - **单文件、零依赖:** 产物是一个 `.html`，不引用任何 CDN 或外部字体。断网也能打开，发给别人也能看。
 - **多语言:** 简体中文、繁体中文、英文和日文都有对应的按钮和字体。其他语言也能用，按钮是英文。详见[语言](docs/reference.zh-CN.md#语言)。
 - **写作检查:** 按 ASD-STE100 的思路检查稿件里的文字。句子太长、用词太绕、被动语态都会提醒。默认只提醒，不拦着。
@@ -247,6 +256,7 @@ Agent 会按信息的形状挑组件：
 | 组件 | 适合什么 |
 | :--- | :--- |
 | `flow` | 架构、调用链、决策分支。自动布局，支持分组、判断框、数据库 |
+| `er` | 数据模型：实体带字段（PK / FK / UK）和鸦爪式关系连线 |
 | `sequence` | 几方之间按时间顺序来回发消息 |
 | `tree` | 目录、模块、分类体系 |
 | `timeline` | 历史、版本、阶段 |
@@ -284,7 +294,13 @@ npm run snapshot  # 与 origin/main 对比生成的 HTML（重构不能改变它
 
 ## 社区
 
-也欢迎到 [LINUX DO](https://linux.do) 讨论和反馈。
+有问题、想分享做出来的页面、有功能建议，或者只是想打个招呼，都欢迎来。
+
+- [Discord](https://discord.gg/sYQuRRZNzQ)
+- QQ 群：`1127099407`
+- [LINUX DO](https://linux.do) 中文开发者论坛
+
+发现 bug 请提 [GitHub issue](https://github.com/QingYunA/answer-me-with-html/issues)。
 
 ## Star 历史
 
@@ -298,4 +314,4 @@ npm run snapshot  # 与 origin/main 对比生成的 HTML（重构不能改变它
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE)。主题可以内嵌的 Bangers 字体使用 [SIL Open Font License 1.1](skills/answer-me-with-html/licenses/OFL-Bangers.txt)。

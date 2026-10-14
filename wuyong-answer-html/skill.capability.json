@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-10-08T08:09:49Z",
+    "last_synced_at": "2026-10-14T08:40:58Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,13 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:29f30d1d6b9fcd56dc89e7bf343b9709d439fc05bcefbba323644978e8784c92",
+      "aggregate": "sha256:6cb729741f982119d3cb04c7000ef269b4d3ea879ea91b034a4f36787f12707a",
       "algorithm": "sha256",
       "files": {
         "wuyong-answer-html/SKILL.md": "sha256:10ecb8ac19733462852f3c40ecf53a1d50f06dc17e1e4519fe2c7a46a6adc36f",
-        "wuyong-answer-html/VERSION": "sha256:80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
+        "wuyong-answer-html/VERSION": "sha256:297b50f08386d3521f8fdaf2f78eb8d9d0acdf452d2e61596905fba37208c792",
         "wuyong-answer-html/references/upstream.md": "sha256:450614100bff7646fc7cb508ba5a9cb485fb6d8836d5daee3062b59b4cd728dc",
+        "wuyong-answer-html/scripts/.gitattributes": "sha256:530be117ce7dbdd434b882bbeea5256742792de0bb3f4063cc062b3d6120097b",
         "wuyong-answer-html/scripts/am.mjs": "sha256:41057297402f35b113b516ef8449bb857e158887f8d7e1f3561fde7b32d49686",
         "wuyong-answer-html/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
         "wuyong-answer-html/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
@@ -55,9 +56,9 @@
         "wuyong-answer-html/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-answer-html/scripts/self-test.ps1": "sha256:088e29aa99166385e94b88f37b9bb78c6f31c2f392342d397f3bcc3bc5ab2226",
         "wuyong-answer-html/scripts/self-test.sh": "sha256:6eb2229b20cb0f6448ab530f9a164120a5b991fcfb4f8cfbccef6461a4f00838",
-        "wuyong-answer-html/scripts/selftest.py": "sha256:77294f51028b7013588fe1a7f1622a45f0a96a199da773be0b2664dcc8fae934",
+        "wuyong-answer-html/scripts/selftest.py": "sha256:811fbb63b9ca1221c59fb12f92f6a407502d5f87a62f4dc75ed02f0b2621eb84",
         "wuyong-answer-html/scripts/vendor/LICENSE": "sha256:752a1a34b40ae8e64e86f546ec699a691aff573179e1f96997e82757b2ee5d3f",
-        "wuyong-answer-html/scripts/vendor/am.mjs": "sha256:9000c3de64bdf2a2832c3b6de77bbaaed5a44f822795b4eea2c88cafdfc81724",
+        "wuyong-answer-html/scripts/vendor/am.mjs": "sha256:39d07fdbb01447f92d001e3e337dfddce97ffff159dae95b37d245e7830e4e17",
         "wuyong-answer-html/scripts/windows/install.ps1": "sha256:f22e74579e862d3f2f524b9b7e19802eeae8162448b9eeae3a0c4ab03170b4df",
         "wuyong-answer-html/scripts/windows/self-test.ps1": "sha256:4a5b2ab600d65754a48c11e7852136f6ac042339d177a10a120a18de43ad23f0"
       }
@@ -155,7 +156,7 @@
       "version_file": "wuyong-answer-html/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.1"
+    "version": "0.1.2"
   },
   "validation": {
     "commands": [
