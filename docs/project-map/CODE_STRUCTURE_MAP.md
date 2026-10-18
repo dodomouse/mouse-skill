@@ -20,6 +20,9 @@ flowchart TD
     MC --> CM
     MC --> BM
     MC --> BK
+    D -. 相关代码检索 .-> LS[internal-runtime/local-search]
+    LS --> PH
+    LS --> X[xerj 短生命周期本地检索]
     D --> V[Verification Gate]
     M --> WR[wuyong-workflow-runtime]
     WR --> TC[Task Context]
@@ -99,9 +102,9 @@ flowchart TD
 | `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、统一 Provider/Skill 安装、内容寻址离线缓存、静态 legacy adapter、独立全局副作用探针、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | `provider_manager.py` 拥有唯一安装事务；`external_dependency_bootstrap.py` 只转发旧调用，`provider_cache.py` 只管理数据，不执行清单内容；`provider_side_effect_probe.py` 只在安装前后采集摘要并比较，不写 Provider 状态 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 先事务安装并核对 4 个必需 Provider，全部成功后再从 Registry 安装 10 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 路径预算；`install.bat` 转发 `install.ps1`，POSIX 保留 `install.sh`，帮助参数在安装前退出 |
+| `install.*`、`platform/` | 先事务安装并核对 5 个必需 Provider，全部成功后再从 Registry 安装 10 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 路径预算；`install.bat` 转发 `install.ps1`，POSIX 保留 `install.sh`，帮助参数在安装前退出 |
 | `uninstall.*`、`scripts/uninstall.py` | 卸载指定安装根的 `wuyong-*` 技能及归属明确的配套软件 | Shell 与 Windows 入口共用 Python 卸载实现；支持无写入预览，技能链接只删除链接，保留共享工具及无法确认归属的对象 |
-| `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、四 Provider 能力、真实恢复、幂等重装和独立副作用比较 | `provider_recovery_e2e.py` 调用正式故障/中断与恢复入口；`provider_acceptance.py` 核验源码身份和必需产物，拒绝 SKIP、缺失及摘要错误；工作流存在不代表三平台已经通过 |
+| `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、五 Provider 能力、真实恢复、幂等重装和独立副作用比较 | `provider_recovery_e2e.py` 调用正式故障/中断与恢复入口；`provider_acceptance.py` 核验源码身份和必需产物，拒绝 SKIP、缺失及摘要错误；工作流存在不代表三平台已经通过 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
 | `3rd-project/` | 旧 Archify 兼容快照、answer-me-with-html 与 simplified-technical-chinese 固定完整源码快照 | Archify 运行仍优先 managed Provider；HTML bundle 与 STC checker/规则从固定快照同步到各自独立 Skill 的非发现 vendor 目录 |
@@ -115,7 +118,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.27.2 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.28.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、最近三组 bounded session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -157,6 +160,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 ```text
 wuyong-task-wizard/internal-runtime/
   provider-hub/
+  local-search/
   project-intelligence/
   session-store/
   natural-prose/
@@ -173,6 +177,8 @@ wuyong-task-wizard/internal-runtime/
 `provider-hub/` 是未注册的内部运行库：Catalog、Lock 和兼容矩阵只提供描述与固定身份，四个
 provider-specific adapter 构造参数数组；resolver 只接受 managed runtime 或经过身份核对的显式开发覆盖。
 Provider 原始输出先转成 Candidate Bundle，不能直接写入 Code Map、Business Map 或最终审查发现项。
+
+`local-search/` 按 `local_search_plan` 调用受管 xerj。Provider Hub 核对运行身份。检索包只复制选定源码，并限制文件数、字节数和运行时间。查询完成后关闭本地服务，删除临时索引。位置与片段保持候选性质，不修改两张 Map，不替代 Verification。
 
 `project-intelligence/` 只重建 Code Map、Business Map 与 Architecture 的联合查询投影。代码业务
 关联由 Code Map 提供实现观察，Business Map 负责正式接纳；共享图结构继续只使用既有 Graph IR。

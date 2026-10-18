@@ -16,6 +16,7 @@ PROVIDER_CAPABILITIES = {
     "graphify": {"code-extraction", "document-extraction", "community", "path", "explain", "query", "handshake"},
     "code-review-graph": {"build", "update", "detect-changes", "diff-impact", "affected-flows", "minimal-context", "test-gaps", "architecture-overview", "handshake"},
     "codegraph": {"index", "symbol-search", "node-source", "callers", "callees", "impact", "explore", "file-structure", "status", "handshake"},
+    "xerj": {"handshake"},
     "archify": {"guide", "validate", "deliver", "visual-check", "compare", "diagram", "architecture-delta", "handshake"},
 }
 

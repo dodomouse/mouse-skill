@@ -411,12 +411,12 @@ def _installation_receipt(install_root: Path) -> dict[str, Any]:
         raise RuntimeError("managed Provider installation receipt is not successful")
     if receipt.get("global_side_effects") != []:
         raise RuntimeError("managed Provider installation reports global side effects")
-    expected_order = ["graphify", "code-review-graph", "codegraph", "archify"]
+    expected_order = ["graphify", "code-review-graph", "codegraph", "archify", "xerj"]
     if receipt.get("provider_install_order") != expected_order:
         raise RuntimeError("managed Provider installation order does not match the required group")
     installed = {item.get("id"): item for item in receipt.get("providers") or []}
     if set(installed) != set(expected_order) or any(item.get("health_status") != "healthy" for item in installed.values()):
-        raise RuntimeError("managed Provider installation receipt does not contain four healthy Providers")
+        raise RuntimeError("managed Provider installation receipt does not contain all required healthy Providers")
     skill_rows = receipt.get("skills")
     if (
         not isinstance(skill_rows, list)
@@ -468,7 +468,7 @@ def _installation_receipt(install_root: Path) -> dict[str, Any]:
         or cross.get("provider_brands_public") is not False
         or cross.get("provider_ids") != expected_order
         or not isinstance(checks, list)
-        or len(checks) != 6
+        or len(checks) != len(expected_commands)
         or [row.get("command") for row in checks if isinstance(row, dict)] != expected_commands
         or any(
             row.get("exit_code") != 0
@@ -868,7 +868,7 @@ def _deterministic_selftest() -> dict[str, Any]:
                     "install_kind": "copy-transaction",
                 }
             )
-        provider_ids = ["graphify", "code-review-graph", "codegraph", "archify"]
+        provider_ids = ["graphify", "code-review-graph", "codegraph", "archify", "xerj"]
         provider_rows = [
             {"id": provider_id, "health_status": "healthy"}
             for provider_id in provider_ids
@@ -1131,6 +1131,11 @@ def main() -> int:
         "graphify_document_bridge.py",
         "_wuyong_graphify_document_bridge_e2e",
     )
+    installed_search = _load(
+        installed_hub.parent / "local-search",
+        "xerj_search.py",
+        "_wuyong_xerj_search_e2e",
+    )
     if Path(resolver.__file__).resolve(strict=True).parent != installed_hub or Path(runner.__file__).resolve(strict=True).parent != installed_hub:
         raise RuntimeError("Provider E2E did not load the installed Provider Hub")
     if Path(installed_bridge.__file__).resolve(strict=True).parent != installed_hub / "adapters":
@@ -1163,6 +1168,25 @@ def main() -> int:
             encoding="utf-8",
         )
         _document_fixture_module().write_document_project(project)
+
+        xerj_search = installed_search.retrieve(
+            install_root, project, "execute normalize", ["service.py", "helper.py"],
+            timeout_seconds=60,
+        )
+        expected_source = hashlib.sha256((project / "service.py").read_bytes()).hexdigest()
+        if (
+            xerj_search.get("status") != "ok"
+            or xerj_search.get("cleanup") != "complete"
+            or xerj_search.get("installation_id") != installation_id
+            or not any(
+                row.get("path") == "service.py"
+                and row.get("source_sha256") == expected_source
+                and row.get("authority") == "retrieval-candidate"
+                for row in xerj_search.get("passages", [])
+            )
+            or list((project / "codex_artifact").glob("xerj-query-*"))
+        ):
+            raise RuntimeError(f"XERJ real retrieval or cleanup failed: {xerj_search}")
 
         graphify = _run(
             runner,
@@ -1477,6 +1501,7 @@ def main() -> int:
                 "run_ids": [validate_result["receipt"]["run_id"], deliver_result["receipt"]["run_id"]],
             }))
             persisted.append(_copy_bounded_html(durable_root, delivered_html))
+            persisted.append(_write_bounded_json(durable_root, "xerj-search-summary.json", xerj_search))
 
     summary = {
         "status": "PASS",
@@ -1485,6 +1510,8 @@ def main() -> int:
         "installed_hub": str(installed_hub),
         "global_side_effects": install_receipt["global_side_effects"],
         "checks": results,
+        "xerj_search": xerj_search,
+        "xerj_source_root": str(project),
         "persisted_artifacts": persisted,
     }
     if durable_root is not None:

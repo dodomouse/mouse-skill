@@ -1396,6 +1396,35 @@ def _agent_context_plan(
     }
 
 
+def _local_search_plan(primary: str | None, text: str, task_intent: str | None, *, permitted: bool = True) -> dict[str, Any]:
+    """Request a bounded installed XERJ lookup without claiming it has run."""
+    joined = " ".join((text, task_intent or ""))
+    negative = bool(re.search(r"(?:不要|不用|禁用|禁止|不使用).{0,12}(?:xerj|索引|检索)|(?:do not|don't|disable|without).{0,16}(?:xerj|index|search)", joined, re.I))
+    frozen = _contains_any(joined, ("只读", "readonly", "read-only", "不写入", "禁止写入", "no writes"))
+    map_plan = _agent_context_plan(primary, text, task_intent)
+    relevant = "code_map" in map_plan["sources"] or _contains_any(joined, ("xerj", "本地代码检索", "local code search"))
+    enabled = bool(permitted and primary and relevant and not negative and not frozen and not _is_high_confidence_trivial(joined) and primary not in {"publish.push", "healthcheck", "project-init"})
+    return {
+        "enabled": enabled,
+        "provider": "xerj",
+        "capability": "local-code-search",
+        "entrypoint": "wuyong-task-wizard/internal-runtime/local-search/xerj_search.py",
+        "consumer": "wizard-host-explicit-invocation",
+        "automatic_consumer": False,
+        "invocation_required_when_enabled": True,
+        "mode": "bounded-task-source-projection",
+        "paths": "host-selected-workspace-relative-files-or-directories",
+        "budget": {"max_files": 128, "max_source_bytes": 4194304, "timeout_seconds": 45, "max_passages": 5},
+        "network": "owned-loopback-only",
+        "persistent_service": False,
+        "persistent_index": False,
+        "install_during_task": False,
+        "map_authority": False,
+        "fallback": "rg-and-targeted-source-read",
+        "disabled_reason": "readonly-or-frozen" if frozen else "explicit-opt-out" if negative else "policy" if not permitted else "unrelated-or-trivial" if not enabled else None,
+    }
+
+
 def _force_push_requested(text: str) -> bool:
     if _contains_any(text, FORCE_PUSH_TERMS):
         return True
@@ -1968,6 +1997,7 @@ def _route_result(
             user_text,
             task_intent,
         ),
+        "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=risk_decision == "allow"),
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
         "task_persistence_required": managed,
@@ -2183,6 +2213,7 @@ def decide_route(
     if not primary or shape is None:
         legacy_provider = _legacy_provider_requested(user_text)
         return {
+            "local_search_plan": _local_search_plan(None, user_text, task_intent, permitted=False),
             "status": "needs-instruction-analysis",
             "primary_route_id": "",
             "required_route_skills": [],
@@ -2225,6 +2256,7 @@ def decide_route(
         if secondary is None:
             return {
                 "status": "invalid",
+                "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=False),
                 "primary_route_id": primary,
                 "agent_context_plan": _agent_context_plan(
                     primary,

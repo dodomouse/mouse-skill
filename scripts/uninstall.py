@@ -179,9 +179,7 @@ def _validate_managed(managed: Path) -> str:
                 or runtime.get("providers") != receipt.get("providers")):
             raise ValueError("Provider 安装回执与运行清单身份不符")
         rows = runtime.get("providers")
-        if (not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows)
-                or [r.get("id") for r in rows] != list(manager.PROVIDER_IDS)):
-            raise ValueError("Provider 集合不完整或重复")
+        provider_ids = manager._generation_provider_ids(runtime)
         allowed.update({manager.RUNTIME_MANIFEST, manager.INSTALL_RECEIPT, "metadata",
                         manager.LEGACY_INSTALL_RECEIPT, manager.PREVIOUS_INSTALL})
         cleanup = receipt.get("transaction_cleanup", {})
@@ -222,7 +220,7 @@ def _validate_managed(managed: Path) -> str:
             raise ValueError("Provider 元数据目录不符合三份固定记录范围，全部保留")
         for name in expected_metadata:
             _json(metadata / name)
-        reason = "四个 Provider 的安装回执与实际私有载荷身份已核对"
+        reason = f"{len(provider_ids)} 个 Provider 的安装回执与实际私有载荷身份已核对"
     elif _exists(managed / "archify") or _exists(managed / "archify.upstream.json"):
         _validate_legacy_archify(managed)
         allowed.update({"archify", "archify.upstream.json"})

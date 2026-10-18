@@ -26,7 +26,7 @@ import provider_e2e as e2e
 import provider_manager as manager
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify")
+PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
 OUTPUT_LIMIT = 8 * 1024 * 1024
 
 
@@ -248,7 +248,7 @@ def _restoration_inode_changes(before: dict[str, Any], after: dict[str, Any], *,
 
 
 def _smoke(install_root: Path, root: Path, relative: str) -> dict[str, Any]:
-    """Real installed Hub: CodeGraph index/query and Archify validation."""
+    """Real installed runtimes: CodeGraph, Archify and bounded XERJ retrieval."""
     require(os.environ.get("WUYONG_PROVIDER_TEST_MODE") != "1", "recovery smoke refuses fixture test mode")
     hub = e2e._installed_hub(install_root)
     resolver = e2e._load(hub, "provider_resolver.py", "_real_recovery_resolver")
@@ -285,7 +285,18 @@ def _smoke(install_root: Path, root: Path, relative: str) -> dict[str, Any]:
             and receipt.get("composition", {}).get("summary", {}).get("errors") == 0, "recovered Archify validation failed")
     checks.append({"provider": "archify", "capability": "validate", "status": "PASS", "checks_passed": len(receipt["checks"]),
                    "composition_status": "pass", "receipt": e2e._receipt_summary(validation["receipt"])})
-    return {"status": "PASS", "installation_id": installation_id, "installed_hub": str(hub), "checks": checks}
+    search = e2e._load(hub.parent / "local-search", "xerj_search.py", "_real_recovery_xerj")
+    require(Path(search.__file__).parent == hub.parent / "local-search", "recovery loaded development XERJ adapter")
+    xerj = search.retrieve(install_root, workspace, "execute trim", ["service.js"], timeout_seconds=60)
+    source_hash = hashlib.sha256((workspace / "service.js").read_bytes()).hexdigest()
+    require(xerj.get("status") == "ok" and xerj.get("cleanup") == "complete"
+            and xerj.get("installation_id") == installation_id
+            and any(row.get("path") == "service.js" and row.get("source_sha256") == source_hash
+                    and row.get("authority") == "retrieval-candidate" for row in xerj.get("passages", [])),
+            "recovered XERJ search or owned process cleanup failed")
+    persisted = _write(root, f"{relative}/xerj-search-summary.json", xerj)
+    return {"status": "PASS", "installation_id": installation_id, "installed_hub": str(hub), "checks": checks,
+            "xerj_search": xerj, "xerj_source_root": str(workspace), "persisted_artifacts": [persisted]}
 
 
 def _usable(install_root: Path, root: Path, name: str, environment: dict[str, str]) -> dict[str, Any]:
@@ -297,12 +308,12 @@ def _usable(install_root: Path, root: Path, name: str, environment: dict[str, st
     _mkdir(root, f"recovery/{name}-doctor-artifacts")
     doctor = _command(root, f"{name}-doctor", [*base, "doctor", "--artifact-root", str(doctor_artifacts)], environment=environment)
     report = _json_output(doctor, root)
-    require(doctor["exit_code"] == 0 and report.get("status") == "pass" and len(report.get("checks", [])) == 4,
-            "recovered installed CLI doctor did not pass all four Providers")
+    require(doctor["exit_code"] == 0 and report.get("status") == "pass" and len(report.get("checks", [])) == len(PROVIDERS),
+            "recovered installed CLI doctor did not pass all required Providers")
     require({row.get("provider_id") for row in report["checks"]} == set(PROVIDERS)
             and all(row.get("status") == "pass" and row.get("resolution") == "managed"
                     and row.get("receipt", {}).get("installation_id") == installation_id for row in report["checks"]),
-            "recovered doctor did not execute the four managed identities")
+            "recovered doctor did not execute the required managed identities")
     resolutions = {}
     for provider in PROVIDERS:
         result = _command(root, f"{name}-resolve-{provider}", [*base, "resolve", provider], environment=environment)

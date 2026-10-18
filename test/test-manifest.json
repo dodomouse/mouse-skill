@@ -929,7 +929,7 @@
     {
       "acceptance": [
         "The managed Provider runtime is the default Archify source; the historical installed .wuyong-third-party/archify location remains readable only after its snapshot identity is verified.",
-        "The companion installer is a write-free compatibility facade that verifies the complete four-Provider atomic installation and never starts a second copy or link transaction.",
+        "The companion installer is a write-free compatibility facade that verifies the complete five-Provider atomic installation and never starts a second copy or link transaction.",
         "A repository snapshot or global PATH entry cannot replace an absent, incomplete, damaged or mismatched managed Archify runtime.",
         "Explicit development locations require a repository-reviewed identity receipt and cannot override an existing managed candidate.",
         "The managed runner invokes only the identity-bound public Archify CLI, strips inherited location and Node injection variables, and preserves its bounded public command surface."

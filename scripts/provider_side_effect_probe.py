@@ -34,6 +34,7 @@ PROVIDER_PROCESS_TERMS = (
     "code-review-graph",
     "codegraph",
     "archify",
+    "xerj",
     "cli-anything",
 )
 HOME_CONFIGURATION_PATHS = (

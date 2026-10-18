@@ -31,7 +31,7 @@ Archify 是外部能力提供方（Provider，即接收可信图形投影并完�
 - `forbidden_upstream_install_actions`: 不执行 `npx skills add`、`npx skills use`、上游 Skill 安装、自更新或全局 npm 安装。
 - `update_process`: 普通安装与普通 Wizard 任务不追随 `main`。只读检查、候选准备、兼容性测试和激活必须分开完成。
 - `rollback_process`: 保留旧 Provider bundle 和 `.wuyong-third-party/archify` 运行清单，直到 Skills 与交叉核对成功；失败时恢复旧组合。
-- `known_limitations`: `visual-check` 需要可用的 Chrome 或 Chromium；缺少浏览器时必须如实报告未验证。新解析器至少一个兼容周期内继续识别旧 `.wuyong-third-party/archify`，但不得同时维护两份未受管复制。`install_archify_companion.py` 只为旧调用方核对已经提交的完整四 Provider 组合，不再执行单 Provider 安装。
+- `known_limitations`: `visual-check` 需要可用的 Chrome 或 Chromium；缺少浏览器时必须如实报告未验证。新解析器至少一个兼容周期内继续识别旧 `.wuyong-third-party/archify`，但不得同时维护两份未受管复制。`install_archify_companion.py` 只为旧调用方核对已经提交的完整五 Provider 组合，不再执行单 Provider 安装。
 
 完整快照通过 `python3 -B scripts/update_archify_snapshot.py sync --ref <固定提交>` 升级，随后执行 `verify --format json`。GitHub API 限流时，可显式增加 `--source-git <本地 Git 对象库>`：升级器只读已提交对象取得完整树身份，仍下载官方固定提交归档并逐文件验证；不读取工作区未提交改动，不创建分支或引用，也不把本地未验证签名标为 GitHub 已验证。当前快照校验接受既有 2.x 兼容区间和已核对的 3.0.1、3.1.0，未来稳定版需要重新审计。
 

@@ -55,7 +55,8 @@ CODEGRAPH_INDEX_BRIDGE = (
 )
 CONTRACT_TRANSACTION_ROOT = ROOT / "external-projects"
 
-PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify")
+LEGACY_PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify")
+PROVIDER_IDS = (*LEGACY_PROVIDER_IDS, "xerj")
 PROVIDER_GROUP = "code-intelligence"
 MANAGED_DIRECTORY = ".wuyong-third-party"
 RUNTIME_MANIFEST = "provider-runtime.json"
@@ -132,6 +133,13 @@ PROVIDER_SOURCE_CONTRACTS = {
         "ecosystem": "github-archive",
         "package": "archify",
         "artifact_host": "codeload.github.com",
+    },
+    "xerj": {
+        "repository": "https://github.com/xerj-org/xerj",
+        "source_kind": "github-release-archive",
+        "ecosystem": "github-release",
+        "package": "xerj",
+        "artifact_host": "github.com",
     },
 }
 KNOWN_PLATFORMS = {"windows", "linux", "macos"}
@@ -331,6 +339,7 @@ class ProviderSpec:
             "code-review-graph": "r",
             "codegraph": "c",
             "archify": "a",
+            "xerj": "x",
         }.get(self.provider_id, self.provider_id[:8])
 
 
@@ -1957,8 +1966,57 @@ def _version_range_contains(version: str, expression: str) -> bool:
     return True
 
 
+def _validate_xerj_artifacts(row: dict[str, Any]) -> None:
+    variants = row.get("platform_artifacts")
+    if not isinstance(variants, list) or len(variants) != 6:
+        raise ProviderError("xerj: a complete six-platform release artifact matrix is required")
+    expected_targets = {
+        ("macos", "arm64"): "aarch64-apple-darwin",
+        ("macos", "x86_64"): "x86_64-apple-darwin",
+        ("linux", "arm64"): "aarch64-unknown-linux-musl",
+        ("linux", "x86_64"): "x86_64-unknown-linux-musl",
+        ("windows", "arm64"): "aarch64-pc-windows-msvc",
+        ("windows", "x86_64"): "x86_64-pc-windows-msvc",
+    }
+    seen: set[tuple[str, str]] = set()
+    identity_keys = ("artifact_filename", "artifact_url_or_registry_identity", "artifact_sha256_or_registry_integrity", "artifact_size_bytes")
+    default_matches = False
+    version = str(row.get("version") or "")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version):
+        raise ProviderError("xerj: release version is malformed")
+    if row.get("git_ref") != "v" + version or not re.fullmatch(r"[0-9a-f]{40}", str(row.get("git_commit") or "")):
+        raise ProviderError("xerj: release tag and committed source identity are required")
+    for variant in variants:
+        if not isinstance(variant, dict):
+            raise ProviderError("xerj: platform artifact row is malformed")
+        key = (str(variant.get("platform") or ""), str(variant.get("architecture") or ""))
+        target = expected_targets.get(key)
+        extension = ".zip" if key[0] == "windows" else ".tar.gz"
+        filename = f"xerj-{version}-{target}{extension}"
+        executable = "xerj.exe" if key[0] == "windows" else "xerj"
+        relative = str(variant.get("executable_relative_path") or "")
+        if (
+            target is None or key in seen or variant.get("target") != target
+            or variant.get("artifact_filename") != filename
+            or variant.get("artifact_url_or_registry_identity") != f"https://github.com/xerj-org/xerj/releases/download/v{version}/{filename}"
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(variant.get("artifact_sha256_or_registry_integrity") or ""))
+            or type(variant.get("artifact_size_bytes")) is not int
+            or not 0 < variant["artifact_size_bytes"] <= MAX_DOWNLOAD_BYTES
+            or relative not in {executable, f"xerj-{version}-{target}/{executable}"}
+            or not re.fullmatch(r"[0-9a-f]{64}", str(variant.get("executable_sha256") or ""))
+            or type(variant.get("executable_size_bytes")) is not int
+            or not 0 < variant["executable_size_bytes"] <= MAX_ARCHIVE_BYTES
+        ):
+            raise ProviderError(f"xerj: invalid locked release artifact for {key[0]}/{key[1]}")
+        seen.add(key)
+        default_matches |= all(row.get(field) == variant.get(field) for field in identity_keys)
+    if seen != set(expected_targets) or not default_matches:
+        raise ProviderError("xerj: release matrix/default artifact identity is inconsistent")
+
+
 def validate_contracts(
-    catalog: dict[str, Any], lock: dict[str, Any], compatibility: dict[str, Any]
+    catalog: dict[str, Any], lock: dict[str, Any], compatibility: dict[str, Any],
+    *, required_provider_ids: tuple[str, ...] = PROVIDER_IDS,
 ) -> list[ProviderSpec]:
     expected_schemas = (
         (catalog, "wuyong-provider-catalog/v1", "Provider Catalog"),
@@ -1976,7 +2034,7 @@ def validate_contracts(
     compatibility_rows = _compatibility_rows(compatibility)
     missing = [
         provider_id
-        for provider_id in PROVIDER_IDS
+        for provider_id in required_provider_ids
         if provider_id not in catalog_rows
         or provider_id not in lock_rows
         or provider_id not in compatibility_rows
@@ -1984,7 +2042,7 @@ def validate_contracts(
     if missing:
         raise ProviderError("required providers missing from Catalog/Lock/Compatibility Matrix: " + ", ".join(missing))
     specs: list[ProviderSpec] = []
-    for provider_id in PROVIDER_IDS:
+    for provider_id in required_provider_ids:
         catalog_row = catalog_rows[provider_id]
         lock_row = lock_rows[provider_id]
         compatible = compatibility_rows[provider_id]
@@ -2042,6 +2100,8 @@ def validate_contracts(
             or artifact_url.hostname != source_contract["artifact_host"]
         ):
             raise ProviderError(f"{provider_id}: Lock source/artifact identity mismatch")
+        if provider_id == "xerj":
+            _validate_xerj_artifacts(lock_row)
         if str(compatible.get("status") or "") not in {"supported", "active", "pass"}:
             raise ProviderError(f"{provider_id}: active lock is not supported by Compatibility Matrix")
         locked_version = str(lock_row.get("version") or "")
@@ -2755,9 +2815,17 @@ def _resolve_target_root(scope: str, explicit: str | None) -> Path | None:
     return Path(os.path.abspath(Path(home) / ".codex" / "skills"))
 
 
+def _artifact_identity(spec: ProviderSpec) -> dict[str, Any]:
+    try:
+        return _provider_cache.selected_artifact(spec.lock)
+    except _provider_cache.CacheError as exc:
+        raise ProviderError(f"{spec.provider_id}: {exc}") from exc
+
+
 def _artifact_from_cache(spec: ProviderSpec, cache: Path) -> Path:
-    explicit = str(spec.lock.get("cache_filename") or "")
-    artifact_filename = str(spec.lock.get("artifact_filename") or "")
+    identity = _artifact_identity(spec)
+    explicit = str(identity.get("cache_filename") or "")
+    artifact_filename = str(identity.get("artifact_filename") or "")
     names = [name for name in (explicit, artifact_filename) if name]
     names.extend([
         f"{spec.provider_id}-{spec.version}.zip",
@@ -2868,6 +2936,7 @@ def _windows_relative_path_budget(
         "code-review-graph": len("venv/Lib/site-packages/code_review_graph-2.3.9.dist-info/entry_points.txt"),
         "codegraph": len("node_modules/@colbymchenry/codegraph-win32-x64/lib/kernel/codegraph-kernel.node"),
         "archify": len("benchmarks/ordinary-model-floor/results/2026-07-26-pi-three-models-quality-first.json"),
+        "xerj": len("bin/xerj.exe"),
     }
     if prepared_root is not None:
         for spec in specs:
@@ -2891,7 +2960,7 @@ def _windows_relative_path_budget(
             else:
                 filename = Path(str(logical)).name
                 for spec in specs:
-                    if filename != str(spec.lock.get("artifact_filename") or ""):
+                    if filename != str(_artifact_identity(spec).get("artifact_filename") or ""):
                         continue
                     prefix = "venv/Lib/site-packages/" if spec.provider_id in {"graphify", "code-review-graph"} else ""
                     maxima[spec.provider_id] = max(maxima[spec.provider_id], len(prefix) + max(member_lengths))
@@ -2953,19 +3022,20 @@ def _preflight_windows_path_budget(
 
 
 def _obtain_artifact(spec: ProviderSpec, download_root: Path, offline_cache: Path | None) -> Path:
+    locked = _artifact_identity(spec)
     if offline_cache is not None:
         artifact = _artifact_from_cache(spec, offline_cache)
     else:
-        identity = str(spec.lock.get("artifact_url_or_registry_identity") or "")
+        identity = str(locked.get("artifact_url_or_registry_identity") or "")
         if not identity.startswith("https://"):
             raise ProviderError(f"{spec.provider_id}: active lock has no fixed HTTPS artifact URL")
-        locked_filename = str(spec.lock.get("artifact_filename") or "")
+        locked_filename = str(locked.get("artifact_filename") or "")
         if not locked_filename or Path(locked_filename).name != locked_filename:
             raise ProviderError(f"{spec.provider_id}: active lock requires a portable artifact_filename")
         artifact = download_root / locked_filename
         _download_bounded(identity, artifact)
-    expected = str(spec.lock.get("artifact_sha256_or_registry_integrity") or "")
-    locked_size = spec.lock.get("artifact_size_bytes")
+    expected = str(locked.get("artifact_sha256_or_registry_integrity") or "")
+    locked_size = locked.get("artifact_size_bytes")
     if isinstance(locked_size, int) and locked_size >= 0 and artifact.stat().st_size != locked_size:
         raise ProviderError(f"{spec.provider_id}: artifact size mismatch")
     if expected.startswith("sha256:"):
@@ -3095,6 +3165,34 @@ def _archive_provider(
     extracted = work_root / "extracted"
     files, total = _extract_archive(artifact, extracted)
     package_root = _single_package_root(extracted)
+    if spec.provider_id == "xerj":
+        locked = _artifact_identity(spec)
+        binary = _assert_within(extracted / str(locked["executable_relative_path"]), extracted, "XERJ release executable")
+        if (
+            not binary.is_file() or _is_indirect(binary)
+            or binary.stat().st_size != locked["executable_size_bytes"]
+            or _file_sha256(binary) != locked["executable_sha256"]
+        ):
+            raise ProviderError("xerj: locked release executable identity mismatch")
+        license_path = binary.parent / "LICENSE"
+        readme_path = binary.parent / "README.md"
+        if not license_path.is_file() or _is_indirect(license_path) or not readme_path.is_file() or _is_indirect(readme_path):
+            raise ProviderError("xerj: release must retain its license and README")
+        payload.mkdir(parents=True, exist_ok=False)
+        (payload / "bin").mkdir()
+        executable = payload / "bin" / binary.name
+        shutil.copy2(binary, executable)
+        if os.name != "nt":
+            executable.chmod(0o755)
+        shutil.copy2(license_path, payload / "LICENSE")
+        shutil.copy2(readme_path, payload / "README.md")
+        return executable, None, {
+            "archive_files": files, "archive_bytes": total,
+            "release_target": locked["target"],
+            "executable_sha256": locked["executable_sha256"],
+            "executable_size_bytes": locked["executable_size_bytes"],
+            "artifact_sha256": _file_sha256(artifact),
+        }
     if spec.provider_id in {"graphify", "code-review-graph"}:
         uv_value = shutil.which("uv.exe" if os.name == "nt" else "uv") or shutil.which("uv")
         if not uv_value:
@@ -3430,7 +3528,7 @@ def _provider_argv(staged: StagedProvider, action: str) -> list[str]:
     fixture = staged.payload_root / "provider-package.json"
     if fixture.is_file():
         return [*prefix, action, staged.spec.provider_id]
-    if staged.spec.provider_id in {"graphify", "code-review-graph", "codegraph"}:
+    if staged.spec.provider_id in {"graphify", "code-review-graph", "codegraph", "xerj"}:
         return [*prefix, "--version"] if action == "version" else [*prefix, "--help"]
     # Archify has no public --version flag.  Its exact version is
     # already verified from the locked package.json during staging; both
@@ -3844,6 +3942,18 @@ def _verify_capability_fixture(
             process_closed=process_closed,
         )
 
+    if staged.spec.provider_id == "xerj":
+        result = invoke("fixture-autoindex-cli-contract", [*prefix, "autoindex", "--help", "--disable-feedback"])
+        required_flags = ("--no-semantic", "--no-graph", "--state-dir", "--dry-run", "--json")
+        if not prepared_fixture and any(flag not in result.stdout for flag in required_flags):
+            raise ProviderError("xerj: native autoindex CLI contract is incomplete")
+        return {
+            "capabilities": ["native-autoindex-cli-contract"],
+            "prepared_fixture": prepared_fixture,
+            "search_execution_verified": False,
+            "search_requires_owned_loopback_node": True,
+        }
+
     if staged.spec.provider_id == "graphify":
         invoke(
             "fixture-code-only-extraction",
@@ -4077,6 +4187,7 @@ def _verify_provider(
         "TMPDIR": str(provider_temp),
         "npm_config_offline": "true",
         "PYTHONDONTWRITEBYTECODE": "1",
+        "XERJ_DISABLE_FEEDBACK": "true",
     })
     if staged.spec.provider_id == "codegraph":
         # CodeGraph enables Node's optional compile cache itself.  Keep that
@@ -4662,6 +4773,16 @@ def _snapshot_target(root: Path, value: str, label: str) -> Path:
     return target
 
 
+def _generation_provider_ids(runtime: dict[str, Any]) -> tuple[str, ...]:
+    rows = runtime.get("providers")
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise ProviderError("managed generation Provider inventory is malformed")
+    ids = tuple(str(row.get("id") or "") for row in rows)
+    if ids not in {PROVIDER_IDS, LEGACY_PROVIDER_IDS}:
+        raise ProviderError("managed generation does not contain a recognized complete Provider group")
+    return ids
+
+
 def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dict[str, Any] | None:
     managed_root = target_root / MANAGED_DIRECTORY
     runtime_path = managed_root / RUNTIME_MANIFEST
@@ -4681,6 +4802,7 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
             raise ProviderError(f"{label} is missing, indirect or has the wrong type: {path}")
         _assert_plain_ancestry(path, target_root.resolve(strict=True), label)
     runtime = _load_json(runtime_path, "active Provider runtime")
+    provider_ids = _generation_provider_ids(runtime)
     receipt = _load_json(receipt_path, "active Provider install receipt")
     installation_id = str(runtime.get("installation_id") or "")
     if (
@@ -4690,7 +4812,7 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
         or not installation_id
         or receipt.get("installation_id") != installation_id
         or receipt.get("provider_group") != PROVIDER_GROUP
-        or receipt.get("provider_install_order") != list(PROVIDER_IDS)
+        or receipt.get("provider_install_order") != list(provider_ids)
         or receipt.get("skill_install_started_after_provider_commit") is not True
         or receipt.get("global_side_effects") != []
         or receipt.get("transaction_cleanup")
@@ -4700,13 +4822,13 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
     rows = runtime.get("providers")
     if (
         not isinstance(rows, list)
-        or [str(row.get("id") or "") for row in rows if isinstance(row, dict)] != list(PROVIDER_IDS)
+        or [str(row.get("id") or "") for row in rows if isinstance(row, dict)] != list(provider_ids)
         or receipt.get("providers") != rows
     ):
         raise ProviderError("existing managed runtime does not contain the required Provider group")
     providers: list[dict[str, Any]] = []
     resolver = _load_provider_resolver()
-    for provider_id in PROVIDER_IDS:
+    for provider_id in provider_ids:
         matches = [row for row in rows if isinstance(row, dict) and row.get("id") == provider_id]
         if len(matches) != 1:
             raise ProviderError(f"existing Provider runtime identity is ambiguous: {provider_id}")
@@ -4820,6 +4942,11 @@ def _capture_installation_snapshot(
     repository_contract_root.mkdir()
     repository_lock_target = repository_contract_root / LOCK_PATH.name
     repository_compatibility_target = repository_contract_root / COMPATIBILITY_PATH.name
+    if repository_contract_sources is None and _generation_provider_ids(active_runtime) == LEGACY_PROVIDER_IDS:
+        # A first five-Provider install upgrades the former complete group.
+        # Its retained rollback contract is the already identity-bound installed
+        # metadata, not the new repository lock that first introduces XERJ.
+        repository_contract_sources = (metadata_target / LOCK_PATH.name, metadata_target / COMPATIBILITY_PATH.name)
     lock_source, compatibility_source = repository_contract_sources or (LOCK_PATH, COMPATIBILITY_PATH)
     for source, target, digest_field in (
         (lock_source, repository_lock_target, "lock_digest"),
@@ -4920,9 +5047,9 @@ def _previous_snapshot_recovery_identity(
     ))
     providers = manifest.get("providers")
     if (
-        not isinstance(providers, list) or len(providers) != len(PROVIDER_IDS)
+        not isinstance(providers, list)
         or any(not isinstance(row, dict) for row in providers)
-        or {row.get("id") for row in providers} != set(PROVIDER_IDS)
+        or tuple(row.get("id") for row in providers) not in {PROVIDER_IDS, LEGACY_PROVIDER_IDS}
     ):
         raise ProviderError("previous snapshot recovery Provider claims are malformed")
     for row in providers:
@@ -5057,7 +5184,8 @@ def _load_previous_snapshot(
     previous_catalog = _load_json(previous_catalog_path, "snapshot Provider Catalog")
     previous_lock = _load_json(previous_lock_path, "snapshot Provider Lock")
     previous_compatibility = _load_json(previous_compatibility_path, "snapshot Compatibility Matrix")
-    validate_contracts(previous_catalog, previous_lock, previous_compatibility)
+    previous_provider_ids = _generation_provider_ids(previous_runtime)
+    validate_contracts(previous_catalog, previous_lock, previous_compatibility, required_provider_ids=previous_provider_ids)
     if (
         _file_sha256(previous_lock_path) != manifest.get("repository_lock_sha256")
         or _file_sha256(previous_compatibility_path) != manifest.get("repository_compatibility_sha256")
@@ -5071,14 +5199,14 @@ def _load_previous_snapshot(
     if previous_runtime.get("installation_id") != previous_id or previous_receipt.get("installation_id") != previous_id:
         raise ProviderError("previous installation snapshot payload identity mismatch")
     providers = manifest.get("providers")
-    if not isinstance(providers, list) or {str(row.get("id")) for row in providers if isinstance(row, dict)} != set(PROVIDER_IDS):
+    if not isinstance(providers, list) or {str(row.get("id")) for row in providers if isinstance(row, dict)} != set(previous_provider_ids):
         raise ProviderError("previous installation snapshot Provider inventory mismatch")
     runtime_rows = {
         str(row.get("id")): row
         for row in previous_runtime.get("providers", [])
         if isinstance(row, dict) and isinstance(row.get("id"), str)
     }
-    if set(runtime_rows) != set(PROVIDER_IDS):
+    if set(runtime_rows) != set(previous_provider_ids):
         raise ProviderError("previous installation snapshot runtime Provider inventory mismatch")
     for row in providers:
         provider_id = str(row.get("id") or "")
@@ -6650,7 +6778,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 "public Skill set must match the canonical version registry without duplicates "
                 f"and include wuyong-code-review: {sorted(installed_names)}"
             )
-        forbidden = {"wuyong-graphify", "wuyong-codegraph", "wuyong-code-review-graph", "wuyong-archify"}
+        forbidden = {"wuyong-graphify", "wuyong-codegraph", "wuyong-code-review-graph", "wuyong-archify", "wuyong-xerj"}
         if installed_names & forbidden:
             raise ProviderError("Provider brands leaked into the public Skill Registry")
         for name in installed_names:
@@ -8332,7 +8460,7 @@ def _runtime_report(
             for row in results:
                 row["status"] = "unavailable"
                 row["warnings"].append("Provider Hub doctor failed")
-    overall = "pass" if len(results) == 4 and all(row["status"] == "healthy" for row in results) else "partial"
+    overall = "pass" if len(results) == len(PROVIDER_IDS) and all(row["status"] == "healthy" for row in results) else "partial"
     return {
         "status": overall,
         "providers": results,
@@ -12627,12 +12755,17 @@ def historical_rollback(args: argparse.Namespace) -> dict[str, Any]:
     active = _active_installation(target_root, skills)
     if active is None:
         raise ProviderError("rollback requires an active managed installation")
-    _load_previous_snapshot(
+    previous = _load_previous_snapshot(
         target_root / MANAGED_DIRECTORY / PREVIOUS_INSTALL,
         target_root,
         str(active["installation_id"]),
         skills,
     )
+    if tuple(row["id"] for row in previous["providers"]) != tuple(row["id"] for row in active["providers"]):
+        raise ProviderError(
+            "unsupported_provider_set_migration: historical rollback across the four-to-five "
+            "Provider migration is unsupported; the current installation and retained snapshot are unchanged"
+        )
     preserved_retained = _retained_restore_abandoned_directories(
         target_root / MANAGED_DIRECTORY
     )
@@ -12740,6 +12873,17 @@ def lifecycle_action(args: argparse.Namespace) -> dict[str, Any]:
                     raise ProviderError("codegraph: upstream metadata exceeds the response limit")
                 latest = str(json.loads(raw.decode("utf-8"))["dist-tags"]["latest"])
                 identity = latest
+            elif spec.provider_id == "xerj":
+                url = "https://api.github.com/repos/xerj-org/xerj/releases/latest"
+                with urllib.request.urlopen(
+                    urllib.request.Request(url, headers={"User-Agent": "mouse-skill-provider-manager/1"}),
+                    timeout=30,
+                ) as response:
+                    raw = response.read(4 * 1024 * 1024 + 1)
+                if len(raw) > 4 * 1024 * 1024:
+                    raise ProviderError("xerj: upstream metadata exceeds the response limit")
+                latest = str(json.loads(raw.decode("utf-8"))["tag_name"])
+                identity = latest.removeprefix("v")
             else:
                 url = "https://api.github.com/repos/tt-a1i/archify/commits/main"
                 with urllib.request.urlopen(

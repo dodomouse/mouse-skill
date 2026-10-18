@@ -8,16 +8,16 @@
 - `provider-lock.json`：固定发布版本、提交、归档完整性、依赖锁、构建依赖轮文件和适配器版本。
 - `compatibility-matrix.json`：声明当前版本、平台、运行时、能力与 fixture 集的兼容关系。
 - `locks/`：只保存从已审计发布清单生成的仓库级冻结依赖文件及其最小项目清单，不复制上游源码；上游清单与依赖锁的 Git 对象身份另行固定，便于复核生成依据。
-- `providers/`：分别说明 Graphify、code-review-graph、CodeGraph 和 Archify 的采用与回退边界。
+- `providers/`：分别说明 Graphify、code-review-graph、CodeGraph、Archify 和 XERJ 的采用与回退边界。
 - `fixtures/`：登记无网络确定性测试应覆盖的场景。
 
-Graphify、code-review-graph 和 CodeGraph 默认不把源码复制进本仓库。Archify 的既有固定快照在网络安装、离线缓存、兼容解析和完整回退均通过端到端验证前继续保留；新安装统一由 Provider Manager 处理。
+Graphify、code-review-graph 和 CodeGraph 默认不把源码复制进本仓库。XERJ 安装固定发布的本机二进制，保留许可证与发布说明，不编译源码。Archify 的既有固定快照在网络安装、离线缓存、兼容解析和完整回退均通过端到端验证前继续保留；新安装统一由 Provider Manager 处理。
 
 ## 运行规则
 
 - 标准根安装先准备、核对并握手全部必需 Provider，再安装公开 Skills。
 - 任一必需 Provider 失败时不得开始更新公开 Skills。
-- 四个代码智能 Provider 的离线缓存必须同时包含固定产物、冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。Graphify 和 code-review-graph 的 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成，并由离线 `uv export --frozen --no-header` 漂移检查逐字核对，缓存不能用自造 requirements 缩小依赖集合。CLI-Anything 不进入该缓存：CLI-Anything 继续是必须预先安装并核对的兼容依赖。
+- 五个代码智能 Provider 的离线缓存必须包含对应平台的固定产物，以及各 Provider 需要的冻结运行依赖与固定构建依赖；缺少任意一项时直接失败，不回退联网。Graphify 和 code-review-graph 的 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 与固定 extras 生成，并由离线 `uv export --frozen --no-header` 漂移检查逐字核对，缓存不能用自造 requirements 缩小依赖集合。CLI-Anything 不进入该缓存：CLI-Anything 继续是必须预先安装并核对的兼容依赖。
 - 普通 Wizard 任务不联网安装、检查更新或升级 Provider。
 - Catalog 和 Lock 不得包含 `install_command`、`shell`、`pre_install_script`、`post_install_script` 或 `arbitrary_argv` 等任意命令字段。
 - 下载、安装、身份确认和参数构造只能由仓库内受审查的 Provider-specific adapter（特定 Provider 适配器）完成。
@@ -46,6 +46,8 @@ py -3 scripts\provider_manager.py rollback --target-root <SkillInstallRoot>
 ```
 
 回滚只接受与当前 `installation_id` 绑定的这一代快照，并复用安装锁。首次安装、快照缺失、身份不符、路径含链接对象或目标越出安装根时会直接阻断；回滚中途失败时会尽力恢复回滚前的当前组合并写入有界失败回执。
+
+旧四项组合可正常升级为含 XERJ 的五项组合，安装失败仍自动恢复原组合。升级成功后，显式历史回滚到旧四项组合会在事务开始前返回 `unsupported_provider_set_migration`，保留当前安装和旧快照。五项组合之间的历史回滚继续使用现有流程。
 
 真实 Provider 端到端验收（显式选择；普通自测不会运行）：
 

@@ -1381,7 +1381,7 @@ def case_archify_provider_facade() -> None:
         class MissingResolver:
             @staticmethod
             def resolve_provider(_root: Path, provider_id: str) -> dict[str, object]:
-                if provider_id == "codegraph":
+                if provider_id == "xerj":
                     raise ValueError("fixture unavailable")
                 return {
                     "id": provider_id,
@@ -1396,7 +1396,7 @@ def case_archify_provider_facade() -> None:
             except installer.InstallError as error:
                 assert_true(
                     "complete managed Provider group" in str(error)
-                    and "codegraph" in str(error),
+                    and "xerj" in str(error),
                     f"missing Provider reported the wrong error: {error}",
                 )
             else:

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 
-PROVIDER_IDS = {"graphify", "code-review-graph", "codegraph", "archify"}
+PROVIDER_IDS = {"graphify", "code-review-graph", "codegraph", "archify", "xerj"}
 FORBIDDEN_KEYS = {
     "install_command", "shell", "pre_install_script", "post_install_script",
     "arbitrary_argv", "command", "commands",

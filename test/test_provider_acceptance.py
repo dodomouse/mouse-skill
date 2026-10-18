@@ -51,7 +51,7 @@ class RequiredResultTests(unittest.TestCase):
         for provider, row in self.lock.items():
             self.providers[provider] = {"id": provider, "active_version": row["version"], "provider_source_revision": row["git_commit"],
                                        "adapter_version": row["adapter_version"], "execution_protocol": "real-fixture-report-only",
-                                       "executable_sha256": "0" * 64, "interpreter_sha256": "1" * 64,
+                                       "executable_sha256": "0" * 64, "interpreter_sha256": "" if provider == "xerj" else "1" * 64,
                                        **({key: "2" * 64 for key in ("library_entry_sha256", "library_interpreter_sha256", "platform_package_manifest_sha256", "platform_launcher_sha256", "platform_cli_entry_sha256", "platform_kernel_sha256")} if provider == "codegraph" else {}), "resolution": "managed", "installation_id": self.installation_id}
             self.put(f"installation/provider-{provider}-receipt.json", {"installation_id": self.installation_id,
                      "provider_id": provider, "lock_digest": self.lock_digest, "provider_version": row["version"],
@@ -170,9 +170,25 @@ class RequiredResultTests(unittest.TestCase):
             if (row["provider"], row["capability"]) == ("code-review-graph", "diff-impact"):
                 row["candidate_nodes"] = 1
         persisted = [self.put(f"durable/summary-{i}.json", {"fixture": i}) for i in range(6)]
+        xerj = self.make_xerj("durable")
+        persisted.extend(xerj.pop("persisted_artifacts"))
         summary = self.put("durable/provider-e2e-summary.json", {"status": "PASS"})
         self.put("provider-e2e.json", {"status": "PASS", "installation_id": self.installation_id, "source_provenance_sha256": self.provenance_hash,
-                 "checks": checks, "persisted_artifacts": persisted, "persisted_summary": summary, "raw_provider_artifacts": str(raw_root)})
+                 "checks": checks, "persisted_artifacts": persisted, "persisted_summary": summary, "raw_provider_artifacts": str(raw_root), **xerj})
+
+    def make_xerj(self, relative):
+        source = self.artifacts / relative / "source/service.py"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("def execute(value): return value.strip()\n")
+        locked = self.lock["xerj"]
+        result = {"schema_version": "wuyong-local-search/v1", "provider": "xerj", "status": "ok", "cleanup": "complete",
+                  "installation_id": self.installation_id, "provider_version": locked["version"],
+                  "provider_source_revision": locked["git_commit"], "adapter_version": locked["adapter_version"],
+                  "lock_digest": self.lock_digest, "passages": [{"path": "service.py", "line": 1,
+                  "text": source.read_text(), "source_sha256": acceptance.digest(source.read_bytes()),
+                  "freshness": "current-at-query", "authority": "retrieval-candidate"}]}
+        return {"xerj_search": result, "xerj_source_root": source.parent.relative_to(self.artifacts).as_posix(),
+                "persisted_artifacts": [self.put(f"{relative}/xerj-search-summary.json", result)]}
 
     def make_recovery(self):
         doctor = self.put("recovery/doctor.json", self.doctor)
@@ -190,7 +206,8 @@ class RequiredResultTests(unittest.TestCase):
             self.put(f"recovery/runtime/{provider}-{capability}/provider-receipt.json", receipt)
             smoke_checks.append({"provider": provider, "capability": capability, "receipt": receipt, "status": "PASS", "matched_symbol": "execute",
                                  "relative_file": "service.js", "start_line": 1, "checks_passed": 1, "composition_status": "pass"})
-        smoke = self.put("recovery/smoke.json", {"status": "PASS", "installation_id": self.installation_id, "checks": smoke_checks})
+        smoke = self.put("recovery/smoke.json", {"status": "PASS", "installation_id": self.installation_id,
+                         "checks": smoke_checks, **self.make_xerj("recovery")})
         identity = self.put("recovery/identity.json", {"installation_id": self.installation_id, "lock_digest": self.lock_digest,
                             "providers": list(self.providers.values()),
                             "skills": {name: {"payload": payload, "root_identity": [1, 2], "root_mode": 0o755, "marker_sha256": "1" * 64} for name, payload in self.payloads.items()},
@@ -248,6 +265,40 @@ class RequiredResultTests(unittest.TestCase):
 
     def test_complete_synthetic_report_is_accepted(self):
         self.assertEqual(self.validate()["status"], "PASS")
+
+    def test_xerj_query_identity_cleanup_and_evidence_are_required(self):
+        report = self.get("provider-e2e.json")
+        evidence = acceptance.Evidence(self.artifacts, self.provenance)
+        acceptance._xerj_search(report, evidence, self.lock, self.lock_digest)
+        for field, value in (("status", "empty"), ("cleanup", "unverified"),
+                             ("installation_id", "other-installation"), ("provider_version", "latest"),
+                             ("lock_digest", "sha256:" + "0" * 64)):
+            damaged = copy.deepcopy(report)
+            damaged["xerj_search"][field] = value
+            with self.subTest(field=field), self.assertRaises(acceptance.AcceptanceError):
+                acceptance._xerj_search(damaged, evidence, self.lock, self.lock_digest)
+        damaged = copy.deepcopy(report)
+        damaged.pop("xerj_search")
+        with self.assertRaisesRegex(acceptance.AcceptanceError, "result missing"):
+            acceptance._xerj_search(damaged, evidence, self.lock, self.lock_digest)
+
+    def test_xerj_passage_digest_is_bound_to_actual_source(self):
+        report = self.get("provider-e2e.json")
+        source = self.artifacts / report["xerj_source_root"] / "service.py"
+        source.write_text("def changed_source(): pass\n")
+        with self.assertRaisesRegex(acceptance.AcceptanceError, "source digest"):
+            acceptance._xerj_search(report, acceptance.Evidence(self.artifacts, self.provenance), self.lock, self.lock_digest)
+
+    def test_xerj_summary_and_source_path_cannot_be_forged(self):
+        for path in ("../service.py", "\\outside\\service.py", "\\\\server\\share\\service.py", "C:\\service.py"):
+            report = self.get("provider-e2e.json")
+            report["xerj_search"]["passages"][0]["path"] = path
+            # Update the persisted bytes too: traversal must fail even if two claims agree.
+            summary = self.put("durable/xerj-search-summary.json", report["xerj_search"])
+            report["persisted_artifacts"] = [row for row in report["persisted_artifacts"]
+                                             if not row["path"].endswith("xerj-search-summary.json")] + [summary]
+            with self.subTest(path=path), self.assertRaisesRegex(acceptance.AcceptanceError, "path escapes"):
+                acceptance._xerj_search(report, acceptance.Evidence(self.artifacts, self.provenance), self.lock, self.lock_digest)
 
     def test_missing_required_report_fails_even_if_other_logs_exist(self):
         (self.artifacts / "provider-doctor.json").unlink()
@@ -518,7 +569,9 @@ class RequiredResultTests(unittest.TestCase):
     def recovery_stage(self, source=None):
         for path in list(self.artifacts.rglob("*")):
             if path.is_file() and path.relative_to(self.artifacts).parts[0] in {"recovery", "doctor-artifacts"}:
-                self.put("stage/" + path.relative_to(self.artifacts).as_posix(), json.loads(path.read_text()))
+                target = self.artifacts / "stage" / path.relative_to(self.artifacts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(path.read_bytes())
         provenance = copy.deepcopy(self.provenance)
         provenance.update(source=copy.deepcopy(source if source is not None else self.source), artifact_root=str(self.artifacts / "stage"))
         ref = self.put("stage/source-provenance.json", provenance)

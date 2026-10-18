@@ -185,6 +185,27 @@
       "upstream_repo": "tt-a1i/archify",
       "upstream_url": "https://github.com/tt-a1i/archify",
       "vendor_policy": "pinned-complete-source-snapshot"
+    },
+    {
+      "id": "xerj-local-search-provider",
+      "integration_scope": "fixed official release binaries and upstream Cargo dependency lock for bounded local code retrieval through a short-lived adapter-owned loopback node; no upstream source tree, Skill, MCP configuration or installer vendored",
+      "last_reviewed_at": "2026-10-18",
+      "license": "Apache-2.0",
+      "name": "XERJ local search Provider",
+      "related_local_skills": [
+        "wuyong-task-wizard"
+      ],
+      "update_policy": [
+        "keep the release tag, source commit, per-platform archive and executable SHA-256 identities fixed",
+        "review candidate versions explicitly; never resolve latest or self-update at runtime",
+        "keep source projection, local node ownership, bounded output and process cleanup inside the adapter",
+        "treat retrieved snippets as candidates and verify them against current source before using them as facts"
+      ],
+      "provenance_provider_id": "xerj",
+      "provenance_registry": "external-projects/provider-lock.json",
+      "upstream_repo": "xerj-org/xerj",
+      "upstream_url": "https://github.com/xerj-org/xerj",
+      "vendor_policy": "frozen-dependency-lock-only"
     }
   ],
   "schema_version": 1

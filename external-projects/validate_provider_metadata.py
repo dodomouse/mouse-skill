@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ REQUIRED_PROVIDER_IDS = {
     "code-review-graph",
     "codegraph",
     "archify",
+    "xerj",
 }
 FORBIDDEN_COMMAND_KEYS = {
     "install_command",
@@ -472,6 +474,20 @@ def missing_fields(item: dict[str, Any], required: set[str]) -> list[str]:
     return sorted(required - item.keys())
 
 
+def validate_xerj_metadata(catalog: dict[str, Any], lock: dict[str, Any], matrix: dict[str, Any],
+                           problems: list[str]) -> None:
+    """Reuse the installation authority for platform archive and source identity."""
+    original_path = list(sys.path)
+    try:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import provider_manager
+        provider_manager.validate_contracts(catalog, lock, matrix, required_provider_ids=("xerj",))
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        problems.append(f"xerj canonical installation contract is invalid: {exc}")
+    finally:
+        sys.path[:] = original_path
+
+
 def validate_payloads(
     catalog: dict[str, Any],
     lock: dict[str, Any],
@@ -499,7 +515,7 @@ def validate_payloads(
         problems.append(f"catalog is missing required providers: {missing_required}")
     profile_ids = catalog.get("required_profiles", {}).get("code-intelligence")
     if not isinstance(profile_ids, list) or set(profile_ids) != REQUIRED_PROVIDER_IDS:
-        problems.append("code-intelligence profile must contain exactly the four required providers")
+        problems.append("code-intelligence profile must contain exactly the five required providers")
 
     if catalog_items.keys() != lock_items.keys():
         problems.append("catalog and active lock provider ids differ")
@@ -520,6 +536,13 @@ def validate_payloads(
                 problems.append(f"{location}.{field} must be a non-empty unique array")
         if item.get("default_background_policy") != "forbidden":
             problems.append(f"{location} must forbid background processes by default")
+        if provider_id == "xerj" and (
+            item.get("runtime_kind") != "verified-native-binary"
+            or item.get("language_runtime") != "native"
+            or item.get("default_network_policy") != "offline"
+            or item.get("capabilities") != ["local-code-search"]
+        ):
+            problems.append(f"{location} must use the bounded offline native search contract")
 
     for provider_id, item in lock_items.items():
         location = f"lock.providers[{provider_id}]"
@@ -570,6 +593,12 @@ def validate_payloads(
                 problems.append(
                     f"{location}.dependency_lock must use the audited upstream package lock"
                 )
+            if provider_id == "xerj" and (
+                dependency_kind != "upstream-cargo-lock"
+                or dependency_lock.get("runtime_dependency_installation") is not False
+                or dependency_lock.get("upstream_repository_path") != "engine/Cargo.lock"
+            ):
+                problems.append(f"{location}.dependency_lock must retain the audited Cargo lock without runtime dependency installation")
             if (
                 not release_generated_lock
                 and not python_frozen_lock
@@ -778,6 +807,8 @@ def validate_payloads(
             problems.append(f"{location} does not match the active locked version")
         if item.get("adapter_version") != locked.get("adapter_version"):
             problems.append(f"{location} does not match the active adapter version")
+        if provider_id == "xerj" and item.get("runtime") != {"native": "platform-binary"}:
+            problems.append(f"{location} must use the native platform-binary runtime")
         catalog_capabilities = set(catalog_item.get("capabilities", []))
         matrix_capabilities = set(item.get("supported_capabilities", []))
         if matrix_capabilities != catalog_capabilities:
@@ -823,6 +854,8 @@ def validate_payloads(
         if check_paths and not safe_existing_file(item.get("fixture_set")):
             problems.append(f"{location}.fixture_set must be a repository-local file")
 
+    if "xerj" in catalog_items and "xerj" in lock_items and "xerj" in matrix_items:
+        validate_xerj_metadata(catalog, lock, matrix, problems)
     if check_paths:
         validate_graphify_document_fixture(problems)
 
@@ -1055,6 +1088,22 @@ def run_selftest() -> int:
             "build dependencies differ from the audited profile",
         ),
     )
+    xerj_mutations = (
+        ("missing-platform", lambda row: row["platform_artifacts"].pop()),
+        ("duplicate-platform", lambda row: row["platform_artifacts"].__setitem__(1, copy.deepcopy(row["platform_artifacts"][0]))),
+        ("untrusted-release-host", lambda row: row["platform_artifacts"][0].__setitem__("artifact_url_or_registry_identity", "https://example.invalid/xerj.tar.gz")),
+        ("missing-executable-digest", lambda row: row["platform_artifacts"][0].pop("executable_sha256")),
+        ("escaping-executable", lambda row: row["platform_artifacts"][0].__setitem__("executable_relative_path", "../xerj")),
+        ("unbound-default", lambda row: row.__setitem__("artifact_sha256_or_registry_integrity", "sha256:" + "0" * 64)),
+    )
+    for name, mutate in xerj_mutations:
+        candidate_lock = copy.deepcopy(lock)
+        mutate(next(row for row in candidate_lock["providers"] if row["id"] == "xerj"))
+        problems: list[str] = []
+        validate_payloads(copy.deepcopy(catalog), candidate_lock, copy.deepcopy(matrix), problems, check_paths=False)
+        if not any("xerj canonical installation contract is invalid" in problem for problem in problems):
+            failures.append(f"xerj-{name}: malformed release artifact was not rejected: {problems}")
+
     for name, candidate_catalog, candidate_lock, candidate_matrix, expected in cases:
         problems: list[str] = []
         validate_payloads(
@@ -1117,7 +1166,7 @@ def run_selftest() -> int:
 
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + 5,
+        "cases": len(cases) + len(xerj_mutations) + 5,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

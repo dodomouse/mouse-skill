@@ -58,7 +58,7 @@ def main() -> int:
     doctor = sub.add_parser("doctor")
     doctor.add_argument("--artifact-root", help="retain doctor artifacts in an existing empty absolute directory outside the installation root")
     resolve = sub.add_parser("resolve")
-    resolve.add_argument("provider_id", choices=("graphify", "code-review-graph", "codegraph", "archify"))
+    resolve.add_argument("provider_id", choices=("graphify", "code-review-graph", "codegraph", "archify", "xerj"))
     args = parser.parse_args()
     resolver = _load("provider_resolver.py", "_wuyong_provider_resolver_cli")
     try:
@@ -77,7 +77,7 @@ def main() -> int:
             checks = []
             workspace = Path(args.install_root).resolve(strict=True)
             with _doctor_artifact_directory(args.artifact_root, workspace, runner) as artifact_root:
-                for provider_id in ("graphify", "code-review-graph", "codegraph", "archify"):
+                for provider_id in ("graphify", "code-review-graph", "codegraph", "archify", "xerj"):
                     try:
                         resolved = resolver.resolve_provider(args.install_root, provider_id)
                         request = {"schema_version": "wuyong-provider-request/v1", "provider_id": provider_id, "capability": "handshake", "workspace_root": str(workspace), "revision": {"base": "", "head": "WORKTREE"}, "scope": {"include": [], "exclude": [], "no_touch": []}, "limits": {"max_files": 1, "max_nodes": 1, "max_output_bytes": 1048576, "timeout_seconds": 30}, "network_policy": "offline", "background_policy": "forbidden", "artifact_root": str(artifact_root)}

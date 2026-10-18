@@ -529,7 +529,7 @@ def _load(path: Path, name: str) -> Any:
 
 
 def _adapter(provider_id: str) -> Any:
-    names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py"}
+    names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py", "xerj": "xerj_adapter.py"}
     if provider_id not in names:
         raise ProviderRunError(f"unknown provider: {provider_id}")
     if str(ADAPTER_DIR) not in sys.path:

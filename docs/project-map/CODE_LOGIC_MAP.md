@@ -2,6 +2,16 @@
 
 本地图描述当前稳定的执行、授权、持久化和验证流。字段级合同以对应 schema、脚本与测试为准。
 
+## xerj 本地检索
+
+根安装事务从固定发行包安装 xerj，并核对平台、架构、摘要、版本与运行入口。
+Wizard 的 `local_search_plan` 为相关工程分析、实现、故障定位和审查选择本地检索。
+运行包只使用受管二进制；索引受工作区、任务范围和预算约束。它托管本次本地服务并负责关闭。
+否定意图与无关任务不触发。不可用、超时或索引不完整时明确报告，并允许回退原生搜索。
+搜索结果只提供候选位置，不直接晋升为地图事实、缺陷结论或验收通过。
+旧四工具组合可升级为五工具组合；安装失败恢复保留原组合。显式历史回滚不跨越这次 Provider 集合变化，请求会在写入前拒绝执行。
+旧四工具缓存按原代身份链核对后可生成新缓存。卸载识别完整的四工具或五工具组合，仍逐项核对载荷归属。
+
 ## 主生命周期
 
 ```mermaid
@@ -497,6 +507,9 @@ Windows-only install-scope；Workflow Runtime、Decision Graph 与其他平台�
 当前平台 required PASS 重复升级为 PARTIAL。Python encoding integrity 的显式 compile artifact 只写入
 解析后位于仓库外的临时根；临时根落入仓库时失败关闭，因此验证本身不再制造源码旁 `.pyc`。
 
+受保护投影同步对事务目录核对设备、inode 和目录类型，允许目录自身正常增删条目。
+文件身份继续包含链接数。目录替换、未知文件和无法核对的中断现场仍停止自动恢复。
+
 ## 地图与外部资料
 
 四个外部 Provider 只经 Wizard 内部 Provider Hub 运行。每次请求先核对 workspace、revision、
@@ -607,7 +620,7 @@ internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
-生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、四个 Provider
+生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、五个 Provider
 暂存与逐个握手、Provider 原子认领、10 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
@@ -652,7 +665,7 @@ CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本�
 未知、被篡改、身份不符或被替换的对象阻断并保留。两个 Python Provider 的 requirements 投影由 active lock 已绑定的 `uv.lock`、
 `pyproject.toml` 和固定 extras 生成，离线 drift check（漂移检查）重跑固定 `uv export` 并逐字比较，
 平面缓存不能自行缩小依赖集合。标准离线
-安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖四个代码智能 Provider，
+安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖五个代码智能 Provider，
 不包含必需的 CLI-Anything。活动安装仍引用同一锁时清理操作保护缓存，未知
 文件或身份不符对象不猜测删除。
 Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 与锁条目摘要生成短名称，
@@ -684,7 +697,7 @@ Windows 目录替换仅对删除共享类错误执行短时有界重试，每次
 `.github/workflows/provider-platform-e2e.yml` 在 `main` 推送或手动触发时安排 Windows、Ubuntu、macOS
 的根安装、真实 Provider 端到端检查、交叉核对与幂等重装。`provider_recovery_e2e.py` 在真实安装后
 执行发布前失败、提交后交叉验证失败与历史快照发布中断，再从正式入口恢复并运行安装目录中的
-四 Provider 身份检查、代码查询和 Archify 校验。它复用正式根入口而不新增安装状态机；
+五 Provider 身份检查、代码查询和 Archify 校验。它复用正式根入口而不新增安装状态机；
 `provider_side_effect_probe.py` 在安装前后独立比较系统 Python/npm 包、进程与持久 PATH、Agent 配置、
 shell profile 和 Git Hook 摘要，不依赖安装回执自己的声明。Windows 进程查询使用编码后的 PowerShell
 命令，避免并发探针互相匹配；真实 Provider 进程匹配规则保持不变。比较报告保留 baseline 摘要和

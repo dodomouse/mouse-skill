@@ -169,8 +169,39 @@
         "dataflow-diagram",
         "lifecycle-diagram"
       ]
+    },
+    {
+      "provider_id": "xerj",
+      "provider_version_or_range": "1.0.0-rc.96",
+      "adapter_version": "1.0.0",
+      "mouse_skill_version_or_range": ">=4.28.0 <5.0.0",
+      "platform": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "architecture": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime": {
+        "native": "platform-binary"
+      },
+      "supported_capabilities": [
+        "local-code-search"
+      ],
+      "known_limitations": [
+        "the selected upstream release retains an RC version; upstream prerelease=false is not a stability guarantee",
+        "all six archive identities are verified; executable behavior on non-host platforms requires their own platform acceptance",
+        "local search is bounded to a filtered workspace source projection and reports incomplete coverage",
+        "the default lexical embedder does not provide neural semantic understanding; model downloads and proxy embeddings are disabled",
+        "autoindex dry-run still requires a live local node in this release",
+        "XERJ retrieval is a candidate source, not Code Map, Business Map or Verification Gate authority"
+      ],
+      "fixture_set": "external-projects/fixtures/xerj/v1/fixture-set.json",
+      "status": "supported"
     }
   ],
-  "matrix_revision": "2026-10-14.1",
+  "matrix_revision": "2026-10-18.1",
   "schema_version": "wuyong-provider-compatibility-matrix/v1"
 }

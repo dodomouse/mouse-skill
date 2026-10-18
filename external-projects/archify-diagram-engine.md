@@ -18,7 +18,7 @@ Archify 是固定外部能力提供方（Provider，即由内部 Diagram Designe
 
 ## 统一解析与安装
 
-标准安装从 active lock 指定的 GitHub 提交归档准备 Archify，在事务临时目录核对归档摘要、文件集合、路径、链接、包版本和命令入口。四个必需 Provider 全部通过 doctor、smoke 和适配器握手后，安装器才认领 Provider bundle，随后才安装当前注册的公开 Skills。
+标准安装从 active lock 指定的 GitHub 提交归档准备 Archify，在事务临时目录核对归档摘要、文件集合、路径、链接、包版本和命令入口。五个必需 Provider 全部通过 doctor、smoke 和适配器握手后，安装器才认领 Provider bundle，随后才安装当前注册的公开 Skills。
 
 运行时由 Provider Hub（内部 Provider 解析和执行库）读取 `provider-runtime.json` 并核对受管入口。至少一个兼容周期内继续识别 `.wuyong-third-party/archify`，但仅在入口和清单身份一致时使用；半安装、清单缺失或身份不符时报告不可用，不搜索 `PATH` 中的其他 Archify。
 

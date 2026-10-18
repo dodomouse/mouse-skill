@@ -1,0 +1,87 @@
+{
+  "schema_version": "wuyong-xerj-release-artifacts/v1",
+  "provider_id": "xerj",
+  "version": "1.0.0-rc.96",
+  "source_repository": "https://github.com/xerj-org/xerj",
+  "git_ref": "v1.0.0-rc.96",
+  "git_commit": "8a97231a8ab5baf3b1aa2bb0995840c361148f43",
+  "git_tree": "485bd4db50b258a731651ca33023dd9a8fc1aaa6",
+  "release_id": 415075714,
+  "published_at": "2026-10-16T14:51:29Z",
+  "reviewed_at": "2026-10-18",
+  "verification": "All six archives downloaded; archive SHA-256 matches GitHub API digest and official .sha256; sizes and executable identities measured. Only macOS arm64 execution is available on this host.",
+  "platform_artifacts": [
+    {
+      "platform": "macos",
+      "architecture": "arm64",
+      "target": "aarch64-apple-darwin",
+      "artifact_filename": "xerj-1.0.0-rc.96-aarch64-apple-darwin.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-aarch64-apple-darwin.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:514491a36018e28b09df92487aba003f1df4401511dfbd9dfd1153a24c461d7b",
+      "artifact_size_bytes": 27970113,
+      "executable_relative_path": "xerj-1.0.0-rc.96-aarch64-apple-darwin/xerj",
+      "executable_sha256": "4a3c8223d1b25b89d5814ee169768c689f249b43b409ec89f70bfead395f75aa",
+      "executable_size_bytes": 124440176
+    },
+    {
+      "platform": "windows",
+      "architecture": "arm64",
+      "target": "aarch64-pc-windows-msvc",
+      "artifact_filename": "xerj-1.0.0-rc.96-aarch64-pc-windows-msvc.zip",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-aarch64-pc-windows-msvc.zip",
+      "artifact_sha256_or_registry_integrity": "sha256:9d42555249ba024db85e865f9402837ea55bffa3013d37f135d8d3d94a943b58",
+      "artifact_size_bytes": 28158210,
+      "executable_relative_path": "xerj-1.0.0-rc.96-aarch64-pc-windows-msvc/xerj.exe",
+      "executable_sha256": "a36e2850fa3d12ab1ea213683d9c38f69426827179d389e39b422dd1b95c1861",
+      "executable_size_bytes": 123865088
+    },
+    {
+      "platform": "linux",
+      "architecture": "arm64",
+      "target": "aarch64-unknown-linux-musl",
+      "artifact_filename": "xerj-1.0.0-rc.96-aarch64-unknown-linux-musl.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-aarch64-unknown-linux-musl.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:327b7053db2d15b7967bdf0ea233f6f877cd77e6496a94eb7d944081105d71df",
+      "artifact_size_bytes": 29097859,
+      "executable_relative_path": "xerj-1.0.0-rc.96-aarch64-unknown-linux-musl/xerj",
+      "executable_sha256": "214f4345104a8a2954d0513fd0c879620d2097eaecf122bea9a4cec317e8172c",
+      "executable_size_bytes": 126406352
+    },
+    {
+      "platform": "macos",
+      "architecture": "x86_64",
+      "target": "x86_64-apple-darwin",
+      "artifact_filename": "xerj-1.0.0-rc.96-x86_64-apple-darwin.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-x86_64-apple-darwin.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:7927ac4183cc8ca7ed8ae8dd62580472bfd8522d17b22f496836549bb26162c3",
+      "artifact_size_bytes": 30180053,
+      "executable_relative_path": "xerj-1.0.0-rc.96-x86_64-apple-darwin/xerj",
+      "executable_sha256": "e81fc4b09e5b77587154fcf09011e996ba5aefbbbe170d029e3f9690e5cd4aec",
+      "executable_size_bytes": 132439368
+    },
+    {
+      "platform": "windows",
+      "architecture": "x86_64",
+      "target": "x86_64-pc-windows-msvc",
+      "artifact_filename": "xerj-1.0.0-rc.96-x86_64-pc-windows-msvc.zip",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-x86_64-pc-windows-msvc.zip",
+      "artifact_sha256_or_registry_integrity": "sha256:fc028193463d5014249295edfb4745b5b25ed6692b177352b4725255eecdba73",
+      "artifact_size_bytes": 30414809,
+      "executable_relative_path": "xerj-1.0.0-rc.96-x86_64-pc-windows-msvc/xerj.exe",
+      "executable_sha256": "69b3fd6b50da7c6dc6b05139c368a966cd866c8264777139fbc37af92d61abd6",
+      "executable_size_bytes": 132211200
+    },
+    {
+      "platform": "linux",
+      "architecture": "x86_64",
+      "target": "x86_64-unknown-linux-musl",
+      "artifact_filename": "xerj-1.0.0-rc.96-x86_64-unknown-linux-musl.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.96/xerj-1.0.0-rc.96-x86_64-unknown-linux-musl.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:007b992940d02e7eea9e656c59c77391ae8c7de069b6200866566ef1232b33a1",
+      "artifact_size_bytes": 31619012,
+      "executable_relative_path": "xerj-1.0.0-rc.96-x86_64-unknown-linux-musl/xerj",
+      "executable_sha256": "a23842930b6d0bfba4721c054223b133ff3d106f09512963033924e61a9e4dcb",
+      "executable_size_bytes": 139725968
+    }
+  ]
+}

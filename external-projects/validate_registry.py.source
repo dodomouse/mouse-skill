@@ -365,6 +365,8 @@ def run_selftest() -> int:
         (["wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py"], "Provider Hub selftest"),
         (["-X", "utf8", "-B", "wuyong-code-review/selftests/code_review_selftest.py"], "code review selftest"),
         (["scripts/provider_routing_selftest.py"], "Provider routing selftest"),
+        (["-B", "test/test_xerj_install.py"], "XERJ native installation selftest"),
+        (["-B", "wuyong-task-wizard/internal-runtime/local-search/selftest.py"], "XERJ local search selftest"),
         (["-B", "scripts/provider_side_effect_probe.py", "selftest"], "Provider side-effect probe selftest"),
         (
             ["scripts/sync_provider_runtime_sources.py.source", "--check", "--format", "json"],
@@ -383,7 +385,7 @@ def run_selftest() -> int:
         )
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + 8,
+        "cases": len(cases) + 10,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

@@ -24,7 +24,7 @@ ENGINE_SOURCE = ROOT / "scripts" / "sync_protected_healthcheck_runtime.py.source
 # Newlines are normalized before this fixed implementation identity is checked,
 # so the same reviewed source is accepted on Windows and POSIX checkouts.
 ENGINE_SOURCE_LF_SHA256 = (
-    "6dbaa71cdfd340254ca7715f9b940167dc7831bc35126de9812fbe7b7e237e83"
+    "64df422c13687904ed35e8d772a64ffd4d03a7b01e841773215e4179131d1570"
 )
 PROJECTIONS: tuple[tuple[str, str], ...] = (
     ("scripts/provider_legacy_adapters.py.source", "scripts/provider_legacy_adapters.py"),

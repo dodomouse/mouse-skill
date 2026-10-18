@@ -23,6 +23,10 @@ from unittest import mock
 
 import provider_manager as manager
 
+# macOS exposes its temporary root through /var -> /private/var. Safety tests
+# require real directory ancestry so their deliberate race remains the oracle.
+tempfile.tempdir = str(Path(tempfile.gettempdir()).resolve())
+
 
 def check(condition: bool, message: str) -> None:
     if not condition:
@@ -244,7 +248,14 @@ def make_prepared(root: Path, specs: list[manager.ProviderSpec] | None = None) -
         (provider / "bin").mkdir(parents=True)
         uses_node = spec.provider_id in {"codegraph", "archify"}
         executable = provider / "bin" / ("provider.js" if uses_node else "provider.py")
-        executable.write_text(node_program if uses_node else program, encoding="utf-8")
+        provider_program = node_program if uses_node else program
+        if spec.provider_id == "xerj":
+            provider_program = (
+                "import sys\n"
+                f"if len(sys.argv)>1 and sys.argv[1]=='--version': print('xerj v{spec.version}'); sys.exit(0)\n"
+                + program
+            )
+        executable.write_text(provider_program, encoding="utf-8")
         metadata = {
             "schema_version": "wuyong-prepared-provider/v1",
             "provider_id": spec.provider_id,
@@ -292,7 +303,7 @@ def check_generation_upgrade(root: Path) -> int:
     registry = json.loads(re.search(r"```json\s*(\{.*?\})\s*```", original_registry, re.DOTALL).group(1))
     catalog, old_lock, old_compatibility, _ = manager.load_contracts()
     current_compatibility = copy.deepcopy(old_compatibility)
-    adapter_names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py"}
+    adapter_names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py", "xerj": "xerj_adapter.py"}
     for row in current_skills:
         shutil.copytree(manager.ROOT / row["path"], repository / row["path"], ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", "_artifacts", ".DS_Store"))
     (repository / "scripts").mkdir()
@@ -307,6 +318,9 @@ def check_generation_upgrade(root: Path) -> int:
         (contracts / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     adapter_root = repository / "wuyong-task-wizard/internal-runtime/provider-hub/adapters"
     current_adapters = {key: (adapter_root / name).read_text(encoding="utf-8") for key, name in adapter_names.items()}
+    xerj_search_path = repository / "wuyong-task-wizard/internal-runtime/local-search/xerj_search.py"
+    current_xerj_search = xerj_search_path.read_text(encoding="utf-8")
+    xerj_search_path.write_text(re.sub(r'ADAPTER_VERSION = "[^"]+"', 'ADAPTER_VERSION = "0.9.0"', current_xerj_search), encoding="utf-8")
     old_lock = copy.deepcopy(old_lock)
     old_compatibility = copy.deepcopy(old_compatibility)
     for row in old_lock["providers"]:
@@ -345,6 +359,7 @@ def check_generation_upgrade(root: Path) -> int:
         # stays intact, reproducing the real old-copy/new-source upgrade.
         for key, name in adapter_names.items():
             (adapter_root / name).write_text(current_adapters[key], encoding="utf-8")
+        xerj_search_path.write_text(current_xerj_search, encoding="utf-8")
         registry_path.write_text(original_registry, encoding="utf-8")
         for name, version in original_versions.items():
             (repository / name / "VERSION").write_text(version + "\n", encoding="utf-8")
@@ -1762,7 +1777,7 @@ def main() -> int:
         cases += 1
 
     with tempfile.TemporaryDirectory() as cache_json_temp:
-        cache_json_root = Path(cache_json_temp)
+        cache_json_root = Path(cache_json_temp).resolve()
         cache_json_target = cache_json_root / "owner.json"
         moved_known_json = cache_json_root / "known-owner.json"
         cache_json_target.write_text('{"old":true}\n', encoding="utf-8")
@@ -2298,6 +2313,8 @@ def main() -> int:
                 ) + "\n"
             elif active_provider == "codegraph" and "query" in command:
                 stdout = json.dumps([{"node": {"name": "execute"}}]) + "\n"
+            elif active_provider == "xerj":
+                stdout = "--no-semantic --no-graph --state-dir --dry-run --json\n"
             elif active_provider == "archify" and "deliver" in command:
                 output = Path(command[-2])
                 output.write_text("<!doctype html><title>fixture</title>\n", encoding="utf-8")
@@ -2550,6 +2567,7 @@ def main() -> int:
             "code-review-graph": {"fixture-graph-build-readonly"},
             "codegraph": {"fixture-index-query"},
             "archify": {"fixture-validate", "fixture-deliver"},
+            "xerj": {"fixture-autoindex-cli-contract"},
         }
         for provider_row in receipt["providers"]:
             provider_receipt = json.loads(Path(provider_row["install_receipt"]).read_text(encoding="utf-8"))
@@ -2977,7 +2995,7 @@ def main() -> int:
             check(
                 failure_payload.get("status") == "rolled-back"
                 and failure_payload.get("rollback_problems") == [],
-                f"failure was not completely rolled back: {fail_at}",
+                f"failure was not completely rolled back: {fail_at}: {message}",
             )
             check(
                 not (target / manager.MANAGED_DIRECTORY / manager.INSTALL_LOCK).exists(),
@@ -3564,7 +3582,7 @@ def main() -> int:
 
         with mock.patch.object(manager._provider_cache, "claim_path_no_replace", side_effect=fail_mid_skill_commit):
             message = expect_failure(target, prepared, "force-transaction")
-        check(mid_skill_failures == [str(target / fail_skill)] and "injected mid-Skill commit failure" in message, "mid-Skill fault did not reach its exact claim boundary")
+        check(mid_skill_failures == [str(target / fail_skill)] and "injected mid-Skill commit failure" in message, f"mid-Skill fault did not reach its exact claim boundary: observed={mid_skill_failures}; {message}")
         check("rolled-back" in message, "mid-Skill commit failure was not rolled back")
         check(runtime_path.read_bytes() == stable_runtime, "Provider state changed after mid-Skill commit failure")
         for name, expected in stable_skills.items():

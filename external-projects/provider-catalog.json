@@ -1,12 +1,13 @@
 {
   "schema_version": "wuyong-provider-catalog/v1",
-  "catalog_revision": "2026-09-04.1",
+  "catalog_revision": "2026-10-18.1",
   "required_profiles": {
     "code-intelligence": [
       "graphify",
       "code-review-graph",
       "codegraph",
-      "archify"
+      "archify",
+      "xerj"
     ]
   },
   "providers": [
@@ -210,6 +211,43 @@
       "telemetry_policy": "no telemetry or network egress permitted by the adapter",
       "update_check_policy": "no runtime self-update; manual check-upstream is separate from activation",
       "adapter_id": "archify"
+    },
+    {
+      "id": "xerj",
+      "display_name": "XERJ",
+      "category": "bounded-local-code-search-provider",
+      "official_urls": [
+        "https://github.com/xerj-org/xerj",
+        "https://xerj.org/"
+      ],
+      "source_kind": "github-release-archive",
+      "package_identity": {
+        "ecosystem": "github-release",
+        "name": "xerj",
+        "manifest_path": "engine/Cargo.toml"
+      },
+      "license": "Apache-2.0",
+      "capabilities": [
+        "local-code-search"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "verified-native-binary",
+      "executable_identity": {
+        "kind": "native-binary",
+        "name": "xerj",
+        "relative_entry": "xerj",
+        "windows_relative_entry": "xerj.exe"
+      },
+      "language_runtime": "native",
+      "minimum_runtime_version": "platform-binary",
+      "default_network_policy": "offline",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "bounded source projection and temporary node state below the current workspace artifact root; adapter-owned loopback process terminated after each query",
+      "telemetry_policy": "adapter selects lexical mode with no model download, inherited credentials or remote endpoint; upstream feedback, sharing and corpus download commands are not invoked",
+      "update_check_policy": "fixed release only; manual upstream review is separate from installation and runtime",
+      "adapter_id": "xerj"
     }
   ]
 }

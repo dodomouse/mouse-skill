@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify")
+PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
 CAPABILITIES = {
     ("graphify", "code-extraction"), ("graphify", "document-extraction"),
     ("code-review-graph", "build"), ("code-review-graph", "diff-impact"),
@@ -423,8 +423,43 @@ def _capabilities(report: dict[str, Any], lock: dict[str, Any], lock_digest: str
     return mapped
 
 
+def _xerj_search(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], lock_digest: str) -> None:
+    """Verify the separate retrieval contract against retained source bytes."""
+    result = report.get("xerj_search")
+    require(isinstance(result, dict), "XERJ local search result missing")
+    expected = {"schema_version": "wuyong-local-search/v1", "provider": "xerj", "status": "ok",
+                "cleanup": "complete", "installation_id": report.get("installation_id"),
+                "provider_version": lock["xerj"]["version"], "provider_source_revision": lock["xerj"]["git_commit"],
+                "adapter_version": lock["xerj"]["adapter_version"], "lock_digest": lock_digest}
+    require(all(result.get(key) == value for key, value in expected.items()), "XERJ identity, query or cleanup incomplete")
+    persisted = report.get("persisted_artifacts", [])
+    require(isinstance(persisted, list), "XERJ persisted artifact list missing")
+    summaries = [row for row in persisted if isinstance(row, dict)
+                 and str(row.get("path", "")).replace("\\", "/").endswith("/xerj-search-summary.json")]
+    require(len(summaries) == 1 and evidence.json(summaries[0]) == result,
+            "XERJ persisted summary missing, duplicated or different from result")
+    raw_root = report.get("xerj_source_root")
+    require(isinstance(raw_root, str) and raw_root, "XERJ source root missing")
+    source_root = PurePosixPath(raw_root.replace("\\", "/"))
+    passages = result.get("passages")
+    require(isinstance(passages, list) and passages, "XERJ real query returned no passages")
+    for row in passages:
+        require(isinstance(row, dict), "XERJ passage malformed")
+        path = row.get("path")
+        require(isinstance(path, str) and path and not PurePosixPath(path.replace("\\", "/")).is_absolute()
+                and ".." not in PurePosixPath(path.replace("\\", "/")).parts
+                and not re.match(r"^[A-Za-z]:", path), "XERJ passage path escapes source root")
+        source = evidence.path(str(source_root / path.replace("\\", "/")))
+        require(_hex_digest(row.get("source_sha256")) and row["source_sha256"] == digest(source.read_bytes()),
+                "XERJ passage source digest differs from retained source")
+        require(isinstance(row.get("text"), str) and row["text"].strip()
+                and row.get("freshness") == "current-at-query" and row.get("authority") == "retrieval-candidate",
+                "XERJ passage lacks candidate boundary or source text")
+
+
 def _real_e2e(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], lock_digest: str, provenance_hash: str) -> None:
     checks = _capabilities(report, lock, lock_digest)
+    _xerj_search(report, evidence, lock, lock_digest)
     require(report.get("source_provenance_sha256") == provenance_hash, "E2E is not bound to the captured source")
     documents = checks[("graphify", "document-extraction")]
     require(documents.get("source_anchors") is True and documents.get("chinese_text") is True and documents.get("markdown_candidates", 0) > 0 and documents.get("pdf_candidates", 0) > 0 and documents.get("semantic_enrichment") == "not-requested", "Graphify Markdown/PDF or Chinese/location assertions missing")
@@ -520,7 +555,8 @@ def _recovery_identity(value: dict[str, Any], lock: dict[str, Any], lock_digest:
     providers = _exact_rows(value.get("providers"), "id", PROVIDERS, "recovery identity Providers")
     for provider, row in providers.items():
         _provider_identity(row, lock[provider])
-        require(_hex_digest(row.get("executable_sha256")) and _hex_digest(row.get("interpreter_sha256")),
+        require(_hex_digest(row.get("executable_sha256")) and
+                (row.get("interpreter_sha256") == "" if provider == "xerj" else _hex_digest(row.get("interpreter_sha256"))),
                 f"recovery identity lacks actual Provider file digests: {provider}")
         if provider == "codegraph":
             for key in ("library_entry_sha256", "library_interpreter_sha256", "platform_package_manifest_sha256",
@@ -721,6 +757,7 @@ def _recovery(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], 
         _cli(None, doctor, resolutions, lock, row["installation_id_after"], lock_digest, evidence)
         smoke = evidence.json(post.get("capability_e2e"))
         _capabilities(smoke, lock, lock_digest, smoke=True)
+        _xerj_search(smoke, evidence, lock, lock_digest)
         _smoke_artifacts(smoke, evidence, lock, lock_digest)
         require(smoke["installation_id"] == row["installation_id_after"], f"post-recovery query ran a different installation: {name}")
 

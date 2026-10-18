@@ -176,7 +176,7 @@ jobs:
           $doctorExit = $LASTEXITCODE
           Get-Content -LiteralPath $doctorOut
           if ($doctorExit -ne 0) { throw "installed Provider doctor failed with exit code $doctorExit" }
-          foreach ($provider in @('graphify', 'code-review-graph', 'codegraph', 'archify')) {
+          foreach ($provider in @('graphify', 'code-review-graph', 'codegraph', 'archify', 'xerj')) {
             $resolveOut = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT "provider-resolve-$provider.json"
             python -B $providerCli --install-root $env:AISKILL_SKILLS_ROOT resolve $provider > $resolveOut 2>> $providerCliError
             $resolveExit = $LASTEXITCODE
@@ -217,10 +217,10 @@ jobs:
           receipt = json.load(open(sys.argv[3], encoding="utf-8"))
           listing = json.load(open(sys.argv[4], encoding="utf-8"))
           doctor = json.load(open(sys.argv[5], encoding="utf-8"))
-          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[6:10]]
-          install_root = Path(sys.argv[10]).resolve()
+          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[6:11]]
+          install_root = Path(sys.argv[11]).resolve()
           managed_root = (install_root / ".wuyong-third-party").resolve()
-          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify"}
+          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify", "xerj"}
           def exact_ids(rows, key):
               return (
                   isinstance(rows, list)
@@ -233,12 +233,12 @@ jobs:
           expected_skills = {row["name"] for row in _public_skill_rows()}
           installed_skills = {str(row.get("name") or "") for row in receipt.get("skills", [])}
           identity = lambda payload: [tuple(row.get(field, "") for field in fields) for row in payload["providers"]]
-          if len(first["providers"]) != 4 or identity(first) != identity(second):
+          if len(first["providers"]) != len(provider_ids) or identity(first) != identity(second):
               raise SystemExit("Provider identity changed across idempotent reinstall")
           if installed_skills != expected_skills or receipt.get("global_side_effects") != []:
               raise SystemExit("final install receipt does not match canonical public Skills or reports global side effects")
           cross = receipt.get("cross_verification", {})
-          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify"]
+          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify", "resolve xerj"]
           checks = cross.get("provider_cli_checks", [])
           cross_provider_ids = cross.get("provider_ids")
           if cross.get("status") != "pass" or not isinstance(cross_provider_ids, list) or len(cross_provider_ids) != len(provider_ids) or len(set(cross_provider_ids)) != len(cross_provider_ids) or set(cross_provider_ids) != provider_ids or cross.get("public_skill_count") != len(expected_skills) or cross.get("provider_brands_public") is not False or cross.get("old_archify_path_compatible") is not True:
@@ -253,7 +253,7 @@ jobs:
           if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
               raise SystemExit("installed Provider list does not contain the exact managed Provider set")
           if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):
-              raise SystemExit("installed Provider doctor did not prove four managed runtimes")
+              raise SystemExit("installed Provider doctor did not prove all required managed runtimes")
           if len(resolutions) != len(provider_ids) or len({item.get("provider", {}).get("id") for item in resolutions}) != len(resolutions) or {item.get("provider", {}).get("id") for item in resolutions} != provider_ids:
               raise SystemExit("installed Provider resolve output does not contain the exact Provider set")
           for item in resolutions:
@@ -262,7 +262,7 @@ jobs:
               executable = Path(str(provider.get("executable") or ""))
               if item.get("status") != "pass" or provider.get("resolution") != "managed" or managed_root not in runtime_root.parents or not executable.is_absolute() or not executable.is_file() or runtime_root not in executable.resolve().parents:
                   raise SystemExit("Provider resolve escaped the managed root: " + str(provider.get("id")))
-          print(json.dumps({"status": "PASS", "provider_count": 4, "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
+          print(json.dumps({"status": "PASS", "provider_count": len(provider_ids), "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
           '@
           $firstRuntime = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-first.json'
           $secondRuntime = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-runtime-second.json'
@@ -272,7 +272,8 @@ jobs:
           $resolveReviewGraph = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-code-review-graph.json'
           $resolveCodeGraph = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-codegraph.json'
           $resolveArchify = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-archify.json'
-          python -B -c $idempotencyCode $firstRuntime $secondRuntime $finalReceipt $listOut $doctorOut $resolveGraphify $resolveReviewGraph $resolveCodeGraph $resolveArchify $env:AISKILL_SKILLS_ROOT > $idempotencyOut 2>> $providerCliError
+          $resolveXerj = Join-Path $env:WUYONG_E2E_ARTIFACT_ROOT 'provider-resolve-xerj.json'
+          python -B -c $idempotencyCode $firstRuntime $secondRuntime $finalReceipt $listOut $doctorOut $resolveGraphify $resolveReviewGraph $resolveCodeGraph $resolveArchify $resolveXerj $env:AISKILL_SKILLS_ROOT > $idempotencyOut 2>> $providerCliError
           $idempotencyExit = $LASTEXITCODE
           Get-Content -LiteralPath $idempotencyOut
           if ($idempotencyExit -ne 0) { throw "Provider identity changed across reinstall with exit code $idempotencyExit" }
@@ -386,7 +387,7 @@ jobs:
           mkdir "$provider_doctor_artifacts"
           python -B "$provider_cli" --install-root "$AISKILL_SKILLS_ROOT" doctor --artifact-root "$provider_doctor_artifacts" >"$WUYONG_E2E_ARTIFACT_ROOT/provider-doctor.json" 2>>"$provider_cli_error"
           cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-doctor.json"
-          for provider in graphify code-review-graph codegraph archify; do
+          for provider in graphify code-review-graph codegraph archify xerj; do
             python -B "$provider_cli" --install-root "$AISKILL_SKILLS_ROOT" resolve "$provider" >"$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-$provider.json" 2>>"$provider_cli_error"
             cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-$provider.json"
           done
@@ -420,10 +421,10 @@ jobs:
           same_lock = json.load(open(sys.argv[4], encoding="utf-8"))
           listing = json.load(open(sys.argv[5], encoding="utf-8"))
           doctor = json.load(open(sys.argv[6], encoding="utf-8"))
-          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[7:11]]
-          install_root = Path(sys.argv[11]).resolve()
+          resolutions = [json.load(open(path, encoding="utf-8")) for path in sys.argv[7:12]]
+          install_root = Path(sys.argv[12]).resolve()
           managed_root = (install_root / ".wuyong-third-party").resolve()
-          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify"}
+          provider_ids = {"graphify", "code-review-graph", "codegraph", "archify", "xerj"}
           def exact_ids(rows, key):
               return (
                   isinstance(rows, list)
@@ -436,12 +437,12 @@ jobs:
           expected_skills = {row["name"] for row in _public_skill_rows()}
           installed_skills = {str(row.get("name") or "") for row in receipt.get("skills", [])}
           identity = lambda payload: [tuple(row.get(field, "") for field in fields) for row in payload["providers"]]
-          if len(first["providers"]) != 4 or identity(first) != identity(second):
+          if len(first["providers"]) != len(provider_ids) or identity(first) != identity(second):
               raise SystemExit("Provider identity changed across idempotent reinstall")
           if installed_skills != expected_skills or receipt.get("global_side_effects") != []:
               raise SystemExit("final install receipt does not match canonical public Skills or reports global side effects")
           cross = receipt.get("cross_verification", {})
-          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify"]
+          expected_commands = ["list", "doctor", "resolve graphify", "resolve code-review-graph", "resolve codegraph", "resolve archify", "resolve xerj"]
           checks = cross.get("provider_cli_checks", [])
           cross_provider_ids = cross.get("provider_ids")
           if cross.get("status") != "pass" or not isinstance(cross_provider_ids, list) or len(cross_provider_ids) != len(provider_ids) or len(set(cross_provider_ids)) != len(cross_provider_ids) or set(cross_provider_ids) != provider_ids or cross.get("public_skill_count") != len(expected_skills) or cross.get("provider_brands_public") is not False or cross.get("old_archify_path_compatible") is not True:
@@ -458,7 +459,7 @@ jobs:
           if listing.get("status") != "pass" or not exact_ids(listing.get("providers"), "id"):
               raise SystemExit("installed Provider list does not contain the exact managed Provider set")
           if doctor.get("status") != "pass" or not exact_ids(doctor.get("checks"), "provider_id") or any(row.get("resolution") != "managed" for row in doctor.get("checks", [])):
-              raise SystemExit("installed Provider doctor did not prove four managed runtimes")
+              raise SystemExit("installed Provider doctor did not prove all required managed runtimes")
           if len(resolutions) != len(provider_ids) or len({item.get("provider", {}).get("id") for item in resolutions}) != len(resolutions) or {item.get("provider", {}).get("id") for item in resolutions} != provider_ids:
               raise SystemExit("installed Provider resolve output does not contain the exact Provider set")
           for item in resolutions:
@@ -467,7 +468,7 @@ jobs:
               executable = Path(str(provider.get("executable") or ""))
               if item.get("status") != "pass" or provider.get("resolution") != "managed" or managed_root not in runtime_root.parents or not executable.is_absolute() or not executable.is_file() or runtime_root not in executable.resolve().parents:
                   raise SystemExit("Provider resolve escaped the managed root: " + str(provider.get("id")))
-          print(json.dumps({"status": "PASS", "provider_count": 4, "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
+          print(json.dumps({"status": "PASS", "provider_count": len(provider_ids), "public_skill_count": len(expected_skills), "provider_identity_stable": True, "global_side_effects": []}, sort_keys=True))
           ' \
             "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-first.json" \
             "$WUYONG_E2E_ARTIFACT_ROOT/provider-runtime-second.json" \
@@ -479,6 +480,7 @@ jobs:
             "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-code-review-graph.json" \
             "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-codegraph.json" \
             "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-archify.json" \
+            "$WUYONG_E2E_ARTIFACT_ROOT/provider-resolve-xerj.json" \
             "$AISKILL_SKILLS_ROOT" \
             >"$WUYONG_E2E_ARTIFACT_ROOT/provider-idempotency.json" 2>>"$provider_cli_error"
           cat "$WUYONG_E2E_ARTIFACT_ROOT/provider-idempotency.json"

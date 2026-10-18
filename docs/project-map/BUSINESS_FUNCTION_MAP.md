@@ -31,6 +31,12 @@ Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Ma
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 
+## 自动本地代码检索
+
+xerj 随标准安装交付，不新增公开 Skill。Wizard 在相关工程任务中自动选择本地检索。
+它提供候选代码位置和片段，供模型回查源文件；Code Map、Business Map 和 Verification 保持原职责。
+工具缺失或索引预算不足时报告缺口并继续原生搜索，不自动联网补装或升级。
+
 ## 内部支撑能力
 
 | ID | 能力 | 用户价值 | 关键边界 |

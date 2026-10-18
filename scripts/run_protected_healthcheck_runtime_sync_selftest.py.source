@@ -165,6 +165,33 @@ def run_selftest() -> dict[str, object]:
     )
     problems: list[str] = []
     cases = 0
+    with tempfile.TemporaryDirectory(prefix="healthcheck-directory-identity-") as directory:
+        root = Path(directory)
+        before = module._directory_identity(root.lstat())
+        (root / "entry.blob").write_bytes(b"owned")
+        (root / "child").mkdir()
+        if module._directory_identity(root.lstat()) != before:
+            problems.append("directory identity changed after adding owned entries")
+        replacement = root / "replacement"
+        replacement.mkdir()
+        if module._directory_identity(replacement.lstat()) == before:
+            problems.append("directory identity did not distinguish replacement inode")
+        # File identity still includes link count. Only directory ownership is
+        # independent of APFS directory-entry and POSIX subdirectory changes.
+        from types import SimpleNamespace
+        import stat
+        first = SimpleNamespace(st_dev=1, st_ino=2, st_nlink=1, st_mode=stat.S_IFREG | 0o600)
+        linked = SimpleNamespace(st_dev=1, st_ino=2, st_nlink=2, st_mode=stat.S_IFREG | 0o600)
+        if module._identity(first) == module._identity(linked):
+            problems.append("regular-file identity lost its hard-link-count boundary")
+        try:
+            module._directory_identity(first)
+        except ValueError:
+            pass
+        else:
+            problems.append("directory identity accepted a regular file")
+        cases += 2
+
     if module.PROJECTIONS != EXPECTED_PROJECTIONS:
         problems.append("fixed projection set drifted")
     if set(module.EXPECTED_PREVIOUS_SHA256) != {
@@ -1080,6 +1107,20 @@ def run_selftest() -> dict[str, object]:
             for pair in EXPECTED_PROJECTIONS
             for relative in pair
         }
+        if os.name != "nt" and journal.get("entries"):
+            # An atomic exchange deliberately retains the displaced old inode
+            # until live transaction cleanup. A hard exit cannot authenticate
+            # that cleanup, so require this exact evidence rather than deletion.
+            first_entry = journal["entries"][0]
+            candidate = (root / first_entry["target"]).with_name(first_entry["candidate"])
+            expected_files.add(candidate.relative_to(root).as_posix())
+            if (
+                not candidate.is_file()
+                or candidate.is_symlink()
+                or list(module._identity(candidate.lstat())) != first_entry["target_identity"]
+                or hashlib.sha256(candidate.read_bytes()).hexdigest() != first_entry["backup_sha256"]
+            ):
+                problems.append("hard-exit recovery did not preserve the exact displaced target evidence")
         observed_files = {
             path.relative_to(root).as_posix()
             for path in root.rglob("*")

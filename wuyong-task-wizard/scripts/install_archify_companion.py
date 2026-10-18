@@ -2,7 +2,7 @@
 """Legacy Archify installer facade backed by the managed Provider runtime.
 
 The historical command installed one repository snapshot. That operation can
-no longer be made atomic with the required four-Provider bundle, so this
+no longer be made atomic with the required five-Provider bundle, so this
 compatibility entry is deliberately verification-only: the canonical root
 installer must commit the Provider bundle before a Skill installer calls it.
 """
@@ -23,7 +23,7 @@ WIZARD_ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY_ROOT = WIZARD_ROOT.parent
 DEFAULT_SOURCE = REPOSITORY_ROOT / "3rd-project" / "archify"
 DEFAULT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
-PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify")
+PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
 RESOLVER_PATH = WIZARD_ROOT / "internal-runtime" / "provider-hub" / "provider_resolver.py"
 
 

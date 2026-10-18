@@ -381,6 +381,13 @@ def _identity(observed: os.stat_result) -> tuple[int, int, int]:
     )
 
 
+def _directory_identity(observed: os.stat_result) -> tuple[int, int, int]:
+    """Bind a directory object, independent of its changing entry/link count."""
+    if not stat.S_ISDIR(observed.st_mode):
+        raise ValueError("transaction root is not a directory")
+    return (int(observed.st_dev), int(observed.st_ino), stat.S_IFMT(observed.st_mode))
+
+
 def _write_descriptor_exact(descriptor: int, payload: bytes) -> None:
     os.lseek(descriptor, 0, os.SEEK_SET)
     written = 0
@@ -1091,7 +1098,7 @@ def _claim_transaction_root_no_replace(
     if (
         _is_link_or_reparse(transaction)
         or not stat.S_ISDIR(observed.st_mode)
-        or _identity(observed) != expected_identity
+        or _directory_identity(observed) != expected_identity
     ):
         raise ValueError("transaction cleanup source identity changed before claim")
     if os.name == "nt":
@@ -1156,7 +1163,7 @@ def _claim_transaction_root_no_replace(
     if (
         _is_link_or_reparse(claimed)
         or not stat.S_ISDIR(claimed_observed.st_mode)
-        or _identity(claimed_observed) != expected_identity
+        or _directory_identity(claimed_observed) != expected_identity
     ):
         raise ValueError(
             "transaction cleanup claimed an unexpected directory; preserved without deleting children"
@@ -1381,7 +1388,7 @@ def _prepare_transaction(root: Path, rows: list[dict[str, Any]]) -> tuple[Path, 
     transaction_observed = transaction.lstat()
     if _is_link_or_reparse(transaction) or not stat.S_ISDIR(transaction_observed.st_mode):
         raise ValueError("protected healthcheck transaction root is not a direct directory")
-    transaction_identity = _identity(transaction_observed)
+    transaction_identity = _directory_identity(transaction_observed)
     transaction_id = secrets.token_hex(12)
     entries = []
     for index, row in enumerate(rows):
@@ -1499,7 +1506,7 @@ def _load_transaction(root: Path) -> tuple[Path, dict[str, Any]] | None:
         or not isinstance(payload.get("transaction_root_identity"), list)
         or len(payload["transaction_root_identity"]) != 3
         or not all(isinstance(item, int) for item in payload["transaction_root_identity"])
-        or _identity(transaction.lstat()) != tuple(payload["transaction_root_identity"])
+        or _directory_identity(transaction.lstat()) != tuple(payload["transaction_root_identity"])
     ):
         raise ValueError("protected healthcheck transaction journal is invalid")
     entries = payload.get("entries")
@@ -1723,7 +1730,7 @@ def _cleanup_transaction(transaction: Path, payload: dict[str, Any]) -> list[str
         if (
             _is_link_or_reparse(tombstone)
             or not stat.S_ISDIR(current_root.st_mode)
-            or _identity(current_root) != root_identity
+            or _directory_identity(current_root) != root_identity
             or any(tombstone.iterdir())
         ):
             raise ValueError("completed transaction root identity changed")

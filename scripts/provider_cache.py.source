@@ -961,6 +961,31 @@ def _locked_rows(lock: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return result
 
 
+def selected_artifact(row: dict[str, Any]) -> dict[str, Any]:
+    """Select the current host's locked archive without changing lock identity."""
+    variants = row.get("platform_artifacts")
+    if variants is None:
+        return row
+    if not isinstance(variants, list) or not variants:
+        raise CacheError("platform artifact matrix is missing or malformed")
+    profile = _current_completeness_profile()
+    key = (profile["operating_system"], profile["architecture"])
+    seen: set[tuple[str, str]] = set()
+    selected: dict[str, Any] | None = None
+    for variant in variants:
+        if not isinstance(variant, dict):
+            raise CacheError("platform artifact row is malformed")
+        variant_key = (str(variant.get("platform") or ""), str(variant.get("architecture") or ""))
+        if not all(variant_key) or variant_key in seen:
+            raise CacheError("platform artifact matrix has missing or duplicate host identities")
+        seen.add(variant_key)
+        if variant_key == key:
+            selected = variant
+    if selected is None:
+        raise CacheError(f"no locked artifact for current host: {key[0]}/{key[1]}")
+    return {**row, **selected}
+
+
 def _repository_contract_file(relative_value: Any, expected_sha256: Any, label: str) -> Path:
     relative = Path(str(relative_value or ""))
     if not str(relative_value or "") or relative.is_absolute() or ".." in relative.parts:
@@ -1866,6 +1891,7 @@ def _source_files(source_root: Path, lock: dict[str, Any]) -> list[tuple[Path, s
     selected: list[tuple[Path, str, list[str], str]] = []
     locked_names: set[str] = set()
     for provider_id, row in rows.items():
+        row = selected_artifact(row)
         filename = str(row.get("artifact_filename") or "")
         if not filename or Path(filename).name != filename:
             raise CacheError(f"{provider_id}: locked artifact filename is not portable")
@@ -1948,9 +1974,22 @@ def _load_verified_previous(
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", expected_lock):
         raise CacheError("existing controlled cache lock identity is malformed")
     expected_owners = [{"kind": "provider-lock", "lock_digest": expected_lock}]
+    references = previous.get("references")
+    if not isinstance(references, list) or any(
+        not isinstance(row, dict)
+        or set(row) != {"kind", "provider_id", "lock_digest"}
+        or row.get("kind") != "provider"
+        or row.get("lock_digest") != expected_lock
+        or not re.fullmatch(r"[a-z][a-z0-9-]*", str(row.get("provider_id") or ""))
+        for row in references
+    ):
+        raise CacheError("existing controlled cache Provider references are malformed")
+    previous_provider_ids = [row["provider_id"] for row in references]
+    if previous_provider_ids != sorted(set(previous_provider_ids)):
+        raise CacheError("existing controlled cache Provider references are duplicated or unordered")
     expected_references = [
         {"kind": "provider", "provider_id": provider_id, "lock_digest": expected_lock}
-        for provider_id in sorted(_locked_rows(lock))
+        for provider_id in previous_provider_ids
     ]
     if (
         previous.get("owners") != expected_owners
@@ -1983,7 +2022,10 @@ def _load_verified_previous(
         and item.get("file_identity") == manifest_identity
         for item in existing_owner.get("manifest_generations", [])
     )
+    if previous_provider_ids != sorted(_locked_rows(lock)) and not generation_proven:
+        raise CacheError("existing controlled cache Provider inventory migration has no proven prior generation")
     ownership_paths_complete: dict[str, bool] = {}
+    provider_artifact_ids: set[str] = set()
     for row in rows:
         if not isinstance(row, dict):
             raise CacheError("existing controlled cache object row is malformed")
@@ -1991,6 +2033,16 @@ def _load_verified_previous(
         size = row.get("bytes")
         if not re.fullmatch(r"[0-9a-f]{64}", digest) or not isinstance(size, int) or size < 0:
             raise CacheError("existing controlled cache object identity is malformed")
+        provider_ids = row.get("provider_ids")
+        if (
+            not isinstance(provider_ids, list)
+            or any(not isinstance(value, str) for value in provider_ids)
+            or provider_ids != sorted(set(provider_ids))
+            or not set(provider_ids).issubset(previous_provider_ids)
+        ):
+            raise CacheError("existing controlled cache object Provider references are inconsistent")
+        if row.get("role") == "provider-artifact":
+            provider_artifact_ids.update(provider_ids)
         object_path = _plain_file(_object_path(cache_root, digest), cache_root)
         if object_path.stat().st_size != size or _sha256(object_path) != digest:
             raise CacheError("existing controlled cache object content cannot be proven")
@@ -2017,6 +2069,8 @@ def _load_verified_previous(
             raise CacheError("existing controlled cache object owner cannot be proven")
         logical_authorized = str(row.get("logical_path") or "") in sidecar_payload["source_logical_paths"]
         ownership_paths_complete[digest] = ownership_paths_complete.get(digest, True) and logical_authorized
+    if provider_artifact_ids != set(previous_provider_ids):
+        raise CacheError("existing controlled cache Provider inventory does not match its artifact objects")
     proven: set[str] = (
         {digest for digest, complete in ownership_paths_complete.items() if complete}
         if generation_proven
@@ -2689,6 +2743,7 @@ def load_and_verify(cache_root: Path, lock: dict[str, Any]) -> dict[str, Any]:
         retired[digest] = row
     locked = _locked_rows(lock)
     for provider_id, locked_row in locked.items():
+        locked_row = selected_artifact(locked_row)
         filename = str(locked_row.get("artifact_filename") or "")
         key = f"artifacts/{filename}"
         if key not in logical:

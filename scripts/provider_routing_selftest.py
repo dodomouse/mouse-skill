@@ -81,7 +81,22 @@ def main() -> int:
         current_user_interactions=0,
     )
     assert "wuyong-code-review" not in unrelated["optional_discoverable_skills"], unrelated
-    print(json.dumps({"status": "PASS", "cases": len(cases) + 2}, ensure_ascii=False))
+    local_cases = (
+        ("修复源码中的 normalize 函数", None, True),
+        ("", "UNDERSTAND_PROJECT", True),
+        ("", "REVIEW_DELTA", True),
+        ("", "BUILD_BUSINESS_KNOWLEDGE", False),
+        ("修正文档拼写", None, False),
+        ("只读分析源码，不写入任何文件", None, False),
+        ("分析源码但不要使用 xerj", None, False),
+        ("提交并推送", None, False),
+    )
+    for prompt, intent, expected in local_cases:
+        local = router.decide_route(user_text=prompt, task_intent=intent)["local_search_plan"]
+        assert local["enabled"] is expected, (prompt, local)
+        assert local["persistent_service"] is False and local["persistent_index"] is False, local
+        assert local["map_authority"] is False and local["install_during_task"] is False, local
+    print(json.dumps({"status": "PASS", "cases": len(cases) + 2 + len(local_cases)}, ensure_ascii=False))
     return 0
 
 

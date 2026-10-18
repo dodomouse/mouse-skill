@@ -102,10 +102,10 @@ class UninstallTests(unittest.TestCase):
         (managed / uninstall.manager.INSTALL_RECEIPT).write_text(json.dumps(receipt), encoding="utf-8")
         return managed
 
-    def modern_payloads(self, *, old_layout=False):
+    def modern_payloads(self, *, old_layout=False, provider_ids=None):
         managed = self.skills / uninstall.manager.MANAGED_DIRECTORY
         rows = []
-        for name in uninstall.manager.PROVIDER_IDS:
+        for name in provider_ids or uninstall.manager.PROVIDER_IDS:
             if name == "archify":
                 path = managed / "archify"
             elif old_layout:
@@ -452,6 +452,23 @@ class UninstallTests(unittest.TestCase):
                 self.assertTrue((managed / "archify/owned.txt").exists())
                 sentinel.unlink()
                 unrelated.rmdir()
+
+    def test_previous_four_provider_generation_is_removed_after_identity_checks(self):
+        managed, rows = self.modern_payloads(provider_ids=uninstall.manager.LEGACY_PROVIDER_IDS)
+        with mock.patch.object(uninstall.manager, "_assert_replaceable_provider_target") as validate_target:
+            result = self.execute()
+        self.assertEqual(result["exit_code"], 0, result)
+        self.assertEqual(validate_target.call_args_list, [
+            mock.call(self.skills, row["id"], Path(row["runtime_root"])) for row in rows])
+        self.assertFalse(managed.exists())
+
+    def test_unrecognized_provider_subset_is_preserved_before_payload_checks(self):
+        managed, _rows = self.modern_payloads(provider_ids=uninstall.manager.PROVIDER_IDS[1:])
+        with mock.patch.object(uninstall.manager, "_assert_replaceable_provider_target") as validate_target:
+            result = self.execute()
+        self.assertEqual(result["exit_code"], 1, result)
+        validate_target.assert_not_called()
+        self.assertTrue(managed.exists())
 
     def test_older_provider_layout_rejects_unregistered_version_siblings(self):
         old = self.skill()

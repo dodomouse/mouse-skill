@@ -91,7 +91,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
-仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。四个 Provider 全部成功后，才从公开版本注册表安装 9 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。五个 Provider 全部成功后，才从公开版本注册表安装 10 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
 
@@ -103,10 +103,13 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 | code-review-graph | `2.3.9` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10`，独立环境 |
 | CodeGraph | `1.6.2` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
 | Archify | `3.1.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
+| xerj | `1.0.0-rc.96` | [xerj-org/xerj](https://github.com/xerj-org/xerj) | 按系统和架构安装固定原生二进制，无需 Rust 工具链 |
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述四个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能。
+xerj 随标准安装交付。Wizard 在工程分析、实现、故障定位和审查需要本地检索时按需调用它。运行限定在当前工作区与任务产物目录，使用短生命周期的本地服务。缺失或失败时报告原因并回退原生搜索；普通任务不会联网补装。来源与限制见 [xerj 接入说明](external-projects/providers/xerj.md)。
+
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述五个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 
@@ -152,7 +155,7 @@ py -3 -B scripts/provider_manager.py doctor --scope user --format text
 python3 -B scripts/provider_manager.py doctor --scope user --format text
 ```
 
-从完整离线缓存安装四个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装。离线阶段发现该必需前置缺失时直接失败：
+从完整离线缓存安装五个代码智能 Provider；缓存缺项时直接失败，不会回退联网。该缓存不包含兼容依赖 CLI-Anything：全新的隔离用户目录必须先通过兼容入口联网安装并核对必需的 CLI-Anything，或者先执行一次标准联网根安装。离线阶段发现该必需前置缺失时直接失败：
 
 ```powershell
 .\install.bat --offline-cache D:\provider-cache
@@ -189,7 +192,7 @@ py -3 scripts\provider_e2e.py <SkillInstallRoot>
 py -3 -B scripts\provider_side_effect_probe.py selftest
 ```
 
-仓库还提供 `.github/workflows/provider-platform-e2e.yml`，在 `main` 推送或手动触发时安排 Windows、Ubuntu 和 macOS 的根安装、四个 Provider 实际端到端检查、交叉核对与幂等重装。工作流在安装前后用独立只读探针对比 Python/npm 全局包、进程与持久 PATH、Agent 配置、shell profile 和 Git Hook 摘要，不把安装回执自己的声明当作唯一依据。它只是远端执行入口；在 GitHub 托管运行器真正完成前，不代表三平台已经通过。
+仓库还提供 `.github/workflows/provider-platform-e2e.yml`，在 `main` 推送或手动触发时安排 Windows、Ubuntu 和 macOS 的根安装、五个 Provider 实际端到端检查、交叉核对与幂等重装。工作流在安装前后用独立只读探针对比 Python/npm 全局包、进程与持久 PATH、Agent 配置、shell profile 和 Git Hook 摘要，不把安装回执自己的声明当作唯一依据。它只是远端执行入口；在 GitHub 托管运行器真正完成前，不代表三平台已经通过。
 
 安装器不会创建分支、PR、commit、push 或发布。Codex TUI 按键配置默认只检查；修复配置必须由用户另行明确要求。
 
