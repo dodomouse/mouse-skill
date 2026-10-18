@@ -3337,7 +3337,7 @@ def _archive_provider(
         }
     if spec.provider_id == "archify":
         _validate_archify_worktree(package_root, spec)
-        if not (package_root / "package.json").is_file() and (package_root / "archify" / "package.json").is_file():
+        if (package_root / "archify" / "package.json").is_file():
             package_root = package_root / "archify"
         package = _load_json(package_root / "package.json", "Archify package metadata")
         bin_value = package.get("bin")
