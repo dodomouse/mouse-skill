@@ -105,8 +105,6 @@ Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-ac
 [`本地检索`](./references/local-search.md)；只调用安装时核对的 xerj，限制索引范围和运行预算。
 检索失败或工具缺失时报告缺口并回退原生搜索，不联网补装，不把候选结果当作地图事实或验收证据。
 
-Harness² 实验按路由自动调用[独立工具](./references/harness2-experiments.md)，核验实际退出码。
-
 Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；通用 Wizard Session Store 不构成 admission。见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
 helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动；全树≤5（含 Main）。

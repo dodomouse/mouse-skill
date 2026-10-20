@@ -1,13 +1,5 @@
 # 业务功能地图
 
-## 可选 Harness² 基准实验
-
-用户可通过 Wizard 明确启动 Harness² 原版 JobBench、LAB、WorkBuddy 实验、环境检查、
-评分、报告或无模型 Demo；通用工程任务不触发。独立工具保留两种递归模式及 OpenCode/Codex
-执行器，提供固定来源、独立实验目录和失败退出码。该能力不用于改写 Wizard 自身。
-普通安装不把它作为必需 Provider；独立安装和 `HARNESS2_TOOL_ROOT` 负责跨目录定位。
-真实模型服务、数据和费用由显式实验任务配置，本地 Demo 不能证明真实基准性能。
-
 本地图回答 Mouse Skill 当前帮助用户完成什么，以及哪些边界不能被目录缩减削弱。实现细节以
 Registry、源码、schema 和测试为准。
 

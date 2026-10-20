@@ -73,7 +73,6 @@
     ],
     "wuyong-task-resume": [],
     "wuyong-task-wizard": [
-      {"path": "wuyong-task-wizard/references/harness2-experiments.md", "load_when": "an affirmative request operates the original Harness2 benchmarks, their environment or deterministic demo; never ordinary engineering, introduction-only or integration discussions", "role": "independent pinned benchmark tool resolution, isolated experiment workspace and actual CLI invocation"},
       {"path": "wuyong-task-wizard/references/natural-prose.md", "load_when": "generating or polishing an article, technical explanation or introduction, or an explicit request to reduce formulaic AI-sounding prose; not ordinary short dialogue or verbatim/structured output", "role": "default article naturalness, read-only observations and bounded wording-revision protection"},
       {"path": "wuyong-task-wizard/references/legacy-input-normalization.md", "load_when": "an input contains a retired invocation name", "role": "legacy name normalization"},
       {"path": "wuyong-task-wizard/references/diagram-activation.md", "load_when": "a request has an affirmative diagram generation, validation, comparison or precise diagram-editing intent", "role": "diagram activation and verified Archify runtime boundary"},

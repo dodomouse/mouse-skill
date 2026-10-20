@@ -3,13 +3,6 @@
 本地图只投影当前稳定拓扑。精确名称、版本、route 和文件清单分别以公开版本 Registry、
 内部 Module Registry、capability metadata、源码和测试为准。
 
-Harness² 是独立可选的基准实验工具：`3rd-project/harness2/` 保存完整固定上游源码，
-`harness2.upstream.json` 绑定文件清单与 Git 提交；Wizard 的
-`internal-runtime/harness2-tool/` 保存校验器、独立 CLI 和测试。仓库入口
-`scripts/harness2_tool.py` 调用该 CLI，`scripts/update_harness2_snapshot.py` 维护固定快照。
-独立安装携带快照与适配器；普通 Skill copy 安装只携带适配器，通过 `HARNESS2_TOOL_ROOT`
-定位独立工具。它不属于五个必需 Provider，不新增公开 Skill 或注册内部 Module。
-
 ## 执行与领域主链
 
 ```mermaid

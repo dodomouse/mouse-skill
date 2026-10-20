@@ -3,6 +3,3 @@
 
 # Provider dependency identities bind the authored bytes on every platform.
 external-projects/locks/** text eol=lf
-
-# Preserve the pinned Harness2 snapshot byte-for-byte on every platform.
-3rd-project/harness2/** -text

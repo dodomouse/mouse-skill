@@ -2,19 +2,6 @@
 
 本目录只列当前确定性入口；字段级合同以对应 schema/README 为准。
 
-## Harness² 基准实验
-
-- 独立工具：`python scripts/harness2_tool.py status`。
-- 完整快照核验：`python scripts/update_harness2_snapshot.py verify`。
-- 无模型 Demo：`python scripts/harness2_tool.py --workspace <experiment-dir> demo -- --k 2`。
-- Windows WSL：在动作前添加 `--runtime wsl --wsl-distro Ubuntu-24.04`。
-- 原版实验：`experiment` 顺序调用 run、judge、report，三个阶段也可分别运行；参数与费用边界见
-  `wuyong-task-wizard/references/harness2-experiments.md`。
-
-源码在 `3rd-project/harness2/` 保持完整固定快照；实验依赖和结果写入独立目录。
-Wizard 按明确实验意图调用，普通任务不启动。独立安装使用 `--target-root <new-dir> install`，
-普通 Skill copy 安装需设置 `HARNESS2_TOOL_ROOT`，不改动必需 Provider 安装事务。
-
 ## 核心检查
 
 - Scope Lock：`wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py`

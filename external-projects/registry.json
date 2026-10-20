@@ -206,23 +206,6 @@
       "upstream_repo": "xerj-org/xerj",
       "upstream_url": "https://github.com/xerj-org/xerj",
       "vendor_policy": "frozen-dependency-lock-only"
-    },
-    {
-      "id": "harness2-benchmark-tool",
-      "name": "Harness2 original benchmark experiments",
-      "upstream_repo": "google-research/harness2",
-      "upstream_url": "https://github.com/google-research/harness2",
-      "last_reviewed_at": "2026-10-20",
-      "license": "Apache-2.0; bundled third-party code retains upstream licenses",
-      "related_local_skills": ["wuyong-task-wizard"],
-      "vendor_policy": "pinned-complete-source-snapshot",
-      "integration_scope": "Complete user-requested upstream snapshot with Git object and per-file integrity; optional standalone CLI and installer; explicit Wizard benchmark operations; no Wizard self-optimization or required Provider bundle changes",
-      "update_policy": [
-        "Keep the upstream snapshot unchanged with all original licenses",
-        "Verify the complete commit tree before execution or independent installation",
-        "Use scripts/update_harness2_snapshot.py for reviewed local source export; an existing different version requires separately reviewed migration",
-        "Do not start model-backed benchmarks for integration, explanation, dry-run or demo requests"
-      ]
     }
   ],
   "schema_version": 1
