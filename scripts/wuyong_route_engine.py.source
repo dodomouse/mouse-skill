@@ -1425,6 +1425,67 @@ def _local_search_plan(primary: str | None, text: str, task_intent: str | None, 
     }
 
 
+def _harness2_experiment_plan(text: str, task_intent: str | None, *, permitted: bool = True) -> dict[str, Any]:
+    """Select the optional benchmark CLI; routing itself never starts an experiment."""
+    joined = " ".join((text, task_intent or ""))
+    named = bool(re.search(r"\bharness(?:2|²)\b|Harness²|JobBench|WorkBuddy(?:-Bench)?|LAB\s*(?:基准|实验|benchmark)", joined, re.I))
+    negative = bool(re.search(
+        r"(?:不要|不用|禁止|不运行|不启动|不跑|暂不|不需要|别运行|别启动).{0,30}(?:harness|实验|基准|benchmark)|"
+        r"(?:do not|don't|without|never).{0,35}(?:run|start|launch|execute|experiment)|"
+        r"(?:harness(?:2|²)|实验|基准).{0,15}(?:不要运行|不要启动|不运行|不启动|不跑|暂不执行|暂不运行)",
+        joined, re.I))
+    discussion = bool(re.search(
+        r"介绍|解释|分析.{0,12}(?:工程|项目|harness)|有什么用|怎么用|如何|能否|是否|"
+        r"\b(?:explain|describe|what is|how to|can it|could it)\b",
+        joined, re.I))
+    integration = bool(re.search(
+        r"接入|集成|封装|拷贝|修复|调试|排查|失败.{0,10}原因|检查.{0,20}(?:原因|日志|源码)|"
+        r"(?:查看|读取|阅读|分析).{0,40}(?:日志|源码)|\b(?:view|read|inspect|analyze)\b.{0,40}\b(?:logs?|source)\b|"
+        r"(?:实现|添加|增加|编写).{0,30}(?:测试|命令|自动|调用)|复制.{0,20}(?:工程|项目)|"
+        r"\b(?:integrate|integration|implement|wrapper|copy|fix|debug|diagnose)\b", joined, re.I))
+    preview_only = bool(re.search(r"--dry-run|\bdry[- ]run\b|仅预览|只预览|预览", joined, re.I))
+    action = None
+    if named:
+        choices = (
+            ("demo", r"\bdemo\b|本地示例|离线示例"),
+            ("status", r"检查.{0,12}(?:快照|完整性|工具状态)|\bstatus\b|snapshot integrity"),
+            ("setup", r"安装.{0,20}(?:基准|依赖)|\bsetup\b"),
+            ("check", r"检查.{0,16}(?:环境|配置|依赖)|\bcheck\b"),
+            ("judge", r"评分|评测.{0,12}(?:已有|结果)|\bjudge\b"),
+            ("report", r"生成.{0,10}报告|\breport\b"),
+            ("experiment", r"运行|启动|跑(?:一|个|下|起来|\s)|执行|复现|预览|\b(?:run|start|launch|execute|reproduce|dry[- ]run)\b"),
+        )
+        for candidate, pattern in choices:
+            if re.search(pattern, joined, re.I):
+                action = candidate
+                break
+    explicit_intent = task_intent in {"harness2-experiment", "harness2-demo", "harness2-status"}
+    if explicit_intent:
+        action = str(task_intent).removeprefix("harness2-")
+    enabled = bool(permitted and action and not negative and not integration and (explicit_intent or not discussion))
+    return {
+        "enabled": enabled,
+        "tool": "harness2",
+        "action": action if enabled else None,
+        "preview_only": preview_only if enabled else False,
+        "entrypoint": "wuyong-task-wizard/internal-runtime/harness2-tool/harness2_tool.py",
+        "reference": "wuyong-task-wizard/references/harness2-experiments.md",
+        "consumer": "wizard-host-explicit-invocation",
+        "invocation_required_when_enabled": True,
+        "automatic_consumer": False,
+        "model_calls_started": False,
+        "purpose": "original-benchmark-experiments",
+        "wizard_self_optimization": False,
+        "required_provider_bundle_member": False,
+        "install_during_unrelated_task": False,
+        "disabled_reason": (
+            "policy" if not permitted else "explicit-opt-out" if negative
+            else "integration-or-discussion" if integration or discussion
+            else "no-experiment-operation" if not enabled else None
+        ),
+    }
+
+
 def _force_push_requested(text: str) -> bool:
     if _contains_any(text, FORCE_PUSH_TERMS):
         return True
@@ -1998,6 +2059,7 @@ def _route_result(
             task_intent,
         ),
         "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=risk_decision == "allow"),
+        "harness2_experiment_plan": _harness2_experiment_plan(user_text, task_intent, permitted=risk_decision == "allow"),
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
         "task_persistence_required": managed,
@@ -2214,6 +2276,7 @@ def decide_route(
         legacy_provider = _legacy_provider_requested(user_text)
         return {
             "local_search_plan": _local_search_plan(None, user_text, task_intent, permitted=False),
+            "harness2_experiment_plan": _harness2_experiment_plan(user_text, task_intent, permitted=False),
             "status": "needs-instruction-analysis",
             "primary_route_id": "",
             "required_route_skills": [],
@@ -2257,6 +2320,7 @@ def decide_route(
             return {
                 "status": "invalid",
                 "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=False),
+                "harness2_experiment_plan": _harness2_experiment_plan(user_text, task_intent, permitted=False),
                 "primary_route_id": primary,
                 "agent_context_plan": _agent_context_plan(
                     primary,

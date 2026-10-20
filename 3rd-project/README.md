@@ -2,6 +2,30 @@
 
 本目录保存随 mouse-skill 一起分发、但保持独立边界的第三方工程源码。
 
+## Harness²
+
+`harness2/` 是用户指定本地工程 `google-research/harness2` 的完整固定 Git 工作树快照，
+提交为 `1cfe254e8d25b15f37048c3730134686abe60335`，Git 树为
+`edc756a4d03a2826a248115482084a176e60e751`。114 个跟踪文件原样保留，包括文档、Demo、
+三个基准运行器及各许可证；不带 `.git`、凭据、下载数据、实验结果或本地 Wizard 归档。
+项目主体为 Apache-2.0，第三方代码保留各自许可证。
+
+独立入口 `python scripts/harness2_tool.py` 保留原版 setup/check/run/judge/report/demo/bridge，
+以及顺序执行 run → judge → report 的 `experiment`。适配只发生在快照外；
+`harness2.upstream.json` 绑定完整提交、树和每个文件的字节身份。
+
+```text
+python scripts/update_harness2_snapshot.py verify
+python scripts/harness2_tool.py status
+python scripts/harness2_tool.py --target-root <new-independent-tool-directory> install
+```
+
+本地来源同步使用 `update_harness2_snapshot.py sync --source-repo <repo> --revision <full-commit>`。
+当前只支持首次导出和核验后的同提交 no-op；升级已有快照会明确拒绝覆盖，须另行审查迁移。
+工具要求 Linux Python 3.12/3.13，Windows 可显式选定已安装 WSL 发行版。
+完整工具独立安装，不加入五个代码智能 Provider 的必需事务，也不成为新公开 Skill。
+普通 Wizard copy 安装不携带此快照，需配置 `HARNESS2_TOOL_ROOT`。
+
 ## Archify
 
 `archify/` 是 [tt-a1i/archify](https://github.com/tt-a1i/archify) 的完整 Git 工作树快照（不含 `.git` 元数据）。当前固定到：
