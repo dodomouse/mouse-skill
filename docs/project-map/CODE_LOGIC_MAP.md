@@ -59,7 +59,10 @@ Instruction Analysis 的方案讨论以事实核验为先：用户判断只作�
 每次激活都在工作目录创建
 `codex_context/wizard-sessions/<session_id>` 与
 `codex_artifact/wizard-sessions/<session_id>` pair，保存 bounded operational summary、artifact files
-及其 manifest。Store 按 immutable `created_at+session_id` 保留最新 3 组已验证 pair，且只删除 marker
+及其 manifest。每个节点完成后，Host 自动调用 `node-complete` 保存节点进度和摘要，再进入下一节点。
+Context 默认每任务 10 MiB，实际文件字节计入容量；超限裁剪最早记录并报告数量，始终保留最新状态。
+完整性有效的 v1 状态只在下一次显式 checkpoint 升级为 v2，普通查询不迁移。
+Store 按 immutable `created_at+session_id` 保留最新 3 组已验证 pair，且只删除 marker
 完整匹配的自身目录。损坏、不完整或无法验证的历史会话和 pending prune 原样保留，返回
 `history_warnings` 并排除轮换计数，不阻断新会话或健康当前会话；旧布局和 Managed canonical state
 不猜测删除。当前持久化、根/锁安全及实际清理失败由 CLI 返回 `degraded`、`persistence_status: unavailable`、

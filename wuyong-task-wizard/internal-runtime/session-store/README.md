@@ -17,7 +17,8 @@ Managed Workflow `task_id`，不建立恢复状态机，也不改变 Verificatio
     files/
 ```
 
-`current-context.md` 只保存目标、决策、进度、验证和下一步等 bounded operational summary；
+`current-context.md` 保存最新的目标、决策、进度、验证和下一步摘要。
+`state.json` 的 `progress` 按顺序保存每个节点的标识、时间和对应摘要；每个任务使用独立的 `session_id` 目录。
 不得保存 secret、raw payload 或模型私有推理。可观察的命令输出、JSON、截图等中间产物写入
 本次返回的 `files/`，checkpoint 对实际文件计算 SHA-256、大小和基础 secret scan 后更新 manifest。
 
@@ -33,6 +34,11 @@ python3 wizard_session_store.py checkpoint \
   --session-id <SESSION_ID> \
   --context-summary <BOUNDED_SUMMARY>
 
+python3 wizard_session_store.py node-complete \
+  --working-directory <WORKING_DIRECTORY> \
+  --session-id <SESSION_ID> --node-id <STABLE_NODE_ID> \
+  --context-summary <GOAL_PROGRESS_DECISIONS_VERIFICATION_NEXT_STEP>
+
 python3 wizard_session_store.py finish \
   --working-directory <WORKING_DIRECTORY> \
   --session-id <SESSION_ID> \
@@ -40,7 +46,15 @@ python3 wizard_session_store.py finish \
   --context-summary <FINAL_BOUNDED_SUMMARY>
 ```
 
-`start` 在其他任务动作前执行；用户输入边界、重要进度、验证结果和最终报告前执行 checkpoint，
+`start` 在其他任务动作前执行。Host 在每个任务节点完成后自动调用 `node-complete`，保存后再进入下一节点；无需用户另行要求保存。
+路由的 `checkpoint_trigger` 和 `checkpoint_command` 声明这一合同，由 Wizard Host 执行；CLI 不启动后台监听器。
+节点标识使用 1–128 个 ASCII 字母、数字、点、下划线或连字符，并以字母或数字开头。
+同一任务使用稳定且唯一的节点标识。
+已保留节点若以相同摘要重试，则不重复追加。使用不同摘要重试时，返回错误。
+
+新任务通过 `start` 分配新目录；helper 的节点由 Main 写入当前任务目录。节点保存不改变任务验收状态。
+用户输入边界和未完成节点的重要进度调用 `checkpoint`。
+
 Store 可用时在最终报告前用 `finish` 收口。通用归档不构成任务门禁：当前 session 的创建、checkpoint、
 finish、store 根/锁安全或实际清理失败时，CLI 返回 `status: degraded`、`persistence_status: unavailable`、
 `task_execution: continue`、`next_action: disable_session_store_for_current_task`、原始 `detail` 与
@@ -51,6 +65,22 @@ finish、store 根/锁安全或实际清理失败时，CLI 返回 `status: degra
 原子写入在目标同目录使用保留目标扩展名的临时文件，避免扩展名敏感 Windows 文件过滤层把 `.tmp`
 和 `.json/.md` 分到不同虚拟卷而触发 WinError 17。仍使用 `os.replace`；失败不降级为覆盖复制，保留
 原有完整性和路径检查。部分 checkpoint 或清理结果可能不完整，后续按历史校验处理，不伪造完成状态。
+
+## 每个任务的容量
+
+Context 默认上限为 10 MiB（10,485,760 字节），不预分配磁盘空间。
+上限统计该任务 Context 目录内持久化文件的字节，包括 marker、最新摘要、状态及进度历史。
+原子替换的临时文件不计入持久化容量；Artifact 的文件和容量独立管理。
+
+`start --max-context-bytes <bytes>` 可设置 256 KiB 至 256 MiB，之后该任务沿用此上限。
+单次安全摘要仍最多 64 KiB。容量不足时按顺序裁剪最早进度，始终保留最新一条和最新摘要。
+结果返回 `context_total_size`、`max_context_bytes`、`progress_count` 和累计 `dropped_progress_count`。
+已有的其他文件计入容量，但不自动删除。
+最新记录仍无法容纳时，在改写 checkpoint 前返回错误并降级。
+
+状态格式为 `wuyong-wizard-session-state/v2`。完整性有效的 v1 状态可只读加载，
+下一次显式 checkpoint 才升级；缺失的旧历史计入 `dropped_progress_count`，不编造旧节点。
+历史滚动裁剪不等于跨会话恢复。Managed canonical state 的合同保持独立。
 
 ## 最近三次保留合同
 

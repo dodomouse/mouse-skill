@@ -557,6 +557,92 @@ def nonblocking_archive_cases(store, working, problems, cases):
     cases.append("failed-atomic-replace-preserves-state")
 
 
+def node_progress_cases(store, working, problems, cases):
+    working.mkdir()
+    first = store.start_session(working, "First task objective and next steps")
+    second = store.start_session(working, "Second independent task")
+    other_before = tree_snapshot(session_pair(second))
+    check(first["max_context_bytes"] == 10485760, "default task quota is not 10 MiB", problems)
+    saved = store.checkpoint_session(working, first["session_id"], "Node A done; next B", node_id="a")
+    context = Path(first["context_directory"])
+    state_path = context / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    check(state["progress"][-1]["node_id"] == "a" and state["progress"][-1]["event"] == "node_completed",
+          "node progress was not saved", problems)
+    check(tree_snapshot(session_pair(second)) == other_before, "node save changed a different task", problems)
+    before = tree_snapshot(session_pair(first))
+    repeated = store.checkpoint_session(working, first["session_id"], "Node A done; next B", node_id="a")
+    check(repeated["status"] == "already_checkpointed" and tree_snapshot(session_pair(first)) == before,
+          "same node retry was not idempotent", problems)
+    expect_failure(store, lambda: store.checkpoint_session(working, first["session_id"], "changed", node_id="a"),
+                   problems, "conflicting node retry")
+    for node_id, summary in (("../escape", "safe"), ("a/b", "safe"), ("b", "password=example-secret"), ("b", None)):
+        expect_failure(store, lambda: store.checkpoint_session(working, first["session_id"], summary, node_id=node_id),
+                       problems, "unsafe or missing node context")
+    check(tree_snapshot(session_pair(first)) == before, "invalid node changed stored progress", problems)
+    args = store.build_parser().parse_args(["node-complete", "--session-id", first["session_id"],
+                                          "--node-id", "b", "--context-summary", "B done"])
+    check(args.command == "node-complete" and args.node_id == "b", "node CLI missing", problems)
+    with mock.patch.object(store, "_emit") as emit:
+        code = store.main(["node-complete", "--working-directory", str(working),
+                           "--session-id", first["session_id"], "--node-id", "b", "--context-summary", "B done"])
+    check(code == 0 and emit.call_args.args[0]["status"] == "checkpointed", "node CLI did not persist", problems)
+    cases.append("automatic-node-entrypoint-isolation-idempotency-and-safe-context")
+
+    limited_root = working / "bounded"
+    limited_root.mkdir()
+    limited = store.start_session(limited_root, "bounded task", max_context_bytes=store.MIN_CONTEXT_LIMIT)
+    limited_context = Path(limited["context_directory"])
+    for i in range(9):
+        summary = f"Node {i} completed; next node follows. " + "中文进度" * 4800
+        result = store.checkpoint_session(limited_root, limited["session_id"], summary, node_id=f"node-{i}")
+        actual = sum(p.stat().st_size for p in limited_context.rglob("*") if p.is_file())
+        check(actual == result["context_total_size"] <= store.MIN_CONTEXT_LIMIT,
+              "UTF-8 task context exceeded quota or accounting differed", problems)
+    bounded = json.loads((limited_context / "state.json").read_text(encoding="utf-8"))
+    check(bounded["dropped_progress_count"] > 0 and bounded["progress"][-1]["node_id"] == "node-8",
+          "quota did not roll oldest history while preserving latest node", problems)
+    check("中文进度" in bounded["summary"], "UTF-8 context was damaged", problems)
+    check(store.list_sessions(limited_root)["session_count"] == 1, "rolled history failed validation", problems)
+    padding = limited_context / "user-owned.bin"
+    padding.write_bytes(b"x" * store.MIN_CONTEXT_LIMIT)
+    before = tree_snapshot(session_pair(limited))
+    expect_failure(store, lambda: store.checkpoint_session(limited_root, limited["session_id"], "next", node_id="overflow"),
+                   problems, "quota overflow before mutation", error_text="quota")
+    check(tree_snapshot(session_pair(limited)) == before, "quota failure deleted files or mutated last checkpoint", problems)
+    padding.unlink()
+    store.checkpoint_session(limited_root, limited["session_id"], "finished", final_status="pass")
+    expect_failure(store, lambda: store.checkpoint_session(limited_root, limited["session_id"], "too late", node_id="late"),
+                   problems, "node update after finish")
+    cases.append("task-byte-quota-utf8-rolling-history-and-failure-preservation")
+
+    # A valid v1 archive remains readable; only an explicit checkpoint upgrades it.
+    legacy = json.loads(state_path.read_text(encoding="utf-8"))
+    for key in ("progress", "max_context_bytes", "dropped_progress_count"):
+        legacy.pop(key)
+    legacy["schema_version"] = store.LEGACY_STATE_SCHEMA
+    write_integrity_json(state_path, legacy)
+    old_bytes = state_path.read_bytes()
+    store.list_sessions(working)
+    check(state_path.read_bytes() == old_bytes, "listing silently migrated legacy state", problems)
+    store.checkpoint_session(working, first["session_id"], "legacy task next node", node_id="legacy-next")
+    upgraded = json.loads(state_path.read_text(encoding="utf-8"))
+    check(upgraded["schema_version"] == store.STATE_SCHEMA and upgraded["max_context_bytes"] == 10485760,
+          "explicit checkpoint did not upgrade v1 state", problems)
+    check(upgraded["dropped_progress_count"] == legacy["checkpoint_index"] + 1,
+          "legacy history absence was not accounted for", problems)
+    for i in range(20):
+        store.checkpoint_session(working, first["session_id"], f"Large context {i}: " + "x" * 60000, node_id=f"large-{i}")
+    check(state_path.stat().st_size > store.CONTROL_FILE_LIMIT and store.list_sessions(working)["session_count"] == 2,
+          "progress state above 1 MiB cannot be reloaded", problems)
+    corrupt = json.loads(state_path.read_text(encoding="utf-8"))
+    corrupt["progress"][-1]["summary"] = "mismatch"
+    write_integrity_json(state_path, corrupt)
+    expect_failure(store, lambda: store.checkpoint_session(working, first["session_id"], "next"), problems,
+                   "rehashed invalid progress accepted", error_text="mismatch")
+    cases.append("legacy-state-compatibility-large-history-and-progress-integrity")
+
+
 def main() -> int:
     store = load_source()
     problems: list[str] = []
@@ -750,6 +836,7 @@ def main() -> int:
         pending_prune_cases(store, working / "pending-cases", base_time, problems, cases, can_link)
         current_boundary_cases(store, working / "current-boundary-cases", base_time, problems, cases, can_link)
         nonblocking_archive_cases(store, working / "nonblocking-cases", problems, cases)
+        node_progress_cases(store, working / "node-progress-cases", problems, cases)
 
     check(SOURCE.read_bytes() == TARGET.read_bytes(), "source/runtime projection differs", problems)
     cases.append("source-projection-parity")

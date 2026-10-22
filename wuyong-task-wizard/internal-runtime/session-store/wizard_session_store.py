@@ -20,13 +20,18 @@ import uuid
 
 
 SESSION_SCHEMA = "wuyong-wizard-session/v1"
-STATE_SCHEMA = "wuyong-wizard-session-state/v1"
+STATE_SCHEMA = "wuyong-wizard-session-state/v2"
+LEGACY_STATE_SCHEMA = "wuyong-wizard-session-state/v1"
 MANIFEST_SCHEMA = "wuyong-wizard-session-artifact-manifest/v1"
 PRUNE_SCHEMA = "wuyong-wizard-session-prune-intent/v1"
 SESSION_NAMESPACE = "wizard-sessions"
 RETENTION_LIMIT = 3
 LOCK_TIMEOUT_SECONDS = 5.0
 SUMMARY_LIMIT = 64 * 1024
+DEFAULT_CONTEXT_LIMIT = 10 * 1024 * 1024
+MIN_CONTEXT_LIMIT = 256 * 1024
+MAX_CONTEXT_LIMIT = 256 * 1024 * 1024
+NODE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 CONTROL_FILE_LIMIT = 1024 * 1024
 ARTIFACT_FILE_LIMIT = 64 * 1024 * 1024
 ARTIFACT_TOTAL_LIMIT = 256 * 1024 * 1024
@@ -957,13 +962,25 @@ def _load_state(
     artifact_directory: Path,
     session_id: str,
 ) -> dict[str, Any]:
-    value = _read_json(context_directory / "state.json", label="Wizard session state")
+    encoded = _read_plain_bytes(
+        context_directory / "state.json", limit=MAX_CONTEXT_LIMIT, label="Wizard session state"
+    )
+    try:
+        value = json.loads(encoded.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SessionStoreError("Wizard session state must be UTF-8 JSON") from exc
+    if not isinstance(value, dict) or stable_json_bytes(value) != encoded:
+        raise SessionStoreError("Wizard session state is not canonical JSON")
     expected = {
         "schema_version", "session_id", "created_at", "updated_at",
         "checkpoint_index", "lifecycle_status", "final_status", "summary",
         "context_sha256", "artifact_manifest_sha256", "integrity_sha256",
     }
-    if set(value) != expected or value.get("schema_version") != STATE_SCHEMA:
+    if value.get("schema_version") == STATE_SCHEMA:
+        expected |= {"max_context_bytes", "progress", "dropped_progress_count"}
+    elif value.get("schema_version") != LEGACY_STATE_SCHEMA:
+        raise SessionStoreError("Wizard session state version is invalid")
+    if set(value) != expected:
         raise SessionStoreError("Wizard session state fields are invalid")
     _validate_integrity(value, label="Wizard session state")
     if value.get("session_id") != session_id:
@@ -1011,7 +1028,71 @@ def _load_state(
         raise SessionStoreError("Wizard session context/state digest mismatch")
     if value.get("artifact_manifest_sha256") != sha256_bytes(manifest_bytes):
         raise SessionStoreError("Wizard artifact manifest/state digest mismatch")
+    if value["schema_version"] == STATE_SCHEMA:
+        _validate_progress(value)
     return value
+
+
+def _validate_context_limit(value: Any) -> int:
+    if type(value) is not int or not MIN_CONTEXT_LIMIT <= value <= MAX_CONTEXT_LIMIT:
+        raise SessionStoreError(
+            f"max_context_bytes must be an integer in [{MIN_CONTEXT_LIMIT}, {MAX_CONTEXT_LIMIT}]"
+        )
+    return value
+
+
+def _validate_progress(state: Mapping[str, Any]) -> None:
+    _validate_context_limit(state.get("max_context_bytes"))
+    rows = state.get("progress")
+    dropped = state.get("dropped_progress_count")
+    if not isinstance(rows, list) or not rows or type(dropped) is not int or dropped < 0:
+        raise SessionStoreError("Wizard progress history is invalid")
+    if len(rows) + dropped != state["checkpoint_index"] + 1:
+        raise SessionStoreError("Wizard progress count is inconsistent")
+    previous = dropped - 1
+    previous_time = state["created_at"]
+    node_ids: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {
+            "checkpoint_index", "event", "node_id", "saved_at", "summary"
+        }:
+            raise SessionStoreError("Wizard progress entry fields are invalid")
+        index = row["checkpoint_index"]
+        if type(index) is not int or index != previous + 1 or index > state["checkpoint_index"]:
+            raise SessionStoreError("Wizard progress order is invalid")
+        previous = index
+        if row["event"] not in {"start", "checkpoint", "node_completed", "finish"}:
+            raise SessionStoreError("Wizard progress event is invalid")
+        node_id = row["node_id"]
+        if row["event"] == "node_completed":
+            if not isinstance(node_id, str) or not NODE_ID_RE.fullmatch(node_id) or node_id in node_ids:
+                raise SessionStoreError("Wizard progress node identity is invalid")
+            node_ids.add(node_id)
+        elif node_id != "":
+            raise SessionStoreError("Wizard non-node progress cannot have a node identity")
+        _parse_timestamp(row["saved_at"], label="progress saved_at")
+        if not previous_time <= row["saved_at"] <= state["updated_at"]:
+            raise SessionStoreError("Wizard progress timestamp is out of range")
+        previous_time = row["saved_at"]
+        _validate_summary(row["summary"], required=True)
+    latest = rows[-1]
+    if (latest["checkpoint_index"] != state["checkpoint_index"]
+            or latest["summary"] != state["summary"]
+            or latest["saved_at"] != state["updated_at"]
+            or (latest["event"] == "finish") != (state["lifecycle_status"] == "closed")):
+        raise SessionStoreError("Wizard latest progress/state mismatch")
+
+
+def _context_extra_size(directory: Path) -> int:
+    """Charge existing user files too, but never follow links or delete them."""
+    _validate_plain_tree(directory)
+    return sum(
+        _plain_file_stat(path, label="Wizard context file").st_size
+        for path in directory.rglob("*")
+        if path.is_file() and path not in {
+            directory / "state.json", directory / "current-context.md"
+        }
+    )
 
 
 def _commit_checkpoint(
@@ -1024,6 +1105,9 @@ def _commit_checkpoint(
     lifecycle_status: str,
     final_status: str,
     now: datetime,
+    previous_state: Mapping[str, Any] | None = None,
+    max_context_bytes: int = DEFAULT_CONTEXT_LIMIT,
+    node_id: str | None = None,
 ) -> dict[str, Any]:
     manifest = _artifact_manifest(
         str(marker["session_id"]), artifact_directory, generated_at=now
@@ -1053,9 +1137,49 @@ def _commit_checkpoint(
         final_status=final_status,
         updated_at=now,
     )
+    prior = previous_state or {}
+    limit = _validate_context_limit(prior.get("max_context_bytes", max_context_bytes))
+    progress = list(prior.get("progress", []))
+    progress.append({
+        "checkpoint_index": checkpoint_index,
+        "event": "finish" if lifecycle_status == "closed" else (
+            "node_completed" if node_id is not None else ("start" if checkpoint_index == 0 else "checkpoint")
+        ),
+        "node_id": node_id or "",
+        "saved_at": _timestamp(now),
+        "summary": summary,
+    })
+    state.pop("integrity_sha256")
+    state.update(max_context_bytes=limit, progress=progress,
+                 dropped_progress_count=prior.get("dropped_progress_count", checkpoint_index))
+    fixed_size = _context_extra_size(context_directory) + len(context_bytes)
+    state_bytes = stable_json_bytes(_with_integrity(state))
+    if fixed_size + len(state_bytes) > limit:
+        # Find the smallest removable prefix in logarithmic serializations.
+        # Re-encoding after each removed short row is quadratic at a full quota.
+        original_dropped = state["dropped_progress_count"]
+        low, high = 1, len(progress) - 1
+        fitting: tuple[int, bytes] | None = None
+        while low <= high:
+            removed = (low + high) // 2
+            state["progress"] = progress[removed:]
+            state["dropped_progress_count"] = original_dropped + removed
+            candidate = stable_json_bytes(_with_integrity(state))
+            if fixed_size + len(candidate) <= limit:
+                fitting = removed, candidate
+                high = removed - 1
+            else:
+                low = removed + 1
+        if fitting is None:
+            raise SessionStoreError("latest Wizard context exceeds the task context quota")
+        removed, state_bytes = fitting
+        progress = progress[removed:]
+        state["progress"] = progress
+        state["dropped_progress_count"] = original_dropped + removed
+    _validate_progress(state)
     _atomic_write(artifact_directory / "manifest.json", manifest_bytes)
     _atomic_write(context_directory / "current-context.md", context_bytes)
-    _atomic_write(context_directory / "state.json", stable_json_bytes(state))
+    _atomic_write(context_directory / "state.json", state_bytes)
     return {
         "checkpoint_index": checkpoint_index,
         "lifecycle_status": lifecycle_status,
@@ -1064,6 +1188,11 @@ def _commit_checkpoint(
         "artifact_total_size": manifest["total_size"],
         "context_sha256": state["context_sha256"],
         "artifact_manifest_sha256": state["artifact_manifest_sha256"],
+        "max_context_bytes": limit,
+        "context_total_size": fixed_size + len(state_bytes),
+        "progress_count": len(progress),
+        "dropped_progress_count": state["dropped_progress_count"],
+        "progress_file": str(context_directory / "state.json"),
     }
 
 
@@ -1071,9 +1200,11 @@ def start_session(
     working_directory: str | Path | None,
     context_summary: str,
     *,
+    max_context_bytes: int = DEFAULT_CONTEXT_LIMIT,
     _now: datetime | None = None,
     _nonce: str | None = None,
 ) -> dict[str, Any]:
+    max_context_bytes = _validate_context_limit(max_context_bytes)
     working = _canonical_working_directory(working_directory)
     summary = _validate_summary(context_summary, required=True)
     context_sessions, artifact_sessions = _store_roots(working)
@@ -1108,6 +1239,7 @@ def start_session(
                 lifecycle_status="active",
                 final_status="",
                 now=requested_time,
+                max_context_bytes=max_context_bytes,
             )
         except Exception:
             for directory, parent in (
@@ -1156,8 +1288,15 @@ def checkpoint_session(
     context_summary: str | None = None,
     *,
     final_status: str | None = None,
+    node_id: str | None = None,
     _now: datetime | None = None,
 ) -> dict[str, Any]:
+    if node_id is not None:
+        if not isinstance(node_id, str) or not NODE_ID_RE.fullmatch(node_id):
+            raise SessionStoreError("node_id must be a safe identifier of 1 to 128 characters")
+        if final_status is not None:
+            raise SessionStoreError("node completion cannot finish the task")
+        _validate_summary(context_summary, required=True)
     working = _canonical_working_directory(working_directory)
     safe_id = _validate_session_id(session_id)
     context_sessions, artifact_sessions = _store_roots(working)
@@ -1196,11 +1335,22 @@ def checkpoint_session(
             if context_summary is not None
             else _validate_summary(state["summary"], required=True)
         )
+        if node_id is not None:
+            for row in state.get("progress", []):
+                if row["node_id"] == node_id:
+                    if row["summary"] != summary:
+                        raise SessionStoreError("completed node already has a different context")
+                    return {
+                        "status": "already_checkpointed", "session_id": safe_id,
+                        "node_id": node_id, "checkpoint_index": state["checkpoint_index"],
+                        "history_warnings": history_warnings,
+                        "recovered_prune_session_ids": recovered_prunes,
+                    }
         lifecycle_status = "closed" if final_status is not None else "active"
         selected_final_status = str(final_status or "")
         if final_status is not None and selected_final_status not in FINAL_STATUSES:
             raise SessionStoreError("final Wizard session status is invalid")
-        now = _utc(_now)
+        now = max(_utc(_now), _parse_timestamp(state["updated_at"], label="state updated_at"))
         checkpoint = _commit_checkpoint(
             context_marker,
             context_directory,
@@ -1210,6 +1360,8 @@ def checkpoint_session(
             lifecycle_status=lifecycle_status,
             final_status=selected_final_status,
             now=now,
+            previous_state=state,
+            node_id=node_id,
         )
         return {
             "status": "finished" if final_status is not None else "checkpointed",
@@ -1270,6 +1422,13 @@ def build_parser() -> argparse.ArgumentParser:
     start = subparsers.add_parser("start")
     common(start)
     start.add_argument("--context-summary", required=True)
+    start.add_argument("--max-context-bytes", type=int, default=DEFAULT_CONTEXT_LIMIT)
+
+    node = subparsers.add_parser("node-complete", help="Save context automatically after a completed task node.")
+    common(node)
+    node.add_argument("--session-id", required=True)
+    node.add_argument("--node-id", required=True)
+    node.add_argument("--context-summary", required=True)
 
     checkpoint = subparsers.add_parser("checkpoint")
     common(checkpoint)
@@ -1291,7 +1450,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.command == "start":
-            result = start_session(args.working_directory, args.context_summary)
+            result = start_session(args.working_directory, args.context_summary,
+                                   max_context_bytes=args.max_context_bytes)
+        elif args.command == "node-complete":
+            result = checkpoint_session(args.working_directory, args.session_id,
+                                        args.context_summary, node_id=args.node_id)
         elif args.command == "checkpoint":
             result = checkpoint_session(
                 args.working_directory, args.session_id, args.context_summary

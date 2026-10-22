@@ -70,7 +70,7 @@ wizard_session_retention: 3
 每次 Wizard 激活在其他任务动作前调用本 Skill 的
 `internal-runtime/session-store/wizard_session_store.py start --working-directory <cwd> --context-summary <bounded-summary>`；
 保存目标、决策、进度、验证和下一步等 context-safe 摘要，并把可观察的中间产物写入返回的本次
-artifact `files/`。用户输入边界、重要进度与验证后执行 `checkpoint`，最终报告前执行 `finish`。
+artifact `files/`。每个节点完成后自动 `node-complete`，任务独立、Context 默认 10 MiB；详见 [Store](internal-runtime/session-store/README.md)。其他边界 `checkpoint`，最终报告前 `finish`。
 不得保存 secret、raw payload 或私有思维链。通用归档不是任务门禁：创建、checkpoint、finish、根/锁安全或清理失败时，
 CLI 返回 `status: degraded`、`persistence_status: unavailable`、`task_execution: continue` 和原始错误，退出码为 0；
 立即停用本任务后续 Store 调用及其 artifact 写入，不反复初始化、不补调 finish、不向故障/不安全路径继续写入或删除。

@@ -84,6 +84,11 @@ def assert_direct(problems: list[str], label: str, result: dict[str, Any]) -> No
             "retention_order": "created_at_then_session_id_oldest_first",
             "managed_workflow_state_separate": True,
             "failure_action": "disable_session_store_and_continue",
+            "checkpoint_trigger": "every_completed_task_node",
+            "checkpoint_command": "node-complete",
+            "checkpoint_owner": "wizard_host",
+            "default_max_context_bytes": 10485760,
+            "task_isolation": "session_id",
         },
     )
     expect(problems, f"{label} startup refs", result.get("startup_references_loaded"), 0)

@@ -37,7 +37,9 @@ snapshot 或 workflow state：
 
 每次激活都会在调用时工作目录下创建成对的
 `codex_context/wizard-sessions/<session_id>` 与
-`codex_artifact/wizard-sessions/<session_id>`。Context 只保存 bounded operational summary，
+`codex_artifact/wizard-sessions/<session_id>`。每个任务独立保存 Context，默认限额为 10 MiB。
+每个节点完成后由 Host 自动调用 `node-complete`，记录节点进度和安全摘要；超限裁剪最早记录并报告数量。
+`current-context.md` 保存最新上下文，`state.json` 保存节点历史和容量设置。
 中间产物进入本次 artifact `files/` 并由 manifest 绑定；按 `created_at + session_id` 只保留最新
 3 组。清理只作用于 marker 完整匹配的 Session Store 目录，不迁移或删除其他既有内容，也不把
 普通 session archive 冒充 Managed resume state。通用归档失败时 CLI 明确返回 `degraded`、

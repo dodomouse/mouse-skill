@@ -60,7 +60,9 @@ Instruction Analysis → Risk/Authorization → Native Execution → Verificatio
 `wuyong-task-wizard/internal-runtime/session-store/wizard_session_store.py start`，在调用时工作目录的
 `codex_context/wizard-sessions/<session_id>` 与
 `codex_artifact/wizard-sessions/<session_id>` 自动保存 bounded operational context 和可观察中间产物。
-重要边界 checkpoint，最终报告前 finish；按不可变创建顺序仅保留最新 3 组已验证 Session Store pair。
+每完成一个任务节点自动调用 `node-complete` 保存节点进度和安全上下文，再进入下一节点，无需用户提醒。
+同一任务复用独立 `session_id` 目录，Context 默认上限 10 MiB；超限裁剪最早进度并报告数量，保留最新上下文。
+其他重要边界 checkpoint，最终报告前 finish；按不可变创建顺序仅保留最新 3 组已验证 Session Store pair。
 历史损坏、不完整、身份不匹配及无法验证的 pending prune 原样保留并返回 `history_warnings`，不计入
 三组保留、不阻断新任务及有效当前会话，不自动移动、删除或伪造。其他既有目录与 Managed canonical
 state 不猜测删除。通用归档创建/checkpoint/finish、store 根/锁安全或清理失败返回 `degraded` 与

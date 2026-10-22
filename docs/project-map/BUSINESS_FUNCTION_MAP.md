@@ -16,7 +16,7 @@ archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知�
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
-| `F01` | 直接完成普通工程任务，并自动保存/轮换最近三次 bounded session context 与中间产物 | `wuyong-task-wizard` | Wizard + 未注册 Session Store |
+| `F01` | 直接完成普通工程任务，每个节点完成后自动保存进度和上下文，每任务独立且默认 10 MiB，并轮换最近三次 session archive | `wuyong-task-wizard` | Wizard + 未注册 Session Store |
 | `F02` | 恢复当前工程已持久化任务 | `wuyong-task-resume` | 仅显式恢复 |
 | `F03` | 建立/查询可复算代码地图 | `wuyong-code-map` | 仅领域意图 |
 | `F07` | 建模领域与限界上下文，设计模块/依赖，维护 Architecture Map、ADR、架构评审与渐进重构方案 | `wuyong-architecture` | 显式调用或明确架构意图；operation reference 按需加载 |
