@@ -13127,6 +13127,37 @@ def _format_text(report: dict[str, Any]) -> str:
     return json.dumps(report, ensure_ascii=True, indent=2)
 
 
+def _diagram_design_resources(args: argparse.Namespace, action: str) -> dict[str, Any] | None:
+    """Install the immutable design resources independently of executable Providers.
+
+    A completed resource installation is reusable if the Provider transaction
+    later fails. It never participates in Provider generation rollback.
+    """
+    if not args.install_skills or action not in {"install", "check", "doctor", "dry-run"}:
+        return None
+    target = _resolve_target_root(args.scope, args.target_root)
+    if target is None:
+        return None
+    script = Path(__file__).resolve().parents[1] / "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_design_resources.py"
+    spec = importlib.util.spec_from_file_location("_diagram_design_resources", script)
+    if spec is None or spec.loader is None:
+        raise ProviderError("diagram-design resource installer is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    lock_path = script.parent.parent / "templates/diagram-design-lock.json"
+    archive = None
+    if args.offline:
+        commit = json.loads(lock_path.read_text(encoding="utf-8"))["git_commit"]
+        archive = Path(args.offline_cache) / f"diagram-design-{commit}.zip"
+    try:
+        return module.install_resources(
+            target, mode={"install": "ensure", "dry-run": "plan"}.get(action, "check"),
+            archive=archive, lock_path=lock_path,
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ProviderError(f"diagram-design resources unavailable: {exc}") from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -13134,6 +13165,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.offline and not args.offline_cache:
         parser.error("--offline requires --offline-cache")
     try:
+        design_resources = _diagram_design_resources(args, action)
         if action.startswith("cache-"):
             _catalog, lock, _compatibility, _specs = load_contracts()
             raw_cache = args.cache_root or args.offline_cache
@@ -13192,6 +13224,8 @@ def main(argv: list[str] | None = None) -> int:
             }
         else:
             report = lifecycle_action(argparse.Namespace(**{**vars(args), "action": action}))
+        if design_resources is not None:
+            report["diagram_design_resources"] = design_resources
     except _CacheOperationUnavailable as exc:
         report = {
             "status": "unavailable",

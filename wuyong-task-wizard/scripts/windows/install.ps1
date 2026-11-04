@@ -145,6 +145,10 @@ function Install-ArchifyCompanion {
     $manifest = Join-Path (Join-Path $repositoryRoot "3rd-project") "archify.upstream.json"
     $arguments = @($installer, "--skills-root", $destRoot, "--source", $source, "--manifest", $manifest, "--mode", $mode)
     $python = Resolve-Python3Command
+    $designInstaller = Join-Path $skillDir "internal-modules/wuyong-diagram-designer/scripts/diagram_design_resources.py"
+    $designArguments = @($python.PrefixArgs) + @($designInstaller, "--skills-root", $destRoot, "--mode", "ensure")
+    & $python.Source @designArguments
+    if ($LASTEXITCODE -ne 0) { throw "diagram-design resource installation failed ($LASTEXITCODE)." }
     $commandArguments = @()
     $commandArguments += $python.PrefixArgs
     $commandArguments += $arguments

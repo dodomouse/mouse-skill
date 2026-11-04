@@ -33,6 +33,41 @@ def check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def provider_transaction_cli() -> list[str]:
+    """Run the real transaction CLI with unrelated resource setup mocked.
+
+    The dedicated Diagram Design integration suite verifies its real archive,
+    default orchestration and uninstall. These prepared-Provider interruption
+    fixtures must remain offline, including fresh child-process installs.
+    """
+    scripts = str(Path(manager.__file__).resolve(strict=True).parent)
+    program = (
+        "import sys\n"
+        f"sys.path.insert(0, {scripts!r})\n"
+        "import run_tracked_python\n"
+        "run_tracked_python.install_hooks()\n"
+        "from unittest import mock\n"
+        "import provider_manager as manager\n"
+        "with mock.patch.object(manager, '_diagram_design_resources', return_value=None), "
+        "mock.patch('urllib.request.urlopen', side_effect=AssertionError('transaction fixture must stay offline')):\n"
+        "    raise SystemExit(manager.main(sys.argv[1:]))\n"
+    )
+    return [sys.executable, "-B", "-c", program]
+
+
+def check_provider_cli_resource_isolation(root: Path) -> int:
+    target = root / "resource-isolation-plan"
+    result = subprocess.run(
+        [*provider_transaction_cli(), "dry-run", "--target-root", str(target), "--install-skills", "--format", "json"],
+        cwd=manager.ROOT, capture_output=True, text=True, check=False, timeout=30,
+    )
+    check(result.returncode == 0, f"offline transaction CLI harness failed: {result.stderr or result.stdout}")
+    report = json.loads(result.stdout)
+    check("diagram_design_resources" not in report, "transaction CLI harness invoked unrelated design resource setup")
+    check(not target.exists(), "transaction CLI dry-run wrote an installation target")
+    return 1
+
+
 def observe_interruption_pause(process: object, ready: Path) -> tuple[bool, float, int | None]:
     started = time.monotonic()
     deadline = started + manager.DEFAULT_TIMEOUT_SECONDS
@@ -2061,6 +2096,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="provider-manager-selftest-") as directory, test_environment():
         root = Path(directory)
+        cases += check_provider_cli_resource_isolation(root)
         cases += check_generation_upgrade(root / "generation-upgrade")
         cases += check_interruption_wait_budget(root)
         cases += check_cache_lease_contention(root)
@@ -3094,9 +3130,7 @@ def main() -> int:
         )
         verification_interrupt_process = subprocess.Popen(
             [
-                sys.executable,
-                "-B",
-                str(Path(manager.__file__).resolve(strict=True)),
+                *provider_transaction_cli(),
                 "install",
                 "--target-root",
                 str(verification_interrupt_target),
@@ -3273,9 +3307,7 @@ def main() -> int:
             next_environment["WUYONG_PROVIDER_TEST_PAUSE_FILE"] = str(next_ready)
             next_process = subprocess.Popen(
                 [
-                    sys.executable,
-                    "-B",
-                    str(Path(manager.__file__).resolve(strict=True)),
+                    *provider_transaction_cli(),
                     "install",
                     "--target-root",
                     str(verification_interrupt_target),
@@ -5672,9 +5704,7 @@ def main() -> int:
         def interrupt_command(*, pause: str, fail_at: str = "", target_root: Path | None = None) -> tuple[int, str, str]:
             target_root = target_root or interrupt_target
             argv = [
-                sys.executable,
-                "-B",
-                str(manager.ROOT / "scripts" / "provider_manager.py"),
+                *provider_transaction_cli(),
                 "install",
                 "--target-root", str(target_root),
                 "--prepared-provider-root", str(interrupt_prepared),

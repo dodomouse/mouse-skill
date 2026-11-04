@@ -18,3 +18,8 @@ Archify 默认能力包括：
 旧 `render_diagram.py` 仅用于既有 DiagramSpec 的明确兼容需求，不是新图默认后端，也不能在 Archify 失败后自动降级。DiagramSpec 与 Archify Typed IR（类型化中间表示，即引擎接受的 JSON 图形格式）是不同格式，模块不会隐式转换。旧 `.wuyong-third-party/archify` 位置保留一个兼容周期，但仍必须经过 Provider Hub 的身份核对。
 
 本模块不绑定具体业务名称。业务词只来自用户输入、可信工程资料或已有图形描述。
+
+## 默认外部设计资源
+
+Diagram Design 2.6.141 随默认安装部署为独立受管资源，为绘图提供按需设计参考。
+来源与校验、安装目录及 Archify 分工见 [接入合同](references/diagram-design-integration.md)。

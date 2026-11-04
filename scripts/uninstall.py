@@ -278,6 +278,17 @@ def _skill_reason(path: Path) -> str:
     return "用户明确授权的 wuyong 前缀技能目录，包含 SKILL.md"
 
 
+def _validate_diagram_design(path: Path) -> str:
+    module = _load_module("_uninstall_diagram_design", ROOT / "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_design_resources.py")
+    try:
+        result = module.inspect_resources(path.parent)
+    except module.ResourceError as exc:
+        raise ValueError(str(exc)) from exc
+    if {child.name for child in path.iterdir()} != {result["git_commit"]}:
+        raise ValueError("diagram-design 目录含未知或历史资源，保留整个目录")
+    return "固定 diagram-design 资源完整性及归属核对通过"
+
+
 def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
     roots = selected_roots(scope, target_root)
     rows: list[dict[str, Any]] = []
@@ -290,6 +301,8 @@ def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
                 _add(rows, path, "skill", lambda p=path: _skill_reason(p))
         managed = root / manager.MANAGED_DIRECTORY
         _add(rows, managed, "managed-providers", lambda p=managed: _validate_managed(p))
+        design = root / ".wuyong-diagram-design"
+        _add(rows, design, "diagram-design", lambda p=design: _validate_diagram_design(p))
     # Legacy dependencies have a separate canonical root, never a PATH-derived root.
     shared_reason = ""
     if roots and not target_root:

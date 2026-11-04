@@ -4,6 +4,12 @@
 
 它不是公开 Skill，也不提供第二个用户入口。只有明确的绘图、图形验证或精确编辑意图才按需加载本模块。
 
+## 外部设计参考
+
+默认安装的 Diagram Design 提供图形选型、布局、配色与 HTML/SVG 设计参考。绘图时按
+[接入合同](references/diagram-design-integration.md) 通过 `diagram_design_resources.py --mode check`
+取得已核对资源路径，再读取相关 reference；Archify 仍负责默认工程图校验与交付。
+
 ## 核心约束
 
 - 新图的默认绘制与交付由固定版本的 Archify 伴随组件（companion，即随 Wizard 安装的第三方引擎）完成；Archify 的类型化中间表示（Typed IR，即引擎接受的 JSON 图形格式）是对应的可编辑输入。
@@ -54,6 +60,7 @@ Archify 入口代理当前上游帮助中列出的全部公开顶层命令。它
 
 ## 按需读取
 
+- `references/diagram-design-integration.md`：使用默认安装的 Diagram Design 外部设计资源时读取。
 - `references/archify-integration.md`：默认绘制、交付、比较或视觉检查时读取。
 - `references/diagram-spec.md`：处理既有 DiagramSpec 或进行内部建模时读取。
 - `references/diagram-types.md`：选择图类型或节点、边语义时读取。

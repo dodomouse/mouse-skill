@@ -82,6 +82,7 @@ install_archify_companion() {
     echo "Python 3 is required to verify the Provider Hub managed Archify runtime." >&2
     exit 1
   fi
+  "$python_bin" "$skill_dir/internal-modules/wuyong-diagram-designer/scripts/diagram_design_resources.py" --skills-root "$dest_root" --mode ensure
   local repository_root
   repository_root="$(cd "$skill_dir/.." && pwd -P)"
   "$python_bin" "$skill_dir/scripts/install_archify_companion.py" \

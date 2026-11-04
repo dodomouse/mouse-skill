@@ -21,6 +21,18 @@
 
 两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
 
+## 默认 Diagram Design 资源包
+
+[cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 以 MIT 许可提供设计参考、模板与辅助脚本。
+当前固定为 2.6.141，提交 `f24d98b05e2d7a5e68c2dedfe46e5b7173f50118`。
+根安装与独立 Wizard 安装默认部署到技能根的 `.wuyong-diagram-design/<commit>`，
+不注册公开 Skill，不增加第六个 executable Provider。安装只复制已核对资源，不运行上游安装器或脚本。
+
+固定身份与逐文件摘要见 [资源 Lock](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-design-lock.json)，
+使用边界见 [Diagram Designer 接入合同](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-design-integration.md)。
+`--offline-cache` 另需 `diagram-design-<commit>.zip`；`--skip-external-dependencies` 显式跳过。
+资源独立原子安装，后续 Provider 事务失败时保留已完成资源供重试。旧版本或未知内容不会自动删除。
+
 ## mouse-skill 受管 Provider
 
 统一元数据位于：
@@ -47,7 +59,7 @@ xerj 固定为 `1.0.0-rc.96`，采用 Apache-2.0 许可证。官方来源为 [xe
 
 ### 统一隔离安装顺序
 
-标准 `install.ps1` 或 `install.sh` 对每个 Skill 安装根严格按以下顺序执行：
+Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.sh` 对每个 Skill 安装根按以下顺序执行原 Provider/Skill 事务：
 
 1. 检查安装根、Python、Node.js、实际使用的包工具、网络或离线缓存模式和并发事务。
 2. 在事务临时目录下载或读取全部固定 Provider artifact，并准备隔离环境；此时不修改正式 Provider 或公开 Skills。

@@ -206,6 +206,27 @@
       "upstream_repo": "xerj-org/xerj",
       "upstream_url": "https://github.com/xerj-org/xerj",
       "vendor_policy": "frozen-dependency-lock-only"
+    },
+    {
+      "id": "diagram-design-resources",
+      "name": "Diagram Design external design resources",
+      "upstream_repo": "cathrynlavery/diagram-design",
+      "upstream_url": "https://github.com/cathrynlavery/diagram-design",
+      "license": "MIT",
+      "last_reviewed_at": "2026-11-04",
+      "related_local_skills": [
+        "wuyong-task-wizard",
+        "wuyong-diagram-designer"
+      ],
+      "integration_scope": "Pinned external design references, assets and optional scripts installed by default outside repository; not an executable Provider or public Skill",
+      "vendor_policy": "no-vendor",
+      "upstream_audit": "upstream-audits/diagram-design.md",
+      "update_policy": [
+        "pin commit and archive/file SHA-256 before installation",
+        "preserve MIT license and upstream files without local patches",
+        "never execute upstream installation, profile, network or export commands automatically",
+        "read design references only for affirmative diagram requests"
+      ]
     }
   ],
   "schema_version": 1

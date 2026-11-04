@@ -118,7 +118,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.31.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.32.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -136,7 +136,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 0.8.0；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
+| `wuyong-diagram-designer` | 0.9.0；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
@@ -413,3 +413,10 @@ checkout 固定提交同步完整树、许可证和 bundle，并以 `3rd-project
 `scripts/update_stc_snapshot.py` 从指定本地 Git 提交更新完整快照及运行子集，
 `3rd-project/simplified-technical-chinese.upstream.json` 绑定提交、树、版本、路径、模式和内容摘要。
 上游完整工程保留原始 `SKILL.md`，该入口不进入 vendor、公开安装或路由。代码使用 MIT，规范与词表使用 CC BY 4.0。
+
+## Diagram Design 外部资源
+
+`diagram_design_resources.py` 与 `templates/diagram-design-lock.json` 由内部 Diagram Designer 持有。
+Provider Manager 的默认 Skill 安装编排先安装资源，再执行原五 Provider/Skill 事务；资源独立原子安装。
+资源位于技能根 `.wuyong-diagram-design/<commit>/`，包含原样 LICENSE 与完整 skills/diagram-design 子树。
+上游源码不进入本仓或公开 Skill Registry。模块通过校验入口获得 reference 路径，Archify 负责默认渲染。

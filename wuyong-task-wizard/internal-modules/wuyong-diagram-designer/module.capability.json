@@ -22,7 +22,7 @@
     "public_discoverable": false,
     "public_menu_visible": false,
     "role": "communication-artifact",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "notes": {
     "not_source_of_truth": [
@@ -37,7 +37,7 @@
       "Archify Typed IR for new diagram rendering and delivery",
       "DiagramSpec JSON for retained validation and stable-ID editing"
     ],
-    "summary": "Default diagram rendering and delivery through Provider Hub's verified managed Archify CLI, with legacy managed-location compatibility and retained DiagramSpec validation."
+    "summary": "Default diagram rendering and delivery through Provider Hub's verified managed Archify CLI, with legacy managed-location compatibility and retained DiagramSpec validation. Pinned Diagram Design resources are installed by default and read on demand for visual design."
   },
   "risk": {
     "command_scope": "Default execution of a Provider Hub-resolved managed Archify public CLI for rendering and delivery with caller-authorized paths; global PATH fallback is forbidden, while network, browser, and broad-output arguments require Wizard authorization. Local DiagramSpec validation and stable-ID patching remain available for retained inputs.",
@@ -107,7 +107,8 @@
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
       "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
-      "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh"
+      "bash wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/self-test.sh",
+      "python3 -B test/test_diagram_design_resources.py"
     ],
     "required_files": [
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
@@ -128,7 +129,10 @@
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_bundled_archify_entrypoint.py",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py.source",
       "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_run_bundled_archify.py",
-      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json"
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/archify-runtime-link.json",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/diagram_design_resources.py",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-design-lock.json",
+      "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-design-integration.md"
     ]
   }
 }
