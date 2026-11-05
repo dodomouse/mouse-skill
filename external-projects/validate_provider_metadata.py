@@ -100,7 +100,7 @@ HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 INTEGRITY_RE = re.compile(r"^(?:sha256:[0-9a-f]{64}|sha512-[A-Za-z0-9+/]+={0,2})$")
 NPM_SRI_RE = re.compile(r"^sha512-[A-Za-z0-9+/]+={0,2}$")
 
-GRAPHIFY_BUILD_DEPENDENCIES = [
+PYTHON_BUILD_DEPENDENCIES = [
     {
         "name": "setuptools",
         "version": "82.0.1",
@@ -621,9 +621,7 @@ def validate_payloads(
                     problems.append(
                         f"{location}.dependency_lock selected extras differ from the audited profile"
                     )
-                expected_build_dependencies = (
-                    GRAPHIFY_BUILD_DEPENDENCIES if provider_id == "graphify" else None
-                )
+                expected_build_dependencies = PYTHON_BUILD_DEPENDENCIES
                 actual_build_dependencies = dependency_lock.get("build_dependencies")
                 if actual_build_dependencies != expected_build_dependencies:
                     problems.append(
@@ -1105,6 +1103,21 @@ def run_selftest() -> int:
         if not any("xerj canonical installation contract is invalid" in problem for problem in problems):
             failures.append(f"xerj-{name}: malformed release artifact was not rejected: {problems}")
 
+    crg_build_mutations = (
+        ("missing-contract", lambda row: row.pop("build_dependencies")),
+        ("empty-contract", lambda row: row["build_dependencies"].clear()),
+        ("version-drift", lambda row: row["build_dependencies"][0].__setitem__("version", "83.0.0")),
+        ("digest-drift", lambda row: row["build_dependencies"][0].__setitem__("sha256", "0" * 64)),
+    )
+    for name, mutate in crg_build_mutations:
+        candidate_lock = copy.deepcopy(lock)
+        crg = next(row for row in candidate_lock["providers"] if row["id"] == "code-review-graph")
+        mutate(crg["dependency_lock"])
+        problems: list[str] = []
+        validate_payloads(copy.deepcopy(catalog), candidate_lock, copy.deepcopy(matrix), problems, check_paths=False)
+        if not any("build dependencies differ from the audited profile" in problem for problem in problems):
+            failures.append(f"crg-build-{name}: unaudited build dependency was not rejected: {problems}")
+
     for name, candidate_catalog, candidate_lock, candidate_matrix, expected in cases:
         problems: list[str] = []
         validate_payloads(
@@ -1167,7 +1180,7 @@ def run_selftest() -> int:
 
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + len(xerj_mutations) + 5,
+        "cases": len(cases) + len(xerj_mutations) + len(crg_build_mutations) + 5,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

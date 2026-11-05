@@ -4946,10 +4946,10 @@ def _capture_installation_snapshot(
     repository_contract_root.mkdir()
     repository_lock_target = repository_contract_root / LOCK_PATH.name
     repository_compatibility_target = repository_contract_root / COMPATIBILITY_PATH.name
-    if repository_contract_sources is None and _generation_provider_ids(active_runtime) == LEGACY_PROVIDER_IDS:
-        # A first five-Provider install upgrades the former complete group.
-        # Its retained rollback contract is the already identity-bound installed
-        # metadata, not the new repository lock that first introduces XERJ.
+    if repository_contract_sources is None:
+        # Retain the already identity-bound installed generation's contracts.
+        # A normal install may start after repository contracts have advanced,
+        # including upgrades between two complete five-Provider generations.
         repository_contract_sources = (metadata_target / LOCK_PATH.name, metadata_target / COMPATIBILITY_PATH.name)
     lock_source, compatibility_source = repository_contract_sources or (LOCK_PATH, COMPATIBILITY_PATH)
     for source, target, digest_field in (

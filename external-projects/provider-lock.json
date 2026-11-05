@@ -1,6 +1,6 @@
 {
-  "activated_at": "2026-11-05T10:32:23+08:00",
-  "lock_revision": "2026-11-05.1",
+  "activated_at": "2026-11-05T11:49:25+08:00",
+  "lock_revision": "2026-11-05.2",
   "providers": [
     {
       "activated_at": "2026-11-05T10:32:23+08:00",
@@ -59,7 +59,7 @@
       "version": "0.9.102"
     },
     {
-      "activated_at": "2026-10-08T16:10:00+08:00",
+      "activated_at": "2026-11-05T11:49:25+08:00",
       "adapter_version": "1.1.0",
       "artifact_filename": "code_review_graph-2.3.9-py3-none-any.whl",
       "artifact_kind": "pypi-wheel",
@@ -68,6 +68,15 @@
       "artifact_url_or_registry_identity": "https://files.pythonhosted.org/packages/f3/79/f76be5687b87124039255fe70de06b2f266ece877f1038d9a3d0bde4a1c2/code_review_graph-2.3.9-py3-none-any.whl",
       "audit_reference": "external-projects/providers/code-review-graph.md",
       "dependency_lock": {
+        "build_dependencies": [
+          {
+            "artifact_filename": "setuptools-82.0.1-py3-none-any.whl",
+            "artifact_url": "https://files.pythonhosted.org/packages/9d/76/f789f7a86709c6b087c5a2f52f911838cad707cc613162401badc665acfe/setuptools-82.0.1-py3-none-any.whl",
+            "name": "setuptools",
+            "sha256": "a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb",
+            "version": "82.0.1"
+          }
+        ],
         "frozen_mode_required": true,
         "kind": "wuyong-frozen-uv-lock",
         "project_manifest": "external-projects/locks/code-review-graph/pyproject.toml",

@@ -15,6 +15,17 @@ code-review-graph 是外部能力提供方（Provider，即生成审查候选而
 
 2026-10-08 从官方 Git 标签核对提交、完整树和上游清单，再核对 PyPI 轮文件 SHA-256 `sha256:908500a23f23fe05566090a2e5fce95f7f177d054090a355b46367546db5d910`。只采用正式发布标签，不追随默认分支。
 
+2026-11-05 补充固定离线构建依赖。macOS arm64 的 Python 3.14 需要从固定
+`watchdog==6.0.0` 源码包构建扩展。其 SHA-256 为
+`9ddf7c82fda3ae8e24decda1338ede66e1c99883db93711d8fb941eaa2d8c282`。
+
+该源码包没有声明 `[build-system]`，使用 setuptools，且未声明 `setup_requires`。
+固定 `setuptools==82.0.1` 轮文件即可完成离线构建；轮文件 SHA-256 为
+`a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb`。
+该版本已包含 wheel 构建能力，无须另取未固定的构建依赖。
+本机已验证离线构建和原生模块导入；其他平台的构建执行仍为 `unverified`。
+构建仍需要宿主提供 C 编译器和 macOS SDK。
+
 ## 采用范围
 
 - `capabilities`: 建立或更新结构图、变化检测、差异影响、受影响流程候选、最小审查上下文、测试缺口候选和架构概览候选。

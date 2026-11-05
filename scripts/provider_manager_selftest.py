@@ -390,6 +390,17 @@ def check_generation_upgrade(root: Path) -> int:
         old_runtime_path = target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST
         old_runtime_bytes = old_runtime_path.read_bytes()
         old_skill_version = (target / "wuyong-task-wizard/VERSION").read_bytes()
+        direct_target = root / "direct-installed"
+        direct_old = manager.install(install_args(direct_target, old_prepared))
+        direct_managed = direct_target / manager.MANAGED_DIRECTORY
+        direct_runtime = direct_managed / manager.RUNTIME_MANIFEST
+        direct_runtime_before = direct_runtime.read_bytes()
+        direct_receipt_before = (direct_managed / manager.INSTALL_RECEIPT).read_bytes()
+        direct_metadata_before = manager._tree_identity(direct_managed / "metadata")
+        check(
+            manager._generation_provider_ids(json.loads(direct_runtime_before)) == manager.PROVIDER_IDS,
+            "direct upgrade fixture does not contain the complete five-Provider generation",
+        )
         # Evolve only repository sources/contracts. The installed generation
         # stays intact, reproducing the real old-copy/new-source upgrade.
         for key, name in adapter_names.items():
@@ -455,6 +466,63 @@ def check_generation_upgrade(root: Path) -> int:
         prepared = root / "new-prepared"
         prepared.mkdir()
         make_prepared(prepared, manager.validate_contracts(catalog, new_lock, new_compatibility))
+        # A source-repository update precedes a normal copy install. Unlike
+        # candidate activation, this path has no explicit old-repository
+        # contract override: the installed generation owns its rollback data.
+        for contract_path in (manager.LOCK_PATH, manager.COMPATIBILITY_PATH):
+            installed_contract = direct_managed / "metadata" / contract_path.name
+            original_contract = installed_contract.read_bytes()
+            changed_contract = json.loads(original_contract)
+            changed_contract["tampered"] = True
+            installed_contract.write_text(json.dumps(changed_contract) + "\n", encoding="utf-8")
+            rejected_snapshot = root / ("tampered-" + contract_path.stem)
+            try:
+                manager._capture_installation_snapshot(
+                    direct_target, rejected_snapshot, new_skills,
+                    active_installation_id="tampered-contract-fixture",
+                )
+            except manager.ProviderError as exc:
+                check("metadata digest mismatch" in str(exc), "tampered installed contract failed for the wrong reason")
+            else:
+                raise AssertionError("tampered installed contract was admitted for rollback")
+            finally:
+                installed_contract.write_bytes(original_contract)
+            check(not rejected_snapshot.exists(), "tampered installed metadata created a snapshot candidate")
+        for path, content in (
+            (manager.LOCK_PATH, candidate_lock.read_bytes()),
+            (manager.COMPATIBILITY_PATH, candidate_compatibility.read_bytes()),
+        ):
+            path.write_bytes(content)
+        try:
+            manager._capture_installation_snapshot(
+                direct_target, root / "wrong-explicit-contracts", new_skills,
+                active_installation_id="wrong-explicit-contract-fixture",
+                repository_contract_sources=(manager.LOCK_PATH, manager.COMPATIBILITY_PATH),
+            )
+        except manager.ProviderError as exc:
+            check("do not bind" in str(exc), "mismatched explicit snapshot contracts failed for the wrong reason")
+        else:
+            raise AssertionError("explicit mismatched contracts silently fell back to installed metadata")
+        check(direct_runtime.read_bytes() == direct_runtime_before, "rejected contract capture changed the installed runtime")
+        direct_new = manager.install(install_args(direct_target, prepared))
+        check(direct_new["status"] == "success", "ordinary five-Provider source upgrade failed")
+        check(direct_new.get("operation") != "same-lock-no-op", "changed repository contracts were treated as a no-op")
+        retained = direct_managed / manager.PREVIOUS_INSTALL / "payload"
+        for contract_name in (manager.LOCK_PATH.name, manager.COMPATIBILITY_PATH.name):
+            check(
+                (retained / "repository-contracts" / contract_name).read_bytes()
+                == (retained / "metadata" / contract_name).read_bytes(),
+                "normal upgrade retained the new repository contract instead of the installed generation: " + contract_name,
+            )
+        check((direct_target / "wuyong-task-wizard/VERSION").read_text().strip() == original_versions["wuyong-task-wizard"], "ordinary upgrade did not install the current Skill")
+        manager.historical_rollback(rollback_args(direct_target))
+        check(direct_runtime.read_bytes() == direct_runtime_before, "ordinary upgrade rollback lost the previous runtime")
+        check((direct_managed / manager.INSTALL_RECEIPT).read_bytes() == direct_receipt_before, "ordinary upgrade rollback lost the previous receipt")
+        check(manager._tree_identity(direct_managed / "metadata") == direct_metadata_before, "ordinary upgrade rollback lost the previous metadata")
+        check((direct_target / "wuyong-task-wizard/VERSION").read_bytes() == old_skill_version, "ordinary upgrade rollback lost the previous copied Skill")
+        check(manager._active_installation(direct_target, new_skills)["installation_id"] == direct_old["installation_id"], "ordinary rollback restored an invalid generation")
+        check(json.loads(manager.LOCK_PATH.read_text(encoding="utf-8")) == old_lock, "ordinary rollback did not restore the installed generation Lock")
+        check(json.loads(manager.COMPATIBILITY_PATH.read_text(encoding="utf-8")) == old_compatibility, "ordinary rollback did not restore the installed generation Compatibility Matrix")
         candidate = root / "candidate"
         candidate.mkdir()
         def lifecycle(action, *arguments):
@@ -477,7 +545,7 @@ def check_generation_upgrade(root: Path) -> int:
         check(old_runtime_path.read_bytes() == old_runtime_bytes, "rollback did not restore the old generation runtime")
         check((target / "wuyong-task-wizard/VERSION").read_bytes() == old_skill_version, "rollback did not restore old Skill bytes")
         check(manager._active_installation(target, new_skills)["installation_id"] == old_receipt["installation_id"], "restored generation failed identity validation")
-    return 11
+    return 17
 
 
 def expect_failure(target: Path, prepared: Path, fail_at: str) -> str:

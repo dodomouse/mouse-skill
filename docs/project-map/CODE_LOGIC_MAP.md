@@ -672,6 +672,8 @@ CLI-Anything 从锁定且核对为干净的 Git 提交读取既定载荷，本�
 安装先核对清单与 active lock，再把对象物化到事务私有视图；该缓存只覆盖五个代码智能 Provider，
 不包含必需的 CLI-Anything。活动安装仍引用同一锁时清理操作保护缓存，未知
 文件或身份不符对象不猜测删除。
+Python 源码依赖需要构建时，只使用各 Provider 锁中登记的固定构建轮文件。code-review-graph 的
+watchdog 6.0.0 在 Python 3.14 上从已核对源码离线构建，使用固定 setuptools 82.0.1，不动态解析构建依赖。
 Graphify、code-review-graph 和 CodeGraph 的最终物理目录由 Provider ID 与锁条目摘要生成短名称，
 逻辑版本和来源身份仍由 runtime manifest 与 receipt 解释。Windows 前置检查在目标写入前用实际
 归档成员或保守下界分别估算最终目录与事务暂存目录，并计入锁定 Graphify 的验证 AST 缓存及原子临时
