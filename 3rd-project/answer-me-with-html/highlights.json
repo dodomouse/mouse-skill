@@ -1,28 +1,28 @@
 {
-  "version": "0.5.3",
+  "version": "0.5.11",
   "en": [
-    "Theme catalog: `am theme add comic --use` installs a theme from the website",
-    "Themes can restyle diagrams: nodes, edges, notes, highlights and shadows",
-    "Reply: see your reply laid out, and copy it from a bar at the bottom of the page"
+    "am export turns a page into an A4 PDF or PNG slices for chat apps",
+    "Write {table sort filter} after a table to sort and filter it",
+    "am video --audio-map narrates a video with your own audio files"
   ],
   "zh": [
-    "主题库：`am theme add comic --use` 从官网安装主题",
-    "主题可以改图了：节点、连线、注释框、高亮和阴影",
-    "回复：直接看到排好版的回复，在页面底部一栏一键复制"
+    "am export 把页面导出成 A4 PDF 或 PNG 切片，方便发到聊天工具",
+    "表格后面写 {table sort filter}，就能排序和筛选",
+    "am video --audio-map 用你自己的音频文件做视频旁白"
   ],
   "zh-Hant": [
-    "主題庫：`am theme add comic --use` 從官網安裝主題",
-    "主題可以改圖了：節點、連線、註解框、醒目標示和陰影",
-    "回覆：直接看到排好版的回覆，在頁面底部一欄一鍵複製"
+    "am export 把頁面匯出成 A4 PDF 或 PNG 切片，方便傳到聊天工具",
+    "表格後面寫 {table sort filter}，就能排序和篩選",
+    "am video --audio-map 用你自己的音訊檔做影片旁白"
   ],
   "ja": [
-    "テーマカタログ：`am theme add comic --use` でサイトからテーマをインストール",
-    "テーマで図も変わる：ノード、線、注記、強調、影",
-    "返信：整形された返信を確認し、ページ下部のバーからワンクリックでコピー"
+    "am export でページを A4 PDF や PNG の分割画像にしてチャットに送れます",
+    "表の直後に {table sort filter} と書くと並べ替えと絞り込みができます",
+    "am video --audio-map で手元の音声ファイルをナレーションに使えます"
   ],
   "he": [
-    "קטלוג ערכות עיצוב: `am theme add comic --use` מתקין ערכת עיצוב מהאתר",
-    "ערכת עיצוב משנה גם תרשימים: צמתים, קווים, הערות, הדגשות וצללים",
-    "תגובה: רואים את התגובה מעוצבת ומעתיקים אותה מסרגל בתחתית הדף"
+    "am export הופך עמוד ל-PDF בגודל A4 או לפרוסות PNG לאפליקציות צ'אט",
+    "כתבו {table sort filter} אחרי טבלה כדי למיין ולסנן אותה",
+    "am video --audio-map משתמש בקובצי השמע שלכם כקריינות"
   ]
 }

@@ -2932,7 +2932,11 @@ def _windows_relative_path_budget(
     # Audited lower bounds cover generated venv metadata and CodeGraph's
     # platform package even when online artifacts do not exist until Stage.
     maxima = {
-        "graphify": len("venv/Lib/site-packages/graphifyy-0.9.90.dist-info/entry_points.txt"),
+        "graphify": max(
+            (len(f"venv/Lib/site-packages/graphifyy-{spec.version}.dist-info/entry_points.txt")
+             for spec in specs if spec.provider_id == "graphify"),
+            default=len("venv/Lib/site-packages/graphifyy-0.9.102.dist-info/entry_points.txt"),
+        ),
         "code-review-graph": len("venv/Lib/site-packages/code_review_graph-2.3.9.dist-info/entry_points.txt"),
         "codegraph": len("node_modules/@colbymchenry/codegraph-win32-x64/lib/kernel/codegraph-kernel.node"),
         "archify": len("benchmarks/ordinary-model-floor/results/2026-07-26-pi-three-models-quality-first.json"),

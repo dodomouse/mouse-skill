@@ -6,20 +6,24 @@ Archify 是外部能力提供方（Provider，即接收可信图形投影并完�
 
 - `official_source`: `https://github.com/tt-a1i/archify`
 - `provider_type`: 类型化图形校验与交付
-- `locked_version`: `3.1.0`
-- `source_revision`: 正式标签 `v3.1.0`，提交 `1c2b42d660e4a7571813fb43839c79e3e9ca7720`，Git 树 `05a8194da98683b33b92e716fe4f34108cabd180`
+- `locked_version`: `3.2.0`
+- `source_revision`: 正式标签 `v3.2.0`，提交 `208acba8d412335185b2056fedf54b3405df43fb`，Git 树 `7f87451866bb04eb0fadcac4c67bdc5cf351bd73`
 - `license`: MIT
 - `runtime_requirement`: Node.js `>=18`；标准 Provider 组采用 Node.js `>=20 <25`，同时满足 CodeGraph
 - `distribution`: 固定 GitHub 提交归档；包身份位于 `archify/package.json`，命令行入口为 `archify/bin/archify.mjs`
 - `adapter`: `provider.archify`，适配器版本 `1.1.0`
 
-2026-10-14 核对[正式发布](https://github.com/tt-a1i/archify/releases/tag/v3.1.0)，标签提交由 GitHub API 核对。固定提交 ZIP 归档大小为 42,642,483 字节，SHA-256 为 `1037c59b9045873a2964827bbf55608e0478cda6801a91cc12d50c546709ebf3`。1,002 个文件、132 个目录和 90,012,334 字节源码均与 Git blob 身份一致。完整上游源码和两份 MIT 许可证原样保留；运行时没有生产 npm 依赖，开发依赖由原样 `archify/package-lock.json` 固定。
+2026-11-05 核对[正式发布](https://github.com/tt-a1i/archify/releases/tag/v3.2.0)。
+固定提交 ZIP 为 52,224,264 字节，SHA-256 为 `d6a58e5dd465993cf0fd5d7e28ac84c37b9e86a34bd9ae58bdb9cfd3ed672a84`。
+1,170 个文件、149 个目录和 102,284,146 字节源码均与 Git blob 身份一致。
+完整源码和原始许可证保留。运行时没有生产 npm 依赖。
+开发依赖由原样 `archify/package-lock.json` 固定。
 
 ## 采用范围
 
 - `capabilities`: guide、validate、deliver、visual-check 和 compare；图形类型包括 architecture、workflow、sequence、dataflow、lifecycle，架构差异采用 Before / Delta / After。
 - `installation_method`: 安装器下载固定提交归档，在事务临时目录核对路径、链接、文件集合、总大小、包身份和入口后认领受管运行目录；不调用上游 Skill 安装逻辑。
-- `runtime_network_policy`: 运行时离线，固定设置 `ARCHIFY_UPDATE_CHECK_DISABLED=1`。3.1.0 的 `deliver` 默认会启动更新检查；禁用后在启动子进程和读取缓存前返回 `update.reason=disabled`，不执行上游更新检查。
+- `runtime_network_policy`: 运行时离线，固定设置 `ARCHIFY_UPDATE_CHECK_DISABLED=1`。3.2.0 的 `deliver` 默认会启动更新检查；禁用后在启动子进程和读取缓存前返回 `update.reason=disabled`，不执行上游更新检查。
 - `background_policy`: 禁止后台服务和自动打开浏览器；需要视觉检查时只使用仓库允许的既有浏览器通道。
 - `state_paths`: Provider 运行树只读；Typed IR（类型化中间表示，即图形的结构化输入）、HTML、图片和检查回执进入当前任务的产物目录。
 - `candidate_only_boundary`: Archify 只表达 Code Map、Business Map、Architecture 或 Review delta 已提供的可信投影；图形生成成功不证明缺陷存在、变更安全、影响必然发生或代码可以合并。
@@ -33,6 +37,9 @@ Archify 是外部能力提供方（Provider，即接收可信图形投影并完�
 - `rollback_process`: 保留旧 Provider bundle 和 `.wuyong-third-party/archify` 运行清单，直到 Skills 与交叉核对成功；失败时恢复旧组合。
 - `known_limitations`: `visual-check` 需要可用的 Chrome 或 Chromium；缺少浏览器时必须如实报告未验证。新解析器至少一个兼容周期内继续识别旧 `.wuyong-third-party/archify`，但不得同时维护两份未受管复制。`install_archify_companion.py` 只为旧调用方核对已经提交的完整五 Provider 组合，不再执行单 Provider 安装。
 
-完整快照通过 `python3 -B scripts/update_archify_snapshot.py sync --ref <固定提交>` 升级，随后执行 `verify --format json`。GitHub API 限流时，可显式增加 `--source-git <本地 Git 对象库>`：升级器只读已提交对象取得完整树身份，仍下载官方固定提交归档并逐文件验证；不读取工作区未提交改动，不创建分支或引用，也不把本地未验证签名标为 GitHub 已验证。当前快照校验接受既有 2.x 兼容区间和已核对的 3.0.1、3.1.0，未来稳定版需要重新审计。
+完整快照通过 `python3 -B scripts/update_archify_snapshot.py sync --ref <固定提交>` 升级，随后执行 `verify --format json`。GitHub API 限流时，可显式增加 `--source-git <本地 Git 对象库>`：升级器只读已提交对象取得完整树身份，仍下载官方固定提交归档并逐文件验证；不读取工作区未提交改动，不创建分支或引用，也不把本地未验证签名标为 GitHub 已验证。当前快照校验接受既有 2.x 兼容区间和已核对的 3.0.1、3.1.0、3.2.0，未来稳定版需要重新审计。
 
-3.1.0 上游新增 ERD、Class、Tree、Timeline 和 Waterfall。原生核心测试已覆盖十类图形；本仓库 Provider 合同仍只登记原有五类，新增类型尚未接入自动路由。默认 Live 动画及布局变化来自上游，浏览器导出和视觉质量需另行验证。
+既有上游能力包含 ERD、Class、Tree、Timeline 和 Waterfall。原生核心测试已覆盖十类图形；本仓库 Provider 合同仍只登记原有五类，新增类型尚未接入自动路由。默认 Live 动画及布局变化来自上游，浏览器导出和视觉质量需另行验证。
+
+3.2.0 还增加 `explainer`。本轮只更新已接入命令的兼容性，不将该命令加入自动路由。
+macOS arm64 的 doctor、validate、deliver 和 provenance check 已运行；其他平台与浏览器视觉质量为 `unverified`。

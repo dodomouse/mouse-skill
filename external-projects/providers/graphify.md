@@ -6,14 +6,20 @@ Graphify 是外部能力提供方（Provider，即受内部适配器约束的候
 
 - `official_source`: `https://github.com/Graphify-Labs/graphify`
 - `provider_type`: 多来源知识图谱候选提取
-- `locked_version`: `0.9.90`
-- `source_revision`: 标签 `v0.9.90`，提交 `6996bcd3380adb02897c011847bd66350735459d`，Git 树 `756376999109d7bdba0bba90ec12be67c8e48173`
+- `locked_version`: `0.9.102`
+- `source_revision`: 标签 `v0.9.102`，提交 `59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0`，Git 树 `ce1e6aecd31230f4013c053d69d4db02c9b2e95c`
 - `license`: Apache-2.0；上游发布包还保留 `LICENSE-MIT` 与 `NOTICE`
 - `runtime_requirement`: Python `>=3.10`
 - `distribution`: PyPI 包 `graphifyy`，命令行入口为 `graphify`
-- `adapter`: `provider.graphify`，适配器版本 `1.1.2`
+- `adapter`: `provider.graphify`，适配器版本 `1.1.3`
 
-2026-10-14 核对官方最新正式发布、Git 标签提交与完整树，再核对 PyPI 轮文件 SHA-256 `sha256:2c2ccfe12f06e4439e1b34eee00ca803fa3ab2d051db3b02605494812261a6d4`。运行依赖及 `pdf`、`office`、`chinese` 三组扩展要求与前次锁定一致，保留既有冻结依赖版本。上游源码构建要求已提高到 `setuptools>=83.0.0`；本仓库安装固定轮文件，不构建 Graphify 源码，供旧版 Python 的 `jieba` 构建使用的 `setuptools==82.0.1` 固定项保持不变。
+2026-11-05 核对[正式发布](https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.102)、标签提交与完整 Git 树。
+PyPI 轮文件为 1,859,788 字节，SHA-256 为 `ee23ceb03ee7b47c6230ba2c16f02e928b11436660d5a9d4a8c14f88bf8f214b`。
+本轮同步新增核心依赖 `pyyaml>=6.0` 和 PDF 下限 `pypdf>=6.19.0`。
+冻结锁只增加所需依赖，保留其他既有版本。
+本地兼容项 `setuptools==82.0.1` 仍供旧 Python 的 `jieba` 使用；安装固定轮文件，不构建 Graphify 源码。
+macOS arm64 已验证冻结安装、发行包完整载荷身份、代码提取及中文 Markdown/PDF 桥接。
+其他平台原生执行为 `unverified`。
 
 ## 能力与安装
 
@@ -30,4 +36,4 @@ Graphify 是外部能力提供方（Provider，即受内部适配器约束的候
 - `forbidden_upstream_install_actions`: 不执行 `graphify install`，不安装上游 Skill、Hook、MCP 配置、watch 或外部数据库，也不使用全局 pip、pipx 或 `uv tool` 安装。
 - `update_process`: `check-upstream` 只报告候选。只有候选准备、兼容性测试和激活全部成功后才能更新 active lock；普通任务不联网检查或升级。
 - `rollback_process`: 保留旧 Provider 组合和运行清单，直到 Skills 安装及交叉核对成功；失败时恢复旧组合。
-- `known_limitations`: Graphify 0.9.90 的 `--code-only` 会明确跳过文档和 PDF；标准离线文档路径因此经受审查的适配器调用其本地库能力。Office 是可选的本地解析能力，不属于当前标准离线验收；跨文档语义推理仍需另行授权网络和模型后端，不能伪装成离线能力。
+- `known_limitations`: Graphify 0.9.102 的 `--code-only` 会明确跳过文档和 PDF；标准离线文档路径因此经受审查的适配器调用其本地库能力。Office 是可选的本地解析能力，不属于当前标准离线验收；跨文档语义推理仍需另行授权网络和模型后端，不能伪装成离线能力。

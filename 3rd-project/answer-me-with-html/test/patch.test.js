@@ -176,6 +176,21 @@ test('replacePanel: throws when the panel is missing or the draft is empty', () 
   assert.throws(() => replacePanel(SRC, '流程', '## A 一\na\n## B 二\nb\n'), /exactly one/);
 });
 
+test('two distinct explicit panel IDs render once each and patch by ID', () => {
+  const src = '---\ntitle: Explicit IDs\n---\n## A First\nalpha\n\n## B Second\nbeta\n';
+  const { html } = renderDoc(src);
+  assert.equal(html.match(/id="panel-A"/g)?.length, 1);
+  assert.equal(html.match(/id="panel-B"/g)?.length, 1);
+
+  const first = replacePanel(src, 'A', 'first updated\n');
+  assert.match(first, /## A First\nfirst updated/);
+  assert.match(first, /## B Second\nbeta/);
+
+  const second = replacePanel(src, 'B', '## B Second\nsecond updated\n');
+  assert.match(second, /## B Second\nsecond updated/);
+  assert.match(second, /## A First\nalpha/);
+});
+
 test('pageSettings: reads template, theme, mode and STE style back from the page', async () => {
   const { html } = renderDoc('---\ntemplate: doc\ntheme: shadcn\nmode: dark\n---\n## A 一\n文字\n');
   assert.deepEqual(pageSettings(html), { template: 'doc', theme: 'shadcn', mode: 'dark', style: '80' });
@@ -190,9 +205,9 @@ test('pageSettings: reads template, theme, mode and STE style back from the page
 test('readPage: reads back the written envelope unchanged (pages and videos, with and without voice)', async () => {
   const source = '---\ntitle: 信封 <&"\'>\n---\n## A 面板\n> 一句。\n';
   const doc = renderDoc(source, { theme: 'shadcn', mode: 'dark', template: 'doc' });
-  assert.deepEqual(readPage(doc.html), { source, video: false, template: 'doc', theme: 'shadcn', mode: 'dark', style: '80', lang: 'zh-CN', voice: undefined, voiced: false });
+  assert.deepEqual(readPage(doc.html), { source, video: false, template: 'doc', theme: 'shadcn', mode: 'dark', style: '80', lang: 'zh-CN', voice: undefined, voiced: false, scale: 1 });
   const silent = await renderVideo(source, { overrides: { theme: '3b1b' } });
-  assert.deepEqual(readPage(silent.html), { source, video: true, template: 'video', theme: '3b1b', mode: 'dark', style: '80', lang: 'zh-CN', voice: undefined, voiced: false });
+  assert.deepEqual(readPage(silent.html), { source, video: true, template: 'video', theme: '3b1b', mode: 'dark', style: '80', lang: 'zh-CN', voice: undefined, voiced: false, scale: 1 });
   const provider = { name: 'fake', voice: 'local', id: 'fake', concurrency: 1, synth: async () => new Int16Array(1600).fill(1000) };
   const voiced = await renderVideo(source, { provider });
   assert.equal(readPage(voiced.html).voiced, true);

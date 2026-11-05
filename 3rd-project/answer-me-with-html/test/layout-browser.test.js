@@ -208,6 +208,28 @@ tickets -> code: build it
 \`\`\``,
 };
 
+const SCALED = `---
+title: Scale 1.25
+cols: 3
+lang: en
+---
+## A Table
+| Option | Result |
+|---|---|
+| Page text | grows |
+| Drawing text | stays put |
+| Drawing box | grows |
+
+${fillerEn('B', 1)}
+
+## C Pipeline
+\`\`\`flow LR
+(Idea) -> spec: write it
+spec -> tickets: split it
+tickets -> code: build it
+\`\`\`
+`;
+
 // A page whose grid gets narrower once it is laid out (a stand-in for a scrollbar that appears with the new row heights), so the width
 // the layout was planned for never holds. And a page with an image inside the grid, whose late load changes panel heights.
 const UNSTABLE = {
@@ -235,6 +257,22 @@ ${fillerEn('B', 2)}
 <img alt="dot" width="20" height="20" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20'/%3E%3C/svg%3E">
 \`\`\``,
 };
+
+// A status note that is one long word with no spaces, in a box narrower than the word. A table cell would grow to the word's width
+// (the table wrapper then scrolls), so the box is a raw HTML block; the rule under test is on .am-status-text.
+const LONG_STATUS = `---
+title: Long status note
+cols: 3
+lang: en
+---
+## A Badge
+\`\`\`html
+<div id="narrow" style="width: 160px"><span class="am-status am-status--no"><span class="am-status-icon" aria-hidden="true">x</span><span class="am-status-text">https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</span></span></div>
+\`\`\`
+
+${fillerEn('B', 1)}
+${fillerEn('C', 2)}
+`;
 
 // Everything the checks need, read in the page in one call. A "row" is the set of grid children with the same top edge.
 const MEASURE = `(() => {
@@ -341,6 +379,17 @@ before(() => {
     writeFileSync(src, text);
     special[name] = render(src, name);
   }
+  // A page rendered while the config asks for a larger text scale.
+  const scaleConfig = join(tmp, 'home', 'config.json');
+  mkdirSync(join(tmp, 'home'), { recursive: true });
+  writeFileSync(scaleConfig, JSON.stringify({ scale: 1.25 }));
+  const scaled = join(tmp, 'drafts', 'scale.en.md');
+  writeFileSync(scaled, SCALED);
+  special['scale.en'] = render(scaled, 'scale.en');
+  rmSync(scaleConfig, { force: true });
+  const longStatus = join(tmp, 'drafts', 'long-status.en.md');
+  writeFileSync(longStatus, LONG_STATUS);
+  special['long-status.en'] = render(longStatus, 'long-status.en');
 });
 
 const launch = async () => {
@@ -466,6 +515,34 @@ test('e2e: resizing re-lays out the page, and a phone width restores one column'
   }
 });
 
+test('e2e: scale 1.25 grows page text, keeps the toolbar fixed, and no panel overflows', { skip: SKIP, timeout: 120000 }, async () => {
+  if (!cdp) await launch();
+  const p = special['scale.en'];
+  assert.ok(p, 'the scaled page rendered');
+  for (const width of [DESKTOP, TABLET, PHONE]) {
+    await open(p.file, width);
+    if (width > 760) await waitFor(SETTLED, `the scaled page to lay out at ${width}px`);
+    const m = await measure();
+    const fonts = await evaluate(`(() => ({
+      body: getComputedStyle(document.body).fontSize,
+      th: getComputedStyle(document.querySelector('.am-md th')).fontSize,
+      toolbar: getComputedStyle(document.querySelector('.am-toolbar .am-btn')).fontSize,
+    }))()`);
+    assert.equal(fonts.body, '17.5px', `body text at ${width}px`);
+    assert.equal(fonts.th, '13.75px', `th at ${width}px`);
+    assert.equal(fonts.toolbar, '12px', `toolbar button at ${width}px`);
+    const diagram = await evaluate(`(() => {
+      const svg = document.querySelector('.am-diagram > svg[role="img"]'); // the drawing, not the expand button's icon
+      const { width: w, height: h } = svg.viewBox.baseVal; // not a regex: in this template string a regex escape would lose its backslash
+      return { width: Number(svg.getAttribute('width')), height: Number(svg.getAttribute('height')), w, h };
+    })()`);
+    assert.equal(diagram.width, Math.ceil(diagram.w * 1.25), `diagram width at ${width}px`);
+    assert.equal(diagram.height, Math.ceil(diagram.h * 1.25), `diagram height at ${width}px`);
+    assert.deepEqual(m.clipped.filter((x) => x.includes('(panel, wide)')), [], `no panel overflows at ${width}px`);
+    assert.ok(m.pageOverflow <= 0, `the page does not scroll sideways at ${width}px`);
+  }
+});
+
 // Print: the justified widths are tied to the screen width, so printing falls back to the plain grid (never a mix of both).
 // Emulating print media tests the layout; Page.printToPDF checks that real printing goes through the same path.
 const assertPrintLayout = (where, m, ids) => {
@@ -517,9 +594,16 @@ test('e2e: printing restores the plain grid with complete panels, and screen lay
 // A cell of two or more words shown one word per line is the defect: a table panel needs the width its columns read well at.
 const STACKED_CELLS = `[...document.querySelectorAll('.am-md td')].filter((td) => {
   const words = td.textContent.trim().split(/\\s+/).length;
-  const range = document.createRange();
-  range.selectNodeContents(td);
-  const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  // Lines of text only: a box in the cell (the status badge is an inline flex box) starts above the text on its line,
+  // and a glyph from a fallback font (the badge icon) may sit a pixel or two off the text beside it.
+  const tops = [];
+  const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) if (r.width > 0) tops.push(Math.round(r.top));
+  }
+  const lines = tops.sort((a, b) => a - b).filter((top, i) => i === 0 || top - tops[i - 1] > 4).length;
   return words >= 2 && lines >= words;
 }).map((td) => td.textContent.trim())`;
 
@@ -543,6 +627,22 @@ test('e2e: a table with short cells keeps its words together on wide screens, an
   const grid = await evaluate("Math.round(document.querySelector('.am-grid').getBoundingClientRect().width)");
   assert.ok(widths.every((w) => Math.abs(w - grid) <= 1), `print: every panel takes the full row, got ${widths.join(', ')} of ${grid}`);
   await page('Emulation.setEmulatedMedia', { media: '' });
+});
+
+test('e2e: one long unbroken status note wraps inside its badge instead of sticking out', { skip: SKIP, timeout: 60000 }, async () => {
+  if (!cdp) await launch();
+  const p = special['long-status.en'];
+  for (const width of [DESKTOP, PHONE]) {
+    await open(p.file, width);
+    if (width > 760) await waitFor(SETTLED, `long-status.en to lay out at ${width}px`);
+    const box = await evaluate(`(() => {
+      const narrow = document.getElementById('narrow').getBoundingClientRect();
+      const text = document.querySelector('.am-status-text').getBoundingClientRect();
+      return { right: text.right - narrow.right, lines: Math.round(text.height / parseFloat(getComputedStyle(document.body).lineHeight)) };
+    })()`);
+    assert.ok(box.right <= 1, `@${width}px: the note ends inside its box, ${box.right}px past it`);
+    assert.ok(box.lines >= 2, `@${width}px: the note wrapped onto more than one line`);
+  }
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -55,6 +55,7 @@ _PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {('grap
                                   'metadata_sha256': '95cc1d1f9782d76c65f80a6154dcce7d6787273fe59bd60a2ec0ab158b769130',
                                   'entry_points_sha256': '1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d',
                                   'payload_sha256': 'cc8c51024bf13ed8e28f68b5f1f847cb1c81189b0c1730faa31065dad678fe3c'}}
+_PYTHON_DISTRIBUTION_IDENTITIES[('graphify', '0.9.102')] = {'distribution': 'graphifyy', 'package_root': 'graphify', 'metadata_sha256': 'a04f475653abf0cbdea24862448d0af5112300a8a49ea5ba9b8278daabf38ce7', 'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43', 'payload_sha256': 'd5dfcd071d96ff9b18a5138b23292b24818e2a3ceb552c7757a744b1106b4ca9'}
 _PYTHON_PAYLOAD_MAX_FILES = 4096
 _PYTHON_PAYLOAD_MAX_BYTES = 64 * 1024 * 1024
 _TRANSACTION_MARKERS = (
@@ -1009,7 +1010,7 @@ def _resolve_provider(
             validator = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = validator
             spec.loader.exec_module(validator)
-            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.2 || =3.1.0"}
+            pointer = {"kind": "installed_companion", "path": ".wuyong-third-party/archify", "manifest": ".wuyong-third-party/archify.upstream.json", "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify", "supported_version": ">=2.15.0,<3.0.2 || =3.1.0 || =3.2.0"}
 
             def read_legacy_manifest_bytes() -> bytes:
                 if validator._is_reparse_point(legacy_manifest) or not legacy_manifest.is_file():

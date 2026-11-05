@@ -515,7 +515,7 @@ Windows-only install-scope；Workflow Runtime、Decision Graph 与其他平台�
 
 ## 地图与外部资料
 
-四个外部 Provider 只经 Wizard 内部 Provider Hub 运行。每次请求先核对 workspace、revision、
+五个外部 Provider 只经 Wizard 内部 Provider Hub 运行。每次请求先核对 workspace、revision、
 include/exclude/no_touch、artifact root、能力、资源上限、网络/后台策略与 managed runtime 身份；runner
 使用绝对路径和参数数组执行，保存有界输出、运行回执与 Candidate Bundle。Graphify、CodeGraph 和
 code-review-graph 的输出都先进入候选层，不能直接修改 Code Map 或 Business Map，也不能把外部
@@ -525,14 +525,14 @@ code-review-graph 的输出都先进入候选层，不能直接修改 Code Map �
 空白直接目录；平台验收及恢复后的 doctor 使用该入口并核验全部产物摘要。未提供此参数的日常
 诊断继续使用退出即清理的临时目录，其临时引用不能代替可下载的验收证据。
 
-Graphify 0.9.90 的必需离线能力分成两条确定性路径：代码由公共 CLI 以 `--code-only` 提取；Markdown
+Graphify 0.9.102 的必需离线能力分成两条确定性路径：代码由公共 CLI 以 `--code-only` 提取；Markdown
 和 PDF 由仓内桥接器调用固定发行包的本地提取器，并把工作区相对路径、行定位或页码写入候选输出。
 需要模型参与的语义增强是可选能力，不参与标准安装、健康检查或离线提取的成功判定。
 
 code-review-graph 2.3.9 的 build/update 通过受管解释器调用上游结构化 API；runner 检查部分解析、
 后处理失败和并发争用，不能仅凭进程退出码将不完整建图登记为 success/current。CodeGraph 1.6.2
 的 definitions 输出保留精确节点身份及原始关系类型；普通索引不要求存在安装测试夹具的 execute 符号。
-Archify 3.1.0 握手使用原生 doctor 文本，guide 的标量置信度作为场景建议保留；运行继续关闭自动更新。
+Archify 3.2.0 握手使用原生 doctor 文本，guide 的标量置信度作为场景建议保留；运行继续关闭自动更新。
 
 Provider 升级先按上一代自身的锁、兼容矩阵、安装回执及完整载荷验证回退快照；旧 Skill 的版本和
 内容同样绑定旧安装记录。该管理核验不授予旧运行环境新的执行兼容性，普通解析仍要求当前适配器。
@@ -550,6 +550,7 @@ code-review-graph 的结构影响、CodeGraph 的精确符号上下文、两张�
 既有 Verification 能力判定。
 
 Code Map 与 Business Map 通过内部 `wuyong-graph-ir/v1` 交换稳定英文键的 Node、Edge 和增量 ChangeSet。
+Python AST 提取保留相对导入点号、导入名称和目录上下文；目标仍为未解析候选，不读取导入目标。
 Code adapter 保留 legacy 中文格式双向投影，Python 优先使用标准库 AST extractor，其他语言或语法错误
 继续作为 regex candidate fallback。Business adapter 保留 alias、same_as、conflict 与时态区间，并把引用
 到的 Code 节点投影为 namespace-safe proxy。Graph query、SQLite index 和上下文摘要都是可重建投影，

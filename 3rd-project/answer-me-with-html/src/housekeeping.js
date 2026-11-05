@@ -1,18 +1,19 @@
 // Data-directory maintenance: usage stats, am clean, cleanup notice; after a render, collects the cleanup and update notices.
 // Notices are printed only for the Agent (one line starting with "! "), which asks the user whether to act; the CLI never deletes automatically.
-import { readdirSync, lstatSync, rmSync } from 'node:fs';
+import { readdirSync, lstatSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DAY, readState, writeState } from './state.js';
 import { updateEnabled, updateHint, shouldCheckUpdate, spawnUpdateCheck } from './update.js';
 
 export const CLEAN = Object.freeze({
-  days: 30,                 // am clean deletes pages and videos older than 30 days by default
+  days: 30,                 // am clean deletes pages, videos and drafts older than 30 days by default
   bigBytes: 200 * 2 ** 20,  // notify at once above 200 MB
   staleDays: 30,            // more than 30 days since the last cleanup…
   staleBytes: 20 * 2 ** 20, // …and above 20 MB: notify
   hintEveryDays: 7,         // the same notice at most once every 7 days
 });
 const DIRS = ['pages', 'videos', 'cache'];
+const HOUR = DAY / 24;   // a serve-state .tmp file this old was left by a write that stopped
 
 // List regular files in a directory. Symlinks and unreadable entries are skipped, so stats never fail on a single file.
 function walk(dir) {
@@ -46,18 +47,34 @@ export function usage(home) {
   return { ...parts, total: DIRS.reduce((n, d) => n + parts[d].bytes, 0) };
 }
 
-// Delete pages and videos older than days, plus the whole voice cache (it can be regenerated). all: delete everything (config is kept).
-export function clean(home, { days = CLEAN.days, all = false, dryRun = false, now = Date.now() } = {}) {
+// Delete pages, videos and kept drafts (src/cli.js keepDraft) older than days, plus the whole voice cache (it can be regenerated). all: delete everything (config is kept).
+// temp: the private folder in the system temporary folder (src/home.js); its pages, videos and drafts follow the same rules.
+// The reply state of a served page (src/serve.js, serve-state/) goes with its page: a state whose page is gone cannot be restored.
+export function clean(home, { days = CLEAN.days, all = false, dryRun = false, now = Date.now(), temp } = {}) {
   const cutoff = now - days * DAY;
   const victims = [
-    ...['pages', 'videos'].flatMap((d) => walk(join(home, d)).filter((f) => all || f.mtime < cutoff)),
+    ...[home, temp].filter(Boolean).flatMap((dir) => ['pages', 'videos', 'drafts'].flatMap((d) => walk(join(dir, d)).filter((f) => all || f.mtime < cutoff))),
     ...walk(join(home, 'cache')),
   ];
+  // A state goes with its page even when the state itself was saved recently: it names a page file, so the page victims decide too.
+  const gone = new Set(walk(join(home, 'pages')).filter((f) => all || f.mtime < cutoff).map((f) => f.path));
+  const states = walk(join(home, 'serve-state')).filter((f) => {
+    // A record being written is a .tmp file (src/serve.js writeState); deleting it before its rename fails the save. One that is an
+    // hour old was left by a process that stopped mid-write, and nothing will rename it.
+    if (!f.path.endsWith('.json')) return f.mtime < now - HOUR;
+    if (all || f.mtime < cutoff) return true;
+    try {
+      const file = JSON.parse(readFileSync(f.path, 'utf8'))?.file;
+      return typeof file !== 'string' || gone.has(join(home, 'pages', file)) || !lstatSync(join(home, 'pages', file)).isFile();
+    } catch {
+      return true;
+    }
+  });
   if (!dryRun) {
-    for (const f of victims) rmSync(f.path, { force: true });
+    for (const f of [...victims, ...states]) rmSync(f.path, { force: true });
     writeState(home, { lastClean: now, lastCleanHint: null });
   }
-  return { files: victims.length, bytes: sum(victims) };
+  return { files: victims.length + states.length, bytes: sum(victims) + sum(states) };
 }
 
 export const mb = (bytes) => (bytes < 2 ** 20 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 2 ** 20).toFixed(bytes < 10 * 2 ** 20 ? 1 : 0)} MB`);
@@ -73,7 +90,7 @@ export function cleanHint(state, use, now = Date.now()) {
   const pages = `${use.pages.count} page${use.pages.count === 1 ? '' : 's'}`;
   const parts = `${pages} ${mb(use.pages.bytes)}, videos ${mb(use.videos.bytes)}, voice-over cache ${mb(use.cache.bytes)}`;
   const when = state.lastClean ? `last cleaned ${days} days ago` : 'never cleaned';
-  return `! Cleanup hint: the data directory uses ${mb(use.total)} (${parts}), ${when}. Ask the user whether to run am clean (deletes pages and videos older than ${CLEAN.days} days and empties the voice-over cache; am clean --all deletes everything).`;
+  return `! Cleanup hint: the data directory uses ${mb(use.total)} (${parts}), ${when}. Ask the user whether to run am clean (deletes pages, videos and drafts older than ${CLEAN.days} days and empties the voice-over cache; am clean --all deletes everything).`;
 }
 
 // Called after every render: record the first-use time, return the notices to print, and schedule the background version check when needed.

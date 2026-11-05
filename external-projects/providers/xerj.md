@@ -5,24 +5,26 @@ XERJ 是用 Rust 实现的本地检索引擎。上游提供全文检索、向量
 ## 固定来源
 
 - 官方项目：<https://github.com/xerj-org/xerj>。
-- 固定发行版：[v1.0.0-rc.96](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.96)，发布时间为 `2026-10-16T14:51:29Z`。
-- 标签提交：`8a97231a8ab5baf3b1aa2bb0995840c361148f43`。
-- Git 树：`485bd4db50b258a731651ca33023dd9a8fc1aaa6`。
+- 固定发行版：[v1.0.0-rc.100](https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.100)。发布时间为 `2026-10-27T14:49:15Z`。
+- 标签提交：`682d7ce072c644239cfa13ca1a9ca9a0e45d794b`。
+- Git 树：`a23af365bbf45b9512c6634b66df52744c60bf12`。
 - 许可证：Apache-2.0，原文保存于 `external-projects/locks/xerj/LICENSE`。
 - 适配器版本：`1.0.0`；最低 Wizard 版本：`4.28.0`。
 
-`rc.96` 仍是候选发布版本。GitHub 发行记录的 `prerelease=false` 不构成稳定性保证。分析时的本地源码提交为 `d878084e80e7c0e83b510cc640d6b147d5317958`；安装固定在发行标签，不使用本地工作区或 `main`。
+`rc.100` 仍是候选发布版本。GitHub 发行记录的 `prerelease=false` 不构成稳定性保证。安装固定在发行标签，不追随 `main`。
 
-2026-10-18 已下载全部 6 个受支持平台的发行包。每个包均核对了文件大小、GitHub 返回的摘要、官方 `.sha256` 文件和实际 SHA-256。解包后还测得了可执行文件的大小和 SHA-256。原始身份记录位于 `external-projects/locks/xerj/release-artifacts.json`，安装以 `provider-lock.json` 的 `platform_artifacts` 为准。
+2026-11-05 已下载全部 6 个受支持平台的发行包。每个包均核对了文件大小、GitHub 摘要和官方 `.sha256`。检查还测得了可执行文件的大小和 SHA-256，并核对了归档目录与许可证。身份记录见 `external-projects/locks/xerj/release-artifacts.json`。安装以 `provider-lock.json` 的 `platform_artifacts` 为准。
 
 | 平台 | 架构 | 固定发行包大小（字节） |
 | --- | --- | ---: |
-| macOS | arm64 | 27,970,113 |
-| macOS | x86_64 | 30,180,053 |
-| Linux（musl） | arm64 | 29,097,859 |
-| Linux（musl） | x86_64 | 31,619,012 |
-| Windows | arm64 | 28,158,210 |
-| Windows | x86_64 | 30,414,809 |
+| macOS | arm64 | 29,672,674 |
+| macOS | x86_64 | 31,821,727 |
+| Linux（musl） | arm64 | 30,887,623 |
+| Linux（musl） | x86_64 | 33,368,525 |
+| Windows | arm64 | 29,767,355 |
+| Windows | x86_64 | 32,067,986 |
+
+[rc.96 到 rc.100 的差异](https://github.com/xerj-org/xerj/compare/v1.0.0-rc.96...v1.0.0-rc.100)包含 570 个提交。上游修复了索引内存预算和取消后残留索引，并避免本机请求误走代理。上游还调整了搜索定位字段、冷查询及压缩依赖。本工程沿用词法检索参数。新增的云、语义、模型上下文协议（MCP）和会话导入命令不进入适配器。
 
 ## 安装与运行
 
@@ -40,6 +42,10 @@ Wizard 在本地代码检索有价值时调用适配器。适配器只索引经�
 
 上游 `autoindex` 的退出码 `3` 可能表示某个数据集未入库，不能当作完整成功。退出码 `4` 是预算决策请求，适配器不能自动追加 `--yes`。此版本的 `autoindex --dry-run` 仍要求节点可达，因此不能用无节点的 dry-run 宣称离线索引验收通过。
 
-macOS arm64 已运行真实发行文件的 `--version`、服务帮助、`autoindex --help` 和 `search --help`，全部退出 `0`。受管安装中的真实查询返回 `status=ok` 和 3 条候选片段，进程清理为 `complete`。其余平台的归档身份已核对，但本机未执行这些平台的二进制；执行状态为 `unverified`。平台流水线须分别验证安装、查询及进程清理。
+本次在 macOS arm64 上运行了暂存的官方发行文件。`--version`、服务帮助、`autoindex --help` 和 `search --help` 均退出 `0`。本地检索自检通过 24 项检查，并完成真实索引与查询。查询命中了目标文件，原文保持不变，进程和临时目录清理完成。本次没有修改已有安装。
+
+其余平台的归档身份已核对，但执行状态为 `unverified`。平台流水线须分别验证安装、查询及进程清理。
+
+全部归档的许可证正文均与固定来源一致。Windows 归档使用 CRLF 换行；检查按换行规范化后比较，并另存原始摘要。本次校验记录位于 `codex_artifact/upstream-update-20261105/xerj/`。无节点的 `autoindex --dry-run` 实测退出 `1`，不能视为索引验收通过。
 
 升级须重新核对固定标签、许可证、全部平台文件身份和调用合同。普通安装与普通 Wizard 任务不追随 `latest`。旧安装由安装事务保留；新组合验收失败时仍执行原有回滚规则。

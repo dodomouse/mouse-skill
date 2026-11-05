@@ -43,9 +43,11 @@ test('banned English words get a replacement, case-insensitive, multi-word phras
   assert.deepEqual(ws.map((w) => w.suggestion), ['use', 'before']);
 });
 
-test('English passive voice heuristic', () => {
-  assert.deepEqual(rules(lint('## A\nThe valve is closed by the operator.')), ['passive']);
-  assert.deepEqual(rules(lint('## A\nThe operator closes the valve.')), []);
+test('English passive voice heuristic: steps only', () => {
+  assert.deepEqual(rules(lint('## A\n1. The valve is closed by the operator.')), ['passive']);
+  assert.deepEqual(rules(lint('## A\n1. Close the valve.')), []);
+  assert.deepEqual(rules(lint('## A\nThe valve is closed by the operator.')), [], 'descriptions may use the passive');
+  assert.deepEqual(rules(lint('## A\n- The valve is closed by the operator.')), [], 'unordered lists are descriptions');
 });
 
 test('Chinese light verbs: `进行优化` → `优化`; `进行中` is not flagged', () => {
@@ -62,6 +64,13 @@ test('Chinese chained `的` and clichés', () => {
   assert.deepEqual(rules(lint('## A\n这一步至关重要。')), ['cliche']);
 });
 
+test('Chinese opening and closing filler', () => {
+  assert.deepEqual(rules(lint('## A\n下面我来介绍缓存。')), ['cliche']);
+  assert.deepEqual(rules(lint('## A\n希望对你有帮助。')), ['cliche']);
+  assert.deepEqual(rules(lint('## A\n总的来说，缓存命中率偏低。')), ['cliche']);
+  assert.deepEqual(rules(lint('## A\n下面的表格列出结果。')), [], 'a plain "below" is not filler');
+});
+
 test('skipped: code, inline code, strikethrough, no-status rows, headings, components', () => {
   const src = `## A
 \`\`\`python
@@ -76,6 +85,17 @@ utilize = 1
 [Utilize]{!Not approved} the tool.
 \`\`\``;
   assert.deepEqual(lint(src), []);
+});
+
+test('quotations are evidence: their text is not checked, the draft around them is', () => {
+  const quote = '"We utilize the legacy cache in order to leverage the old pool and this sentence is deliberately long enough to break the limit."';
+  assert.deepEqual(rules(lint(`## A\nThe reviewer wrote: ${quote}`)), []);
+  assert.deepEqual(rules(lint(`## A\nUtilize the tool. The reviewer wrote: ${quote}`)), ['word']);
+  assert.deepEqual(rules(lint('## A\n他说：「我们进行优化，综上所述，这一步至关重要，而且尽快登陆系统。」')), [], 'CJK quotes are skipped too');
+  assert.deepEqual(rules(lint(`## A\n"One. Two. Three. Four. Five. Six. Seven."`)), [], 'sentences inside a quote do not count for paragraph-length');
+  assert.deepEqual(rules(lint('## A\n1. The valve is closed by the operator: "the pump is started by hand".')), ['passive'], 'the step around the quote is still checked');
+  assert.deepEqual(rules(lint('## A\n“Utilize the tool “quoted text” here.')), ['word'], 'an unbalanced opening quote does not hide the prose before a later pair');
+  assert.deepEqual(rules(lint('## A\n`"` Utilize the tool. `"`')), ['word'], 'quote marks inside inline code do not pair with each other across prose');
 });
 
 test('status cells followed by inline code agree with the render: no rows skipped, ok/warn prefix stripped', () => {
@@ -142,7 +162,7 @@ test('messages: paragraph length names the count and the limit', () => {
 });
 
 test('messages: passive voice quotes the verb phrase', () => {
-  const [w] = lint('## A\nThe valve is closed by the operator.');
+  const [w] = lint('## A\n1. The valve is closed by the operator.');
   assert.deepEqual([w.message, w.suggestion], ['possible passive voice: "is closed"', 'use active voice']);
 });
 

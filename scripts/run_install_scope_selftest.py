@@ -149,7 +149,7 @@ def run_install(
 
 
 def write_bootstrap_recorder(tmpdir: Path) -> tuple[Path, dict[str, str]]:
-    """Record the real root-to-Manager CLI contract without installing Providers."""
+    """Record the root-to-Manager CLI without installing Providers or resources."""
     recorder_path = tmpdir / "bootstrap-recorder.py"
     record_path = tmpdir / "bootstrap-record.json"
     bin_dir = tmpdir / "recorder-bin"
@@ -161,6 +161,7 @@ import importlib.util
 import json
 import os
 import sys
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -180,7 +181,9 @@ events = {
     "target": str(target),
     "argv": forwarded,
     "install_calls": [],
+    "design_resource_calls": [],
     "subprocess_calls": [],
+    "network_calls": [],
     "codex_home": os.environ["CODEX_HOME"],
     "home": os.environ["HOME"],
 }
@@ -192,17 +195,48 @@ def record_install(args):
     events["optional_legacy_providers"] = [row["id"] for row in manifest["providers"] if not row["required"]]
     return {"status": "fixture-only", "install_performed": False}
 
+def record_design_resources(args, action):
+    events["design_resource_calls"].append({
+        "action": action,
+        "scope": args.scope,
+        "target_root": args.target_root,
+        "install_skills": args.install_skills,
+        "offline": args.offline,
+        "offline_cache": args.offline_cache,
+    })
+    return {"status": "fixture-only", "install_performed": False}
+
 def reject_subprocess(argv, *args, **kwargs):
     events["subprocess_calls"].append(str(argv))
     raise AssertionError("scope CLI recorder must not execute any Provider or installer subprocess")
+
+def reject_network(request, *args, **kwargs):
+    events["network_calls"].append(getattr(request, "full_url", str(request)))
+    raise AssertionError("scope CLI recorder must not access the network")
 
 sys.argv = [str(target), *forwarded]
 main_exit_code = 97
 error = ""
 try:
     with mock.patch.object(module, "install", record_install), \
-         mock.patch.object(module.subprocess, "Popen", reject_subprocess):
-        main_exit_code = module.main()
+         mock.patch.object(module.subprocess, "Popen", reject_subprocess), \
+         mock.patch.object(urllib.request, "urlopen", reject_network):
+        # Prove a missing resource mock fails before performing network I/O.
+        negative_root = Path(os.environ["WUYONG_TEST_BOOTSTRAP_RECORD"]).resolve().parent / "network-negative-control"
+        negative_args = module.build_parser().parse_args([
+            "--install-skills", "--target-root", str(negative_root),
+        ])
+        try:
+            module._diagram_design_resources(negative_args, "install")
+        except AssertionError as exc:
+            events["network_guard_negative_control"] = {
+                "error": str(exc), "network_calls": list(events["network_calls"]),
+            }
+        else:
+            raise AssertionError("scope CLI network negative control did not reject a real resource request")
+        events["network_calls"].clear()
+        with mock.patch.object(module, "_diagram_design_resources", record_design_resources):
+            main_exit_code = module.main()
 except BaseException as exc:
     error = f"{type(exc).__name__}: {exc}"
 events["main_exit_code"] = main_exit_code
@@ -731,6 +765,13 @@ def case_default_root_installer_selects_only_active_legacy_provider() -> None:
         )
         assert_true("--provider" not in record["argv"], "default root install must not select an optional provider")
         assert_true(len(record["install_calls"]) == 1, f"root install must dispatch Manager install exactly once: {record}")
+        assert_true(
+            record["design_resource_calls"] == [{
+                "action": "install", "scope": "user", "target_root": None,
+                "install_skills": True, "offline": False, "offline_cache": None,
+            }],
+            f"root install must request the default Diagram Design resource action: {record}",
+        )
         parsed = record["install_calls"][0]
         assert_true(
             parsed["mode"] == "ensure" and parsed["scope"] == "user" and parsed["install_skills"] is True
@@ -745,6 +786,14 @@ def case_default_root_installer_selects_only_active_legacy_provider() -> None:
             not record["subprocess_calls"],
             f"scope CLI fixture must not install Providers or execute their runtimes: {record}",
         )
+        negative = record["network_guard_negative_control"]
+        assert_true(
+            negative["error"] == "scope CLI recorder must not access the network"
+            and len(negative["network_calls"]) == 1
+            and negative["network_calls"][0].startswith("https://codeload.github.com/cathrynlavery/diagram-design/zip/"),
+            f"scope CLI fixture must reject an unmocked resource download: {record}",
+        )
+        assert_true(not record["network_calls"], f"scope CLI fixture attempted network access: {record}")
         assert_true(
             record["home"] == str(tmpdir / "home")
             and record["codex_home"] == str(tmpdir / "codex-home"),
@@ -753,6 +802,10 @@ def case_default_root_installer_selects_only_active_legacy_provider() -> None:
         assert_true(
             not (tmpdir / "codex-home" / "external-providers").exists(),
             "default root install must not materialize retired provider environments",
+        )
+        assert_true(
+            not (tmpdir / "home" / ".agents" / "skills" / ".wuyong-diagram-design").exists(),
+            "root-to-Manager CLI recorder must not install Diagram Design resources",
         )
         assert_no_wuyong_skills(
             tmpdir / "home" / ".agents" / "skills",

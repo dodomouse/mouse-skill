@@ -1,6 +1,6 @@
 // Video draft → single-file player page. Visuals reuse page components; the timeline comes from each narration line's audio duration (or estimated duration);
 // render(t) in the player page is deterministic: the same moment always draws the same frame, and MP4 export calls it frame by frame.
-import { renderBlocks, LintError, timestamp, hasDelta } from '../render.js';
+import { renderBlocks, LintError, timestamp, hasDelta, hasChart } from '../render.js';
 import { resolveLanguage, detectLang } from '../language.js';
 import { videoCss } from '../themes/index.js';
 import { BUILTIN, AUTO, pickTheme } from '../themes/registry.js';
@@ -9,7 +9,8 @@ import { esc } from '../svg/text.js';
 import { VERSION, VIDEO_JS, VIDEO_EXPORT_JS, VIDEO_MUX_JS } from '../assets.js';
 import { rootTag, audioTag, sourceTag } from '../page.js';
 import { parseVideo, buildTimeline, estimateSeconds, allBeats } from './script.js';
-import { CHOICES, ParseError, applyOverrides } from '../parse.js';
+import { CHOICES, ParseError, raiseAll, applyOverrides } from '../parse.js';
+import { cspMeta } from '../csp.js';
 import { synthAll, mixTrack, SAMPLE_RATE } from './tts.js';
 
 // When provider is null, only captions are produced and durations are estimated from word count. A line whose language the
@@ -39,7 +40,9 @@ export async function renderVideo(source, { provider = null, cacheDir, defaults 
   const wav = clips?.some(Boolean) ? mixTrack(clips, flat.map((b) => b.start), timeline.duration) : null;
 
   const stats = { panels: video.scenes.length, components: {}, componentWarnings: [], htmlWarnings: [] };
-  const scenesHtml = renderScenes(video, meta, timeline, { seq: 0, stats, ui: language.ui, dir: language.dir, video: true }, language.videoUi);
+  const errors = [];
+  const scenesHtml = renderScenes(video, meta, timeline, { seq: 0, stats, errors, ui: language.ui, dir: language.dir, video: true }, language.videoUi);
+  raiseAll(errors);
   const html = shell({ meta, language, scenesHtml, data: playerData(video, meta, timeline), wav, voice: wav ? provider.voice : undefined, source, embedded: themes.embedFor(meta.theme, 'video') });
   return { html, wav, warnings, stats, meta, language, duration: timeline.duration, beats: beats.length, captionsOnly };
 }
@@ -126,6 +129,11 @@ function sheetFrame() {
   return `<div class="amv-sheet" aria-hidden="true">${ruler('top', nums)}${ruler('bottom', nums)}${ruler('left', letters)}${ruler('right', letters)}</div>`;
 }
 
+// The three inline scripts, as the browser reads them: the policy pins a hash of exactly this text.
+const MUX_SCRIPT = `\n${VIDEO_MUX_JS}`;
+const EXPORT_SCRIPT = `\n${VIDEO_EXPORT_JS}`;
+const PLAYER_SCRIPT = `\n${VIDEO_JS}`;
+
 function shell({ meta, language, scenesHtml, data, wav, voice, source, embedded }) {
   const ui = language.videoUi;
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
@@ -133,11 +141,12 @@ function shell({ meta, language, scenesHtml, data, wav, voice, source, embedded 
 ${rootTag({ lang: language.htmlLang, dir: language.dir, theme: meta.theme, mode: embedded.find((t) => t.name === meta.theme).mode ?? (meta.mode === 'dark' ? 'dark' : 'light'), style: meta.style, voice, video: true })}
 <head>
 <meta charset="utf-8">
+${cspMeta([MUX_SCRIPT, EXPORT_SCRIPT, PLAYER_SCRIPT])}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="Answer me with HTML ${VERSION}">
 <title>${esc(meta.title || 'Answer me with HTML')}</title>
 <style>
-${videoCss(embedded, { diff: scenesHtml.includes('class="am-codeblock am-codeblock--diff"'), delta: hasDelta(scenesHtml), rtl: language.dir === 'rtl' })}
+${videoCss(embedded, { diff: scenesHtml.includes('class="am-codeblock am-codeblock--diff"'), delta: hasDelta(scenesHtml), rtl: language.dir === 'rtl', chart: hasChart(scenesHtml) })}
 </style>
 </head>
 <body>
@@ -164,12 +173,9 @@ ${scenesHtml}
 <script type="application/json" id="amv-data">${json}</script>
 ${wav ? audioTag(wav) : ''}
 ${sourceTag(source)}
-<script>
-${VIDEO_MUX_JS}</script>
-<script>
-${VIDEO_EXPORT_JS}</script>
-<script>
-${VIDEO_JS}</script>
+<script>${MUX_SCRIPT}</script>
+<script>${EXPORT_SCRIPT}</script>
+<script>${PLAYER_SCRIPT}</script>
 </body>
 </html>
 `;

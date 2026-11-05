@@ -58,7 +58,7 @@
         "DRAW_BEHAVIOR",
         "DRAW_ARCHITECTURE_DELTA"
       ],
-      "version": "0.9.0",
+      "version": "0.9.1",
       "wizard_branches": [
         "diagram",
         "DRAW_ARCHITECTURE",

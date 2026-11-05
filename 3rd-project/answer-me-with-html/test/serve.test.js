@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, statSync, existsSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, statSync, existsSync, rmSync, readFileSync, renameSync, readdirSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -11,7 +11,9 @@ import { uptime } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.js';
 import { clean } from '../src/housekeeping.js';
-import { pageToken, pageLink, validFileName, startServer, serveLink, ServeError, SANDBOX } from '../src/serve.js';
+import { pageToken, pageLink, validFileName, startServer, serveLink, ServeError, SANDBOX, withLiveReload, eventLink, MAX_STATE_BYTES } from '../src/serve.js';
+import { renderDoc } from '../src/render.js';
+import { unescapeHtml } from '../src/page.js';
 
 // Windows has no POSIX file modes (Node reports 0o666) and cannot deliver SIGINT to a child process.
 const isWin = process.platform === 'win32';
@@ -31,13 +33,12 @@ before(async () => {
   writeFileSync(join(home, 'pages', '中文-1.html'), '<h1>中文</h1>');
   writeFileSync(join(home, 'videos', 'v.html'), '<h1>V</h1>');
   writeFileSync(join(outside, 'secret.html'), 'SECRET');
-  symlinkSync(join(outside, 'secret.html'), join(home, 'pages', 'link.html'));
   srv = await startServer({ home, port: 0 });
 });
 after(async () => {
-  await srv.close();
-  rmSync(home, { recursive: true, force: true });
-  rmSync(outside, { recursive: true, force: true });
+  if (srv) await srv.close();
+  if (home) rmSync(home, { recursive: true, force: true });
+  if (outside) rmSync(outside, { recursive: true, force: true });
 });
 
 function get(path, { method = 'GET', host, headers = {} } = {}) {
@@ -53,6 +54,7 @@ function get(path, { method = 'GET', host, headers = {} } = {}) {
 }
 
 const urlOf = (dir, file, secret = srv.secret) => `/${dir === 'pages' ? 'p' : 'v'}/${pageToken(secret, dir, file)}/${encodeURIComponent(file)}`;
+const eventsOf = (file, secret = srv.secret) => eventLink({ secret }, file);
 
 test('serve token: deterministic, 22 chars, differs by secret, directory and file', () => {
   const t = pageToken('s1', 'pages', 'a.html');
@@ -81,7 +83,8 @@ test('serve: a valid link returns the file with all security headers', async () 
   for (const [dir, file, body] of [['pages', 'a.html', '<h1>A</h1>'], ['pages', '中文-1.html', '<h1>中文</h1>'], ['videos', 'v.html', '<h1>V</h1>']]) {
     const r = await get(urlOf(dir, file));
     assert.equal(r.status, 200, file);
-    assert.equal(r.body, body);
+    // A page gets the reload script at serve time; a video does not.
+    assert.equal(r.body, dir === 'pages' ? withLiveReload(body, eventsOf(file)) : body);
     assert.equal(r.headers['content-type'], 'text/html; charset=utf-8');
     assert.equal(r.headers['content-security-policy'], `frame-ancestors 'none'; ${SANDBOX}`);
     assert.doesNotMatch(r.headers['content-security-policy'], /allow-same-origin/);
@@ -136,7 +139,18 @@ test('serve: no listing and no path tricks', async () => {
   for (const path of paths) assert.equal((await get(path)).status, 404, path);
 });
 
-test('serve: a symlink inside pages/ is never followed, even with a valid token', async () => {
+test('serve: a symlink inside pages/ is never followed, even with a valid token', async (t) => {
+  const link = join(home, 'pages', 'link.html');
+  try {
+    symlinkSync(join(outside, 'secret.html'), link);
+  } catch (e) {
+    if (isWin && e.code === 'EPERM') {
+      t.skip('creating file symlinks on Windows needs privileges');
+      return;
+    }
+    throw e;
+  }
+  t.after(() => rmSync(link, { force: true }));
   const r = await get(urlOf('pages', 'link.html'));
   assert.equal(r.status, 404);
   assert.doesNotMatch(r.body, /SECRET/);
@@ -186,6 +200,66 @@ test('serve.json: mode 0600 while running, a second start is refused, removed af
     await third.close();
   } finally {
     rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test('am serve: --secret-file creates a private secret and reuses it across restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-secret-file-'));
+  const secretFile = join(dir, 'secret');
+  try {
+    const first = await startServer({ home: dir, port: 0, secretFile });
+    const secret = readFileSync(secretFile, 'utf8');
+    assert.match(secret, /^[0-9a-f]{64}$/);
+    assert.equal(first.secret, secret);
+    assertPrivate(secretFile);
+    await first.close();
+    const second = await startServer({ home: dir, port: 0, secretFile });
+    assert.equal(second.secret, secret);
+    await second.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('am serve: --secret-file refuses invalid files before listening', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-secret-invalid-'));
+  try {
+    for (const [name, contents] of [['short', 'abc'], ['upper', 'A'.repeat(64)], ['newline', `${'a'.repeat(64)}\n`]]) {
+      const file = join(dir, name);
+      writeFileSync(file, contents, { mode: 0o600 });
+      await assert.rejects(startServer({ home: join(dir, name + '-home'), port: 0, secretFile: file }), (e) => e instanceof ServeError && /64 lowercase hex/.test(e.message));
+      assert.equal(readFileSync(file, 'utf8'), contents);
+    }
+    if (!isWin) {
+      const file = join(dir, 'loose');
+      writeFileSync(file, 'a'.repeat(64), { mode: 0o640 });
+      await assert.rejects(startServer({ home: join(dir, 'loose-home'), port: 0, secretFile: file }), (e) => e instanceof ServeError && /group or others/.test(e.message));
+      assert.equal(readFileSync(file, 'utf8'), 'a'.repeat(64));
+      const writable = join(dir, 'writable');
+      writeFileSync(writable, 'b'.repeat(64), { mode: 0o620 });
+      const server = await startServer({ home: join(dir, 'writable-home'), port: 0, secretFile: writable });
+      assert.equal(server.secret, 'b'.repeat(64));
+      await server.close();
+    }
+    const folder = join(dir, 'folder');
+    mkdirSync(folder);
+    await assert.rejects(startServer({ home: join(dir, 'folder-home'), port: 0, secretFile: folder }), (e) => e instanceof ServeError && /regular file/.test(e.message));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serve cleanup: same secret on another port keeps the replacement metadata', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-cleanup-'));
+  const secretFile = join(dir, 'secret');
+  try {
+    const first = await startServer({ home: dir, port: 0, secretFile });
+    const replacement = { pid: process.pid, port: first.port + 1, secret: first.secret, startedAt: Date.now() };
+    writeFileSync(join(dir, 'serve.json'), JSON.stringify(replacement));
+    await first.close();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'serve.json'), 'utf8')), replacement);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -354,3 +428,361 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     }
   });
 }
+
+// Auto-reload (#177): a served page listens on /e/<token>/<file> and the server says when the page file changed.
+const SANDBOXED = Object.freeze({ Origin: 'null', 'Sec-Fetch-Dest': 'empty' }); // what a sandboxed page's EventSource sends
+
+// An open event stream: status, headers, the text so far, and whether the server ended it.
+function openStream(path, { headers = SANDBOXED, method = 'GET', server = srv } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: server.port, path, method, headers }, (res) => {
+      const s = { status: res.statusCode, headers: res.headers, text: '', ended: false, close: () => req.destroy() };
+      res.setEncoding('utf8');
+      res.on('data', (c) => { s.text += c; });
+      res.on('close', () => { s.ended = true; });
+      res.on('error', () => {});
+      resolve(s);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+const changes = (s) => (s.text.match(/^event: changed$/gm) ?? []).length;
+// Poll instead of sleeping a fixed time.
+async function until(check, what, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+// Long enough for the server to settle a burst of file events (SETTLE_MS in src/serve.js) and send what it would send.
+const quiet = () => new Promise((done) => setTimeout(done, 600));
+// How src/cli.js writePage replaces a page: a temp file renamed over it.
+const replacePage = (name, html) => {
+  const tmp = join(home, 'pages', `.${name}.tmp`);
+  writeFileSync(tmp, html);
+  renameSync(tmp, join(home, 'pages', name));
+};
+
+test('serve events: a wrong token, another page token, another origin or destination, and a missing page are 404', async () => {
+  writeFileSync(join(home, 'pages', 'ev.html'), '<h1>E</h1>');
+  const good = eventsOf('ev.html');
+  const bad = [
+    [good.replace(/\/e\/[^/]+\//, '/e/AAAAAAAAAAAAAAAAAAAAAA/')],
+    [`/e/${pageToken(srv.secret, 'pages', 'a.html')}/ev.html`], // the token of another page
+    [`/e/${pageToken(srv.secret, 'videos', 'v.html')}/v.html`], // a video has no stream
+    [eventsOf('ev.html', 'old-secret')],
+    [eventsOf('missing.html')],
+    [good, { Origin: 'https://evil.example', 'Sec-Fetch-Dest': 'empty' }],
+    [good, { Origin: 'null', 'Sec-Fetch-Dest': 'document' }],
+    [good, { Origin: 'null', 'Sec-Fetch-Dest': 'script' }], // a sandboxed page's script fetch
+    [good, { Origin: 'https://render.example', 'Sec-Fetch-Dest': 'empty' }], // an EventSource from a real origin
+  ];
+  for (const [path, headers = SANDBOXED] of bad) {
+    const r = await get(path, { headers });
+    assert.equal(r.status, 404, `${path} ${JSON.stringify(headers)}`);
+    assert.equal(r.headers['content-type'], 'text/plain; charset=utf-8');
+  }
+  assert.equal((await get(good, { headers: SANDBOXED, host: 'evil.example' })).status, 404, 'Host allowlist');
+  for (const method of ['HEAD', 'POST']) assert.equal((await get(good, { method, headers: SANDBOXED })).status, 405, method);
+
+  const s = await openStream(good);
+  try {
+    assert.equal(s.status, 200);
+    assert.equal(s.headers['content-type'], 'text/event-stream; charset=utf-8');
+    assert.equal(s.headers['access-control-allow-origin'], 'null');
+    assert.equal(s.headers['cache-control'], 'no-store');
+    assert.doesNotMatch(s.text, /<h1>/, 'the stream never carries the page');
+  } finally {
+    s.close();
+  }
+});
+
+test('serve events: a request with neither Origin nor Sec-Fetch-Dest opens the stream, like the page route', async () => {
+  writeFileSync(join(home, 'pages', 'ev-plain.html'), '<h1>P</h1>');
+  const s = await openStream(eventsOf('ev-plain.html'), { headers: {} });
+  try {
+    assert.equal(s.status, 200);
+    assert.equal(s.headers['content-type'], 'text/event-stream; charset=utf-8');
+  } finally {
+    s.close();
+  }
+});
+
+test('serve events: a change sends one event to that page only, and other pages get nothing', async () => {
+  writeFileSync(join(home, 'pages', 'live-a.html'), '<h1>A1</h1>');
+  writeFileSync(join(home, 'pages', 'live-b.html'), '<h1>B1</h1>');
+  const a = await openStream(eventsOf('live-a.html'));
+  const a2 = await openStream(eventsOf('live-a.html')); // a second tab of the same page
+  const b = await openStream(eventsOf('live-b.html'));
+  try {
+    assert.deepEqual([a.status, a2.status, b.status], [200, 200, 200]);
+    replacePage('live-a.html', '<h1>A2, a longer page</h1>');
+    await until(() => changes(a) === 1 && changes(a2) === 1, 'the first event');
+    await quiet();
+    assert.deepEqual([changes(a), changes(a2), changes(b)], [1, 1, 0], 'one event per change, none for the other page');
+    assert.doesNotMatch(a.text, /A2/, 'the event carries no page content');
+
+    writeFileSync(join(home, 'pages', 'live-a.html'), '<h1>A3</h1>'); // an editor saving in place
+    await until(() => changes(a) === 2, 'the second event');
+    await quiet();
+    assert.deepEqual([changes(a), changes(b)], [2, 0]);
+    writeFileSync(join(home, 'pages', 'other.html'), '<h1>O</h1>'); // a new page nobody watches
+    await quiet();
+    assert.deepEqual([changes(a), changes(b)], [2, 0]);
+  } finally {
+    for (const s of [a, a2, b]) s.close();
+  }
+});
+
+test('serve events: the reload script is added only to served pages, never to the file, a rendered page or a video', async () => {
+  const page = renderDoc('---\nlang: he\n---\n## א\nטקסט', {}, {}, {}).html;
+  assert.doesNotMatch(page, /data-live=|EventSource/, 'a rendered page (and its file:// view) has no reload script');
+  writeFileSync(join(home, 'pages', 'he.html'), page);
+  const r = await get(urlOf('pages', 'he.html'));
+  assert.equal(r.status, 200);
+  const savePath = `/r/${pageToken(srv.secret, 'pages', 'he.html')}/${encodeURIComponent('he.html')}`;
+  assert.equal(r.body, withLiveReload(page, eventsOf('he.html'), { save: savePath }));
+  assert.equal(r.body
+    .replace(/\sdata-am-save="[^"]*"/, '')
+    .replace(/\sdata-am-state="[^"]*"/, '')
+    .replace(/<script data-live="[^"]*">\n[^]*?<\/script>\n(?=<\/body>)/, ''), page, 'only the save link and the script are added');
+  const data = JSON.parse(unescapeHtml(r.body.match(/<script data-live="([^"]*)">/)[1]));
+  assert.deepEqual(data, { url: eventsOf('he.html'), ui: { updated: 'הדף עודכן', reload: 'רענון' } }, 'labels in the page language');
+  assert.equal(readFileSync(join(home, 'pages', 'he.html'), 'utf8'), page, 'the file on disk is unchanged');
+  assert.doesNotMatch((await get(urlOf('videos', 'v.html'))).body, /data-live=/);
+});
+
+test('serve events: the state attributes and the reload script find an upper-case body tag', () => {
+  // İ grows when lower-cased, so an index found in a lower-cased copy would land after the closing tag.
+  const page = renderDoc('---\nlang: en\n---\n## A\nText İİİ', {}, {}, {}).html
+    .replace('<body', '<BODY')
+    .replace('</body>', '</BODY>');
+  const out = withLiveReload(page, '/e/t/f.html', { save: '/r/t/f.html' });
+  assert.match(out, /<BODY[^>]* data-am-save="\/r\/t\/f.html">/);
+  assert.match(out, /<\/script>\n<\/BODY>/, 'the reload script still goes before the closing body tag');
+});
+
+test('serve state: a page saves its answers, and the next open gets them back', async () => {
+  const page = renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html;
+  writeFileSync(join(home, 'pages', 'state.html'), page);
+  const token = pageToken(srv.secret, 'pages', 'state.html');
+  const savePath = `/r/${token}/state.html`;
+  const send = (path, { method = 'PUT', body = '', headers = {} } = {}) => new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: srv.port, path, method, headers: { 'content-type': 'application/json', ...headers } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+  const state = { asks: { 'Which cache do we use?': { picked: ['Redis'], touched: true } }, comments: { A: 'Keep it short' } };
+  assert.equal((await send(savePath, { body: JSON.stringify({ reply: state }) })).status, 204);
+  // The record sits in the data directory, under a hash of the token, and no route serves that file.
+  const records = readdirSync(join(home, 'serve-state'));
+  assert.equal(records.length, 1);
+  assert.equal((await get(`/serve-state/${records[0]}`)).status, 404);
+  const reopened = await get(urlOf('pages', 'state.html'));
+  const restored = JSON.parse(unescapeHtml(reopened.body.match(/data-am-state="([^"]*)"/)[1]));
+  assert.deepEqual(restored.reply, state, 'the answers come back with the page');
+  // A remark saved by the other script merges into the same record instead of replacing the answers.
+  assert.equal((await send(savePath, { body: JSON.stringify({ remark: [{ key: 'a|p|x', kind: 'keep', note: '' }] }) })).status, 204);
+  const merged = JSON.parse(unescapeHtml((await get(urlOf('pages', 'state.html'))).body.match(/data-am-state="([^"]*)"/)[1]));
+  assert.deepEqual([merged.reply, merged.remark], [state, [{ key: 'a|p|x', kind: 'keep', note: '' }]]);
+});
+
+// Save a state in one write, or in two writes split inside a multi-byte character.
+const putState = (path, body, { splitAt } = {}) => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port: srv.port, path, method: 'PUT', headers: { 'content-type': 'application/json' } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+  });
+  req.on('error', reject);
+  if (splitAt === undefined) {
+    req.end(body);
+    return;
+  }
+  req.write(body.subarray(0, splitAt));
+  setTimeout(() => req.end(body.subarray(splitAt)), 20);
+});
+
+test('serve state: a multi-byte character split across two reads is saved whole', async () => {
+  writeFileSync(join(home, 'pages', 'split.html'), renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'split.html');
+  const body = Buffer.from(JSON.stringify({ reply: { comments: { A: '中文回答' } } }), 'utf8');
+  // Split inside the three bytes of the first character, so each read holds half of it.
+  const at = body.indexOf(Buffer.from('中', 'utf8')) + 1;
+  assert.equal((await putState(`/r/${token}/split.html`, body, { splitAt: at })).status, 204);
+  const reopened = await get(urlOf('pages', 'split.html'));
+  const restored = JSON.parse(unescapeHtml(reopened.body.match(/data-am-state="([^"]*)"/)[1]));
+  assert.equal(restored.reply.comments.A, '中文回答', 'the character survives the split');
+});
+
+test('serve state: a saved answer with $ sequences comes back unchanged', async () => {
+  writeFileSync(join(home, 'pages', 'dollar.html'), renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'dollar.html');
+  const text = "cost $1 and $& and $` and $$";
+  assert.equal((await putState(`/r/${token}/dollar.html`, JSON.stringify({ reply: { comments: { A: text } } }))).status, 204);
+  const reopened = await get(urlOf('pages', 'dollar.html'));
+  const restored = JSON.parse(unescapeHtml(reopened.body.match(/data-am-state="([^"]*)"/)[1]));
+  assert.equal(restored.reply.comments.A, text, 'replace() does not expand $ in the restored state');
+});
+
+test('serve state: the stored record stays under the cap after a merge', async () => {
+  writeFileSync(join(home, 'pages', 'merged.html'), renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'merged.html');
+  const reply = { comments: { A: 'r'.repeat(40 * 1024) } };
+  const remark = [{ key: 'a|p|x', kind: 'keep', note: 'm'.repeat(40 * 1024) }];
+  assert.equal((await putState(`/r/${token}/merged.html`, JSON.stringify({ reply }))).status, 204);
+  const second = await putState(`/r/${token}/merged.html`, JSON.stringify({ remark }));
+  assert.equal(second.status, 413, 'the merged record may not pass the cap');
+  const reopened = await get(urlOf('pages', 'merged.html'));
+  const restored = JSON.parse(unescapeHtml(reopened.body.match(/data-am-state="([^"]*)"/)[1]));
+  assert.deepEqual(restored.reply, reply);
+  assert.equal(restored.remark, undefined, 'the refused patch was not stored');
+});
+
+test('serve state: the write route refuses the wrong token, a page that is gone, and a body over the cap', async () => {
+  writeFileSync(join(home, 'pages', 'guard.html'), renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'guard.html');
+  const send = (path, { method = 'PUT', body = '{}', headers = { 'content-type': 'application/json' } } = {}) => new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: srv.port, path, method, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(method === 'PUT' ? body : undefined);
+  });
+  assert.equal((await send(`/r/${'A'.repeat(token.length)}/guard.html`)).status, 404, 'a wrong token is not found');
+  assert.equal((await send(`/r/${token}/missing.html`)).status, 404, 'a page that is not there has no state');
+  assert.equal((await send(`/r/${token}/guard.html`, { headers: { origin: 'https://example.test' } })).status, 404, 'a non-null Origin is refused');
+  assert.equal((await send(`/r/${token}/guard.html`, { headers: { 'sec-fetch-dest': 'document' } })).status, 404, 'a non-empty Sec-Fetch-Dest is refused');
+  const post = await send(`/r/${token}/guard.html`, { method: 'POST' });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.allow, 'PUT, OPTIONS');
+  const preflight = await send(`/r/${token}/guard.html`, { method: 'OPTIONS' });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers['access-control-allow-origin'], 'null');
+  assert.equal(preflight.headers['access-control-allow-methods'], 'PUT, OPTIONS');
+  mkdirSync(join(home, 'serve-state'), { recursive: true });
+  const before = readdirSync(join(home, 'serve-state')).length;
+  const big = JSON.stringify({ reply: { text: 'x'.repeat(MAX_STATE_BYTES) } });
+  const over = await send(`/r/${token}/guard.html`, { body: big });
+  assert.equal(over.status, 413, 'a body over the cap is refused');
+  assert.equal(readdirSync(join(home, 'serve-state')).length, before, 'a refused body writes nothing');
+});
+
+test('serve state: a re-render drops the saved answers instead of attaching them to the new page', async () => {
+  writeFileSync(join(home, 'pages', 'version.html'), renderDoc('---\nlang: en\n---\n## A\nFirst', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'version.html');
+  const save = () => new Promise((resolve, reject) => {
+    const req = request({
+      host: '127.0.0.1', port: srv.port, path: `/r/${token}/version.html`, method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+    }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject);
+    req.end(JSON.stringify({ reply: { asks: { 'Old question?': { picked: ['a'], touched: true } } } }));
+  });
+  assert.equal(await save(), 204);
+  assert.match((await get(urlOf('pages', 'version.html'))).body, /data-am-state=/, 'the same page gets it back');
+  await new Promise((r) => setTimeout(r, 20)); // a new mtime, so the version differs
+  writeFileSync(join(home, 'pages', 'version.html'), renderDoc('---\nlang: en\n---\n## B\nSecond', {}, {}, {}).html);
+  const after = await get(urlOf('pages', 'version.html'));
+  assert.doesNotMatch(after.body, /data-am-state=/, 'the state of the old page is not handed to the new one');
+  assert.match(after.body, /data-am-save=/, 'the new page can still save its own');
+});
+
+test('serve state: am clean removes the record with its page', async () => {
+  writeFileSync(join(home, 'pages', 'cleanme.html'), renderDoc('---\nlang: en\n---\n## A\nText', {}, {}, {}).html);
+  const token = pageToken(srv.secret, 'pages', 'cleanme.html');
+  await new Promise((resolve, reject) => {
+    const req = request({
+      host: '127.0.0.1', port: srv.port, path: `/r/${token}/cleanme.html`, method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+    }, (res) => { res.resume(); res.on('end', resolve); });
+    req.on('error', reject);
+    req.end(JSON.stringify({ reply: { comments: { A: 'note' } } }));
+  });
+  assert.ok(readdirSync(join(home, 'serve-state')).length > 0);
+  clean(home, { all: true });
+  assert.deepEqual(readdirSync(join(home, 'serve-state')), [], 'the state goes with the page');
+});
+
+test('serve events: the watcher closes with the last stream, and a pages/ folder made again is watched again', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-rewatch-'));
+  let server;
+  try {
+    mkdirSync(join(dir, 'pages'));
+    writeFileSync(join(dir, 'pages', 'r.html'), '<h1>R1</h1>');
+    server = await startServer({ home: dir, port: 0 });
+    const path = eventLink(server, 'r.html');
+    const first = await openStream(path, { server });
+    assert.equal(first.status, 200);
+    first.close();
+    await quiet(); // the server sees the close and drops its watcher
+    rmSync(join(dir, 'pages'), { recursive: true, force: true });
+    mkdirSync(join(dir, 'pages'));
+    writeFileSync(join(dir, 'pages', 'r.html'), '<h1>R2</h1>');
+    const next = await openStream(path, { server });
+    try {
+      assert.equal(next.status, 200);
+      writeFileSync(join(dir, 'pages', 'r.html'), '<h1>R3, changed</h1>');
+      await until(() => changes(next) === 1, 'an event from the new watcher');
+    } finally {
+      next.close();
+    }
+  } finally {
+    await server?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('am render: writes the page through a temp file and leaves no temp file behind', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-tmpwrite-'));
+  try {
+    await render({ AM_HOME: dir });
+    await render({ AM_HOME: dir });
+    const files = readdirSync(join(dir, 'pages'));
+    assert.ok(files.length > 0);
+    assert.ok(files.every((f) => f.endsWith('.html') && !f.startsWith('.')), files.join(', '));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('am render -o: a page outside pages/ is written in place, so a hard link to it sees the new page', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-inplace-'));
+  const out = mkdtempSync(join(tmpdir(), 'am-serve-inplace-out-'));
+  try {
+    writeFileSync(join(out, 'o.html'), 'OLD');
+    linkSync(join(out, 'o.html'), join(out, 'o-link.html'));
+    await render({ AM_HOME: dir }, ['-o', join(out, 'o.html')]);
+    const page = readFileSync(join(out, 'o.html'), 'utf8');
+    assert.match(page, /A one/);
+    assert.equal(readFileSync(join(out, 'o-link.html'), 'utf8'), page, 'a rename would have left the link on the old file');
+    assert.deepEqual(readdirSync(out).sort(), ['o-link.html', 'o.html'], 'no temp file');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('serve events: shutting the server down ends every open stream', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'am-serve-events-'));
+  try {
+    mkdirSync(join(dir, 'pages'));
+    writeFileSync(join(dir, 'pages', 'x.html'), '<h1>X</h1>');
+    const server = await startServer({ home: dir, port: 0 });
+    const path = eventLink(server, 'x.html');
+    const streams = [await openStream(path, { server }), await openStream(path, { server })];
+    assert.deepEqual(streams.map((s) => s.status), [200, 200]);
+    await server.close(); // resolves only when no connection is left open
+    await until(() => streams.every((s) => s.ended), 'the streams to end');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

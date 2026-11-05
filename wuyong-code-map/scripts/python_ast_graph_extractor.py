@@ -13,7 +13,7 @@ from typing import Iterable
 
 from unified_graph_adapter import IR
 
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"
 
 
 class _DefinitionCollector(ast.NodeVisitor):
@@ -77,16 +77,31 @@ def extract_python_graph(project_root: str | Path, file_path: str | Path, *, nam
                 target_id=node.id, label="contains", graph_kind="code", properties={"canonical_key": key},
                 verification_status="candidate", confidence="high", freshness="current", evidence_refs=(evidence_id,))
         for item in ast.walk(tree):
-            names = []
-            if isinstance(item, ast.Import): names = [alias.name for alias in item.names]
-            elif isinstance(item, ast.ImportFrom): names = [item.module or ""]
+            names = []; level = 0; imported_names = []
+            if isinstance(item, ast.Import):
+                names = [alias.name for alias in item.names]
+            elif isinstance(item, ast.ImportFrom):
+                level = item.level
+                names = ["." * level + (item.module or "")]
+                imported_names = [alias.name for alias in item.names]
             for name in names:
                 if not name: continue
-                target_node = _node(IR, namespace, "module", name, name, name, evidence_id, confidence="medium")
+                module_key = name; module_properties = {}
+                if level:
+                    # Preserve the source spelling and package context without reading import targets.
+                    relative_to = target.parent.relative_to(root).as_posix()
+                    module_key = f"{relative_to}:{name}"
+                    module_properties = {"relative_to": relative_to, "resolution": "unresolved"}
+                target_node = _node(IR, namespace, "module", module_key, name, name, evidence_id,
+                                    confidence="medium", properties=module_properties)
                 nodes[target_node.id] = target_node; key = f"{relative}:{name}"
                 edge_id = IR.stable_edge_id(namespace, "imports", file_node.id, target_node.id, key)
+                previous_names = edges[edge_id].properties.get("imported_names", ()) if edge_id in edges else ()
                 edges[edge_id] = IR.Edge(id=edge_id, namespace=namespace, type="imports", source_id=file_node.id,
-                    target_id=target_node.id, label="imports", graph_kind="code", properties={"canonical_key": key},
+                    target_id=target_node.id, label="imports", graph_kind="code", properties={
+                        "canonical_key": key, "import_level": level,
+                        "imported_names": sorted(set(previous_names) | set(imported_names)),
+                    },
                     verification_status="candidate", confidence="medium", freshness="current", evidence_refs=(evidence_id,))
         for owner, callee, line in sorted(collector.calls):
             owner_id=IR.stable_node_id(namespace,"function",f"{relative}:{owner}")

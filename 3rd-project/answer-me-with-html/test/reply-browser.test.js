@@ -3,11 +3,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { connect, devtoolsUrl, findChrome } from '../src/video/export.js';
+import { startServer, pageLink, pageToken } from '../src/serve.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = findChrome();
@@ -107,6 +108,9 @@ test('reply: picks and comments become one reply, and both survive a reload', { 
   assert.equal(await evaluate('document.querySelectorAll(".am-comment-btn").length'), 4);
   const bar = () => evaluate(`({ hidden: document.querySelector('.am-reply-bar').hidden, text: document.querySelector('.am-reply-bar-count').textContent })`);
   assert.equal((await bar()).hidden, true);
+  // The suggestions carry a tag, but nothing starts selected.
+  assert.equal(await evaluate('document.querySelectorAll("input[data-suggested]").length'), 3);
+  assert.equal(await evaluate('document.querySelectorAll(".am-ask input:checked").length'), 0);
   await evaluate('document.querySelector("input[value=Memcached]").click()');
   assert.deepEqual(await bar(), { hidden: false, text: 'Answered: 1' });
   const reply = await evaluate(`(() => {
@@ -130,7 +134,7 @@ test('reply: picks and comments become one reply, and both survive a reload', { 
   assert.equal(reply.rawOpen, false);
   assert.match(reply.text, /^# Re: Cache for the session store\n/);
   assert.match(reply.text, /1\. \[A\] Which cache do we use\?\n {3}→ \*\*Memcached\*\* _\(was: Redis\)_/);
-  assert.match(reply.text, /2\. \[B\] Which events do we log\?\n {3}→ \*\*Retry\*\* _\(not answered; suggestion kept\)_/);
+  assert.match(reply.text, /2\. \[B\] Which events do we log\?\n {3}→ \*\*—\*\* _\(not answered; suggested: Retry\)_/);
   assert.match(reply.text, /3\. \[D\] Do we ship it this week\?\n {3}→ \*\*Yes\*\* _\(suggestion confirmed\)_/);
   assert.match(reply.text, /- \*\*C · Where the change goes\*\*\n {2}> Make the TTL a setting\./);
 
@@ -141,6 +145,36 @@ test('reply: picks and comments become one reply, and both survive a reload', { 
     open: !document.querySelector('#panel-C .am-comment').hidden,
   })`);
   assert.deepEqual(after, { memcached: true, comment: 'Make the TTL a setting.', open: true });
+});
+
+test('reply: an untouched answer saved by an older page, which preselected the suggestion, comes back unselected', { skip: SKIP }, async () => {
+  await load();
+  await evaluate(`(() => {
+    const key = 'am-reply:' + location.pathname;
+    localStorage.setItem(key, JSON.stringify({ asks: {
+      'Which cache do we use?': { picked: ['Redis'], touched: false },
+      'Do we ship it this week?': { picked: ['No'], touched: true },
+    } }));
+  })()`);
+  await load();
+  const state = await evaluate(`(() => {
+    document.querySelector('[data-am="reply"]').click();
+    const sheet = document.querySelector('dialog.am-reply');
+    const result = {
+      redis: document.querySelector('input[value="Redis"]').checked,
+      no: document.querySelector('input[value="No"]').checked,
+      bar: document.querySelector('.am-reply-bar-count').textContent,
+      text: sheet.querySelector('textarea').value,
+    };
+    sheet.close();
+    localStorage.clear();
+    return result;
+  })()`);
+  assert.equal(state.redis, false);
+  assert.equal(state.no, true);
+  assert.equal(state.bar, 'Answered: 1');
+  assert.match(state.text, /1\. \[A\] Which cache do we use\?\n {3}→ \*\*—\*\* _\(not answered; suggested: Redis\)_/);
+  assert.match(state.text, /3\. \[D\] Do we ship it this week\?\n {3}→ \*\*No\*\* _\(was: Yes\)_/);
 });
 
 // Opens the page made with close_after_reply on, stubs the clipboard and window.close, opens Reply and clicks Copy.
@@ -271,4 +305,144 @@ test('reply: with the clipboard API refused, the bottom bar still puts the reply
 test('reply: with the clipboard API refused, the sheet still puts the reply on the clipboard', { skip: SKIP }, async () => {
   const r = await copyForReal(`() => { document.querySelector('[data-am="reply"]').click(); return document.querySelector('dialog.am-reply [data-act="copy"]'); }`);
   assert.deepEqual(r, { label: 'Copied ✓', clipboard: '# Re:' });
+});
+
+test('reply: a served page keeps the answers across a server restart', { skip: SKIP }, async () => {
+  const home = join(tmp, 'serve-home');
+  mkdirSync(join(home, 'pages'), { recursive: true });
+  const draft = join(tmp, 'served.md');
+  writeFileSync(draft, DRAFT);
+  execFileSync(process.execPath, [join(ROOT, 'bin/am.js'), 'render', draft, '-o', join(home, 'pages', 'served.html'), '--no-open'], {
+    env: { ...process.env, AM_NO_UPDATE_CHECK: '1', AM_HOME: home }, stdio: 'pipe',
+  });
+  const navigate = async (url) => {
+    const loaded = cdp.once('Page.loadEventFired');
+    await send('Page.navigate', { url });
+    await loaded;
+  };
+  const until = async (check) => {
+    for (let i = 0; i < 60; i += 1) {
+      if (await check()) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  const secretFile = join(tmp, 'serve-secret');
+  let srv = await startServer({ home, port: 0, secretFile });
+  try {
+    await navigate(pageLink(srv, 'pages', 'served.html'));
+    await evaluate(`(() => {
+      document.querySelector('input[value="Memcached"]').click();
+      document.querySelector('#panel-C .am-comment-btn').click();
+      const box = document.querySelector('#panel-C .am-comment textarea');
+      box.value = 'Survives the restart.';
+      box.dispatchEvent(new Event('input'));
+      return true;
+    })()`);
+    assert.ok(await until(() => {
+      try {
+        return readdirSync(join(home, 'serve-state')).length === 1;
+      } catch {
+        return false;
+      }
+    }), 'the page saved its answers to the server');
+    await srv.close();
+    srv = await startServer({ home, port: 0, secretFile });
+    await navigate(pageLink(srv, 'pages', 'served.html'));
+    assert.equal(await evaluate('document.querySelector("input[value=Memcached]").checked'), true, 'the answer is back');
+    assert.equal(await evaluate('document.querySelector("#panel-C .am-comment textarea").value'), 'Survives the restart.');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('reply: a served page sends the answer it still holds when the tab is hidden or closes', { skip: SKIP }, async () => {
+  const home = join(tmp, 'hide-home');
+  mkdirSync(join(home, 'pages'), { recursive: true });
+  const draft = join(tmp, 'hidden.md');
+  writeFileSync(draft, DRAFT);
+  execFileSync(process.execPath, [join(ROOT, 'bin/am.js'), 'render', draft, '-o', join(home, 'pages', 'hidden.html'), '--no-open'], {
+    env: { ...process.env, AM_NO_UPDATE_CHECK: '1', AM_HOME: home }, stdio: 'pipe',
+  });
+  const navigate = async (url) => {
+    const loaded = cdp.once('Page.loadEventFired');
+    await send('Page.navigate', { url });
+    await loaded;
+  };
+  const until = async (check) => {
+    for (let i = 0; i < 60; i += 1) {
+      if (await check()) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  const record = () => {
+    try {
+      const file = readdirSync(join(home, 'serve-state'))[0];
+      return file ? JSON.parse(readFileSync(join(home, 'serve-state', file), 'utf8')) : null;
+    } catch {
+      return null;
+    }
+  };
+  const srv = await startServer({ home, port: 0 });
+  try {
+    await navigate(pageLink(srv, 'pages', 'hidden.html'));
+    // Freeze the tab first: the 400 ms debounce cannot run, and the browser reports the page as hidden.
+    await send('Page.setWebLifecycleState', { state: 'frozen' });
+    await evaluate(`(() => {
+      document.querySelector('input[value="Memcached"]').click();
+      document.dispatchEvent(new Event('visibilitychange'));
+    })()`);
+    assert.ok(await until(() => record()?.reply?.asks?.['Which cache do we use?']?.picked?.includes('Memcached')), 'the pending answer reached the server');
+    assert.deepEqual(record().reply.asks['Which cache do we use?'], { picked: ['Memcached'], touched: true });
+    // pagehide takes the same path: still frozen, the timer cannot run, and the change is saved on the way out.
+    await evaluate(`(() => {
+      document.querySelector('input[value="Redis"]').click();
+      window.dispatchEvent(new Event('pagehide'));
+    })()`);
+    // Unload the page at once: the buffered PUT must survive the navigation.
+    const away = cdp.once('Page.loadEventFired');
+    await send('Page.navigate', { url: 'about:blank' });
+    await away;
+    assert.ok(await until(() => record()?.reply?.asks?.['Which cache do we use?']?.picked?.includes('Redis')), 'the pending answer reached the server on pagehide');
+    assert.deepEqual(record().reply.asks['Which cache do we use?'], { picked: ['Redis'], touched: true });
+  } finally {
+    await send('Page.setWebLifecycleState', { state: 'active' });
+    await srv.close();
+  }
+});
+
+test('reply: a malformed saved answer does not break a served page', { skip: SKIP }, async () => {
+  const home = join(tmp, 'bad-state-home');
+  mkdirSync(join(home, 'pages'), { recursive: true });
+  const draft = join(tmp, 'bad-state.md');
+  writeFileSync(draft, DRAFT);
+  execFileSync(process.execPath, [join(ROOT, 'bin/am.js'), 'render', draft, '-o', join(home, 'pages', 'bad.html'), '--no-open'], {
+    env: { ...process.env, AM_NO_UPDATE_CHECK: '1', AM_HOME: home }, stdio: 'pipe',
+  });
+  const srv = await startServer({ home, port: 0 });
+  try {
+    const token = pageToken(srv.secret, 'pages', 'bad.html');
+    const res = await fetch(`http://127.0.0.1:${srv.port}/r/${token}/bad.html`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        reply: {
+          asks: {
+            'Which cache do we use?': { picked: { 0: 'Memcached' }, touched: true },
+            'Which events do we log?': { picked: ['Retry'], touched: true },
+          },
+        },
+      }),
+    });
+    assert.equal(res.status, 204, 'the server stored the shape');
+    const loaded = cdp.once('Page.loadEventFired');
+    await send('Page.navigate', { url: pageLink(srv, 'pages', 'bad.html') });
+    await loaded;
+    assert.equal(await evaluate('document.querySelector(".am-reply-bar") !== null'), true, 'the reply script finished');
+    assert.equal(await evaluate('document.querySelector("input[value=Retry]").checked'), true, 'the valid answer is restored');
+    assert.equal(await evaluate('document.querySelector("input[value=Memcached]").checked'), false, 'the bad answer is ignored');
+  } finally {
+    await srv.close();
+  }
 });

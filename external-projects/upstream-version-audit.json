@@ -1,31 +1,39 @@
 {
-  "checked_at": "2026-10-14T16:42:10+08:00",
-  "scope": "Canonical external-projects registries and all 3rd-project upstream snapshot manifests; excludes incidental documentation links and transitive-package upgrades.",
-  "policy": "Prefer official stable release; preserve no-vendor reference boundaries. This report records repository updates, not installed user environments.",
+  "checked_at": "2026-11-05T11:23:49+08:00",
+  "scope": "All current external-projects registries, five Provider locks, three 3rd-project snapshot manifests and Diagram Design resources; optional external application/Skill sources audited separately. Retired integrations and transitive-package-wide upgrades excluded.",
+  "policy": "Select official stable releases, or explicitly retained RC channel for XERJ; review reference-only changes without installing. Repository pins do not upgrade user installations.",
   "projects": [
     {
       "repository": "tt-a1i/archify",
       "repository_url": "https://github.com/tt-a1i/archify",
-      "previous_local": "3.0.1",
-      "selected_or_latest_reference": "3.1.0",
+      "previous_local": "3.1.0",
+      "selected_or_latest_reference": "3.2.0",
       "status": "updated",
-      "latest_stable_tag": "v3.1.0",
-      "release_url": "https://github.com/tt-a1i/archify/releases/tag/v3.1.0",
-      "published_at": "2026-10-13T17:23:05Z",
-      "observed_default_head": "c21c31ffb879668900c5487ea24993bf45d89b15",
-      "notes": "Pinned source/artifact and local integration updated."
+      "latest_stable_tag": "v3.2.0",
+      "release_url": "https://github.com/tt-a1i/archify/releases/tag/v3.2.0",
+      "published_at": "2026-10-19T00:43:00Z",
+      "observed_default_head": "a4065941f12be7967436261d9934784e381d423c",
+      "notes": "Repository snapshot and integration updated; user installation unchanged.",
+      "selected_commit": "208acba8d412335185b2056fedf54b3405df43fb",
+      "selected_tree": "7f87451866bb04eb0fadcac4c67bdc5cf351bd73",
+      "compare_url": "https://github.com/tt-a1i/archify/compare/v3.1.0...v3.2.0",
+      "unreleased_commits": 27
     },
     {
       "repository": "Graphify-Labs/graphify",
       "repository_url": "https://github.com/Graphify-Labs/graphify",
-      "previous_local": "0.9.80",
-      "selected_or_latest_reference": "0.9.90",
+      "previous_local": "0.9.90",
+      "selected_or_latest_reference": "0.9.102",
       "status": "updated",
-      "latest_stable_tag": "v0.9.90",
-      "release_url": "https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.90",
-      "published_at": "2026-10-13T22:17:06Z",
-      "observed_default_head": "041771be72229bb2c8d8205b9cc6871c6be52b91",
-      "notes": "Pinned source/artifact and local integration updated."
+      "latest_stable_tag": "v0.9.102",
+      "release_url": "https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.102",
+      "published_at": "2026-11-03T22:46:50Z",
+      "observed_default_head": "59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0",
+      "notes": "Wheel, frozen dependencies, complete package identity and document bridge updated; code/Markdown/PDF native smoke passed on macOS arm64.",
+      "selected_commit": "59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0",
+      "selected_tree": "ce1e6aecd31230f4013c053d69d4db02c9b2e95c",
+      "compare_url": "https://github.com/Graphify-Labs/graphify/compare/v0.9.90...v0.9.102",
+      "commits_since_previous": 455
     },
     {
       "repository": "tirth8205/code-review-graph",
@@ -36,8 +44,11 @@
       "latest_stable_tag": "v2.3.9",
       "release_url": "https://github.com/tirth8205/code-review-graph/releases/tag/v2.3.9",
       "published_at": "2026-09-18T19:41:30Z",
-      "observed_default_head": "6b12d11625cbec3b6773e076cb3d136464fa90e5",
-      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+      "observed_default_head": "d72e8fbf7ef571b668c26a4222a284bf7792e7a1",
+      "notes": "No newer formal release. Unreleased default-branch commits are recorded but not activated.",
+      "unreleased_commits": 41,
+      "compare_url": "https://github.com/tirth8205/code-review-graph/compare/343ab7cea29d47a3e805381e09f8243a43d43d88...d72e8fbf7ef571b668c26a4222a284bf7792e7a1",
+      "comparison_status": "diverged"
     },
     {
       "repository": "colbymchenry/codegraph",
@@ -48,20 +59,29 @@
       "latest_stable_tag": "v1.6.2",
       "release_url": "https://github.com/colbymchenry/codegraph/releases/tag/v1.6.2",
       "published_at": "2026-10-03T06:41:20Z",
-      "observed_default_head": "1753472a3f25a43e97bfcadc79fa8bd2d7eb32cc",
-      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+      "observed_default_head": "f72c9d2efb14454ff4f9fd7b8460abd82f19a287",
+      "notes": "No newer formal release. Unreleased default-branch commits are recorded but not activated.",
+      "unreleased_commits": 536,
+      "compare_url": "https://github.com/colbymchenry/codegraph/compare/6560052a6f856855d3f71eee838fd66ccfa4285d...f72c9d2efb14454ff4f9fd7b8460abd82f19a287",
+      "comparison_status": "ahead"
     },
     {
       "repository": "QingYunA/answer-me-with-html",
       "repository_url": "https://github.com/QingYunA/answer-me-with-html",
-      "previous_local": "0.4.15",
-      "selected_or_latest_reference": "0.5.3",
+      "previous_local": "0.5.3",
+      "selected_or_latest_reference": "0.5.11",
       "status": "updated",
-      "latest_stable_tag": "v0.5.3",
-      "release_url": "https://github.com/QingYunA/answer-me-with-html/releases/tag/v0.5.3",
-      "published_at": "2026-10-14T06:31:29Z",
-      "observed_default_head": "af0239c9f1d1f061870d6c592f09f87acec920d1",
-      "notes": "Pinned source/artifact and local integration updated."
+      "latest_stable_tag": "v0.5.11",
+      "release_url": "https://github.com/QingYunA/answer-me-with-html/releases/tag/v0.5.11",
+      "published_at": "2026-11-05T02:31:03Z",
+      "observed_default_head": "797c742064569ce79765b6a63506ad959c096f7a",
+      "notes": "Final upstream recheck found a release published during this task. Complete 0.5.11 snapshot/bundle and affected adapter tests passed; browser interaction, export and audio remain unverified and unexposed by the local adapter.",
+      "selected_commit": "797c742064569ce79765b6a63506ad959c096f7a",
+      "selected_tree": "c965f28d12591f3c76c230fc9be7efe3602efe72",
+      "compare_url": "https://github.com/QingYunA/answer-me-with-html/compare/v0.5.3...v0.5.11",
+      "intermediate_reviewed_version": "0.5.10",
+      "final_delta_commits": 30,
+      "commits_since_previous": 115
     },
     {
       "repository": "mzopedia/simplified-technical-chinese",
@@ -73,7 +93,11 @@
       "release_url": "https://github.com/mzopedia/simplified-technical-chinese/releases/tag/v0.2",
       "published_at": "2026-10-05T12:31:49Z",
       "observed_default_head": "90ad0f004b26d7a66e286980b5efaf4769ad8584",
-      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+      "notes": "Pinned release and default HEAD are unchanged.",
+      "selected_commit": "90ad0f004b26d7a66e286980b5efaf4769ad8584",
+      "selected_tree": "9ae097f293cab419e406a9fdefa44a7b766670a8",
+      "compare_url": "https://github.com/mzopedia/simplified-technical-chinese/compare/90ad0f004b26d7a66e286980b5efaf4769ad8584...main",
+      "unreleased_commits": 0
     },
     {
       "repository": "HKUDS/CLI-Anything",
@@ -85,7 +109,10 @@
       "release_url": "https://github.com/HKUDS/CLI-Anything/releases/tag/v0.4.0",
       "published_at": "2026-06-25T15:17:49Z",
       "observed_default_head": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
-      "notes": "Stable releases selected; unreleased default-branch commits are not activated."
+      "notes": "No newer stable release; codex-skill subtree has no changes after selected tag.",
+      "selected_commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
+      "selected_tree": "1419544acac198fe8f5d4bffea753b8a60a02bc2",
+      "unreleased_commits": 48
     },
     {
       "repository": "multimodal-art-projection/TACO",
@@ -102,26 +129,65 @@
     {
       "repository": "rtk-ai/rtk",
       "repository_url": "https://github.com/rtk-ai/rtk",
-      "previous_local": "55f998d08cd80ece970fe5e61eaae3533512288b",
-      "selected_or_latest_reference": "v1.0.0",
+      "previous_local": "v1.0.0 (release audit); 55f998d08cd80ece970fe5e61eaae3533512288b (original concept review)",
+      "selected_or_latest_reference": "v1.1.0",
       "status": "reference-only",
-      "latest_stable_tag": "v1.0.0",
-      "release_url": "https://github.com/rtk-ai/rtk/releases/tag/v1.0.0",
-      "published_at": "2026-10-13T19:51:12Z",
-      "observed_default_head": "8157d4dcdc3c011f6251de2c972ff6ef8006df7b",
-      "notes": "Concept-only reference; no executable or vendored source to upgrade. Public release metadata refreshed; local adoption scope unchanged."
+      "latest_stable_tag": "v1.1.0",
+      "release_url": "https://github.com/rtk-ai/rtk/releases/tag/v1.1.0",
+      "published_at": "2026-10-25T18:00:11Z",
+      "observed_default_head": "690616d41279db8a7cafb3d230bf01d2b29ec935",
+      "notes": "Updated short claim/adoption audit; no RTK executable or source is installed or copied.",
+      "selected_commit": "753a3b0e939f2e4490fc24e3a1984010f40a103c",
+      "compare_url": "https://github.com/rtk-ai/rtk/compare/v1.0.0...v1.1.0"
     },
     {
       "repository": "Egonex-AI/Understand-Anything",
       "repository_url": "https://github.com/Egonex-AI/Understand-Anything",
-      "previous_local": "concept-review-2026-06-12",
+      "previous_local": "v2.9.0; observed HEAD f2d0164f72fe678805c34245a6df36acededfebd",
       "selected_or_latest_reference": "v2.9.0",
       "status": "reference-only",
       "latest_stable_tag": "v2.9.0",
       "release_url": "https://github.com/Egonex-AI/Understand-Anything/releases/tag/v2.9.0",
       "published_at": "2026-07-10T09:36:42Z",
-      "observed_default_head": "f2d0164f72fe678805c34245a6df36acededfebd",
-      "notes": "Concept-only reference; no executable or vendored source to upgrade. Public release metadata refreshed; local adoption scope unchanged."
+      "observed_default_head": "4e6d3299017a7432da15957874992837a315c5b4",
+      "notes": "No new stable release. Applicable relative-import omission reproduced and fixed as original local Code Map code; no Business Map governance change or upstream installation.",
+      "selected_commit": "f08763d11d0202a8a8f52b5dedda6d1b2e2ebac8",
+      "new_default_branch_commits": 8,
+      "compare_url": "https://github.com/Egonex-AI/Understand-Anything/compare/f2d0164f72fe678805c34245a6df36acededfebd...4e6d3299017a7432da15957874992837a315c5b4"
+    },
+    {
+      "repository": "xerj-org/xerj",
+      "repository_url": "https://github.com/xerj-org/xerj",
+      "previous_local": "1.0.0-rc.96",
+      "selected_or_latest_reference": "1.0.0-rc.100",
+      "status": "updated",
+      "latest_stable_tag": null,
+      "selected_release_tag": "v1.0.0-rc.100",
+      "release_channel": "release-candidate",
+      "release_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.100",
+      "published_at": "2026-10-27T14:49:15Z",
+      "selected_commit": "682d7ce072c644239cfa13ca1a9ca9a0e45d794b",
+      "selected_tree": "a23af365bbf45b9512c6634b66df52744c60bf12",
+      "observed_default_head": "29bbdc6151389633cd9a202b6b2b50ae4edfb9aa",
+      "compare_url": "https://github.com/xerj-org/xerj/compare/v1.0.0-rc.96...v1.0.0-rc.100",
+      "commits_since_previous": 570,
+      "notes": "Six archives, official digests, executables and license text checked. macOS arm64 real bounded lexical search and cleanup passed; other-platform runtime unverified. Adapter remains 1.0.0."
+    },
+    {
+      "repository": "cathrynlavery/diagram-design",
+      "repository_url": "https://github.com/cathrynlavery/diagram-design",
+      "previous_local": "2.6.141",
+      "selected_or_latest_reference": "2.6.141",
+      "status": "reference-current",
+      "latest_stable_tag": null,
+      "release_url": null,
+      "published_at": null,
+      "selected_commit": "f24d98b05e2d7a5e68c2dedfe46e5b7173f50118",
+      "selected_tree": "cac2196f2cb22e31811a3251cf92caced840ad69",
+      "observed_default_head": "f24d98b05e2d7a5e68c2dedfe46e5b7173f50118",
+      "notes": "Pinned resource revision is still the default HEAD; no tags/releases."
     }
-  ]
+  ],
+  "optional_sources_audit": "upstream-audits/external-applications-2026-11-05.md",
+  "optional_source_count": 14
 }

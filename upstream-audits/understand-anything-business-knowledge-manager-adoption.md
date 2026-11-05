@@ -76,3 +76,13 @@ copy_external_source: false
 
 - Re-audit upstream metadata before any future compatibility adapter.
 - Keep source copy, dashboard copy, prompt copy and installer copy blocked by default.
+
+## 2026-11-05 Re-review
+
+Observed upstream revision: `4e6d3299017a7432da15957874992837a315c5b4` (2026-10-26).
+The latest stable release remains `v2.9.0`; package version `2.9.8` on main is not a formal release.
+[Fixed comparison](https://github.com/Egonex-AI/Understand-Anything/compare/f2d0164f72fe678805c34245a6df36acededfebd...4e6d3299017a7432da15957874992837a315c5b4).
+
+Adopt only the applicable relative-import correctness idea as original Code Map code. The AST extractor now retains
+relative level and imported names without reading the referenced package. The Makefile change does not apply because
+there is no local Makefile parser. No Business Map governance, third-party runtime, private format or installation is added.

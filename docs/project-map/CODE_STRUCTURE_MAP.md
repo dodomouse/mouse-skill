@@ -118,14 +118,14 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.32.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.32.1 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.8.0 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
+| `wuyong-code-map` | 1.8.1 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
 | `wuyong-business-map` | 1.5.0 | 业务事实与代码业务正式关联的唯一接纳负责人；保留 Candidate v2、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT 与 freshness 投影 |
 | `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
 | `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
-| `wuyong-answer-html` | 0.1.2 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
+| `wuyong-answer-html` | 0.1.3 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
 | `wuyong-simplified-technical-chinese` | 0.1.0 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
 | `wuyong-workflow-runtime` | 3.7.3 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
@@ -136,7 +136,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | Module | 当前边界 |
 | --- | --- |
 | `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 0.9.0；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
+| `wuyong-diagram-designer` | 0.9.1；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
@@ -151,7 +151,7 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 由相同 resolver 做完整性校验，只有 managed candidate 完全不存在时才允许显式开发覆盖，再以参数数组调用公开命令行
 接口（CLI）。DiagramSpec 校验器、修改器和旧本地渲染器只保留为内部检查或明确兼容工具；它们
 不能在 Archify 已经开始执行后掩盖失败，也不拥有业务事实或任务完成权限。Mouse Skill 不导入、
-修改或复刻 Archify 内部实现；Archify 3.1.0 的 SVG/PNG 等格式只由交互查看器导出，本轮不声明
+修改或复刻 Archify 内部实现；Archify 3.2.0 的 SVG/PNG 等格式只由交互查看器导出，本轮不声明
 不存在的无界面导出命令。纯代码库、数据结构定义、校验器与运行位置解析器不额外注册为内部模块；
 已经退役的启动桥接、旧适配器和门面合同不因固定快照而恢复。
 
@@ -402,7 +402,7 @@ ancestor identity 与 SHA-256。真实 bytes 的 secret 扫描不能被调用方
 ## HTML 解释页面
 
 `wuyong-answer-html/` 是独立可安装 Skill；`scripts/am.mjs` 持有输出路径与调用策略，
-`scripts/vendor/am.mjs` 是上游 0.5.3 原始发布 bundle。`scripts/update_answer_html_snapshot.py` 从只读本地 Git
+`scripts/vendor/am.mjs` 是上游 0.5.11 原始发布 bundle。`scripts/update_answer_html_snapshot.py` 从只读本地 Git
 checkout 固定提交同步完整树、许可证和 bundle，并以 `3rd-project/answer-me-with-html.upstream.json`
 校验 Git blob、文件 SHA-256、大小与可执行位。上游 Skill 不进入公开安装或路由。
 

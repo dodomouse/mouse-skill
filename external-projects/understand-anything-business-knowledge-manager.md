@@ -4,7 +4,9 @@
 
 - project: Understand-Anything
 - source type: external reference project
-- local review date: 2026-06-12
+- local review date: 2026-11-05
+- observed revision: `4e6d3299017a7432da15957874992837a315c5b4`
+- latest stable: `v2.9.0` (unchanged)
 - vendor policy: no-vendor
 - install external tool: false
 - copy external source: false
@@ -71,3 +73,11 @@ copy_external_source: false
 ## Follow-up
 
 - Update this record and `upstream-audits/understand-anything-business-knowledge-manager-adoption.md` before changing local adoption scope.
+
+## 2026-11-05 Review
+
+The historical business-knowledge-manager name refers to a retired local Skill, not a second external repository.
+The [eight-commit comparison](https://github.com/Egonex-AI/Understand-Anything/compare/f2d0164f72fe678805c34245a6df36acededfebd...4e6d3299017a7432da15957874992837a315c5b4)
+adds no change requiring Business Map admission or canonical governance changes. A related Python relative-import
+omission was reproduced and fixed in the local Code Map AST extractor, with regression coverage. Relative imports
+remain unresolved implementation candidates. Source/page/claim authority and the no-vendor boundary are unchanged.

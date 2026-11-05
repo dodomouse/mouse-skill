@@ -14,8 +14,8 @@
 
 `wuyong-code-map` 的本地实现必须继续遵守：
 
-- 只消费用户显式提供的 code-map JSON / scan-plan JSON。
-- 不默认扫描真实项目。
+- 使用本工程的 code-map、scan-plan 与显式来源文件；外部图谱只进入候选接收流程。
+- 仅在用户明确请求或 Wizard 已授权的开发增量范围内扫描；不因参考外部工具而扩大扫描。
 - 不安装 tree-sitter、前端框架、LLM agent 依赖或插件平台依赖。
 - 不生成 post-commit hook，不自动更新 git graph。
 - 不把外部 claim 当成已验证事实。
@@ -70,3 +70,20 @@ Understand Anything 在公开 README 中描述了一个面向代码库、知识�
 ## 审查提示
 
 后续若继续参考 Understand Anything 或类似工具，必须重新补充 claim map，并明确每个 claim 的本地采纳 / 拒绝状态。没有本地验证命令或人工证据的内容，只能标记为上游自述或本地设计建议。
+
+## 2026-11-05 复核
+
+正式发布仍为 [v2.9.0](https://github.com/Egonex-AI/Understand-Anything/releases/tag/v2.9.0)。
+上次观察提交 `f2d0164f72fe678805c34245a6df36acededfebd` 后新增 8 个提交。
+本次固定观察 `4e6d3299017a7432da15957874992837a315c5b4`；
+[比较记录](https://github.com/Egonex-AI/Understand-Anything/compare/f2d0164f72fe678805c34245a6df36acededfebd...4e6d3299017a7432da15957874992837a315c5b4) 可复核变化。
+
+| 变化 | 本地决策 | 依据 |
+| --- | --- | --- |
+| Python 相对导入漏项修复 | 原生实现适用部分 | AST 提取器保留点号、相对目录、导入名称；回归覆盖 `from . import` 和父包导入 |
+| Makefile 赋值误判目标修复 | 不采纳 | 本地没有 Makefile 解析器 |
+| 其他元数据与协作配置 | 不采纳 | 不属于本地确定性图谱能力 |
+
+相对模块仍为未解析候选，不读取或执行导入目标。
+本轮没有安装 Understand Anything，也没有复制其源码。
+本地采用上述修复不表示本地已实现上游的跨文件包解析。

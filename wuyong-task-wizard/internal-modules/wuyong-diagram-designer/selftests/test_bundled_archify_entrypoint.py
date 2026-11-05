@@ -26,8 +26,8 @@ UPDATER_PATH = REPOSITORY_ROOT / "scripts" / "update_archify_snapshot.py"
 CURRENT_CONTRACT_PATH = MODULE_ROOT / "selftests" / "test_archify_provider_hub_contract.py"
 SNAPSHOT_ROOT = REPOSITORY_ROOT / "3rd-project" / "archify"
 SNAPSHOT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
-ARCHIFY_STABLE_COMMIT = "1c2b42d660e4a7571813fb43839c79e3e9ca7720"
-ARCHIFY_STABLE_TREE = "05a8194da98683b33b92e716fe4f34108cabd180"
+ARCHIFY_STABLE_COMMIT = "208acba8d412335185b2056fedf54b3405df43fb"
+ARCHIFY_STABLE_TREE = "7f87451866bb04eb0fadcac4c67bdc5cf351bd73"
 
 
 def load_module(name: str, path: Path):
@@ -169,7 +169,7 @@ class BundledArchifyResolverTests(unittest.TestCase):
         ):
             runtime = provider_resolver.resolve_provider(self.base, "archify")
         self.assertEqual(runtime["resolution"], "legacy-managed")
-        self.assertEqual(runtime["active_version"], "3.1.0")
+        self.assertEqual(runtime["active_version"], "3.2.0")
         self.assertEqual(manifest["upstream"]["commit"], ARCHIFY_STABLE_COMMIT)
         self.assertEqual(runtime["provider_source_revision"], manifest["upstream"]["commit"])
         self.assertEqual(runtime["source_revision"], manifest["upstream"]["commit"])
@@ -306,7 +306,7 @@ class BundledArchifyResolverTests(unittest.TestCase):
         self.assertEqual(result["status"], "pass")
         self.assertEqual(result["commit"], ARCHIFY_STABLE_COMMIT)
         self.assertEqual(result["tree"], ARCHIFY_STABLE_TREE)
-        self.assertEqual(result["version"], "3.1.0")
+        self.assertEqual(result["version"], "3.2.0")
 
 
 class ArchifyCompanionInstallerTests(unittest.TestCase):

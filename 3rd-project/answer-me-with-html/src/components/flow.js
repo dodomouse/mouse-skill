@@ -1,18 +1,24 @@
 // Flow / architecture diagram: the model writes only relations (A -> B: label), dagre computes coordinates, this file draws the layout as SVG.
 import dagre from '@dagrejs/dagre';
 import { esc, measure, wrap } from '../svg/text.js';
-import { f, smoothPath, arrowDefs, svgOpen, textLines, diagramLabel, mirrorLayout } from '../svg/shapes.js';
+import { f, smoothPath, arrowDefs, svgOpen, textLines, diagramLabel, mirrorLayout, orderRanks } from '../svg/shapes.js';
 import { svgLine } from '../bidi.js';
+import { overlaps, segmentHits } from '../svg/geometry.js';
+import { crossingWarnings } from './flow-check.js';
 import { ComponentError, contentLines } from './error.js';
 import { splitMarker, markState, deltaAttr, withDelta, SIGN } from './delta.js';
+import { DRAWING } from '../themes/type-scale.js';
 
-const FS = 13;
+const FS = DRAWING.node;
 const LH = 17;
 const TEXT_MAX = 150;
-const EDGE_FS = 11.5;
-const CLUSTER_FS = 11;
+const EDGE_MAX = 240;
+const EDGE_FS = DRAWING.edge;
+const CLUSTER_FS = DRAWING.cluster;
 const CLUSTER_LABEL_H = 15;
 const DIRS = new Set(['TB', 'LR', 'BT', 'RL']);
+// Mermaid-trained agents write a literal \n for a line break. A backslash and an n in a label mean one too.
+const FORCED_BREAK = /\\n/;
 
 // Shape brackets: match longer opening brackets first.
 const BRACKETS = [
@@ -22,12 +28,31 @@ const BRACKETS = [
   { open: '{', close: '}', shape: 'diamond' },
 ];
 const ARROW = /^\s*(-->|->)\s*/;
+// Mermaid writes a node as an ID followed by its text in shape brackets, e.g. B{OK?}. flow has no node IDs, so that
+// form splits into two nodes; it is only unambiguous when the ID is also a node of its own. Mermaid always has text in the
+// brackets, so empty ones such as init() are not an ID.
+const MERMAID_ID = /^([A-Za-z_][\w-]*)([\[({]+[^\])}].*)$/;
+// The flow brackets that mean the same as a Mermaid shape, and the closest one for the shapes flow does not have.
+// Longer openings come first.
+const MERMAID_SHAPES = [
+  { open: '([', close: '])', write: (text) => `(${text})` },
+  { open: '[[', close: ']]', write: (text) => `[${text}]` },
+  { open: '((', close: '))', write: (text) => `(${text})` },
+  { open: '{{', close: '}}', write: (text) => `[${text}]` },
+  { open: '[/', close: '/]', write: (text) => `[${text}]` },
+  { open: '[\\', close: '\\]', write: (text) => `[${text}]` },
+  { open: '[(', close: ')]', write: (text) => `[(${text})]` },
+  { open: '[', close: ']', write: (text) => `[${text}]` },
+  { open: '(', close: ')', write: (text) => `(${text})` },
+  { open: '{', close: '}', write: (text) => `{${text}}` },
+];
 
 export default {
   name: 'flow',
   summary: 'Flowchart / architecture diagram (automatic layout)',
   syntax: `\`\`\`flow [TB|LR|BT|RL]
 A -> B: label                 ← solid line; text after the colon is the edge label
+A -> B: first\\nsecond line    ← a literal \\n in a node or edge label forces a line break
 A --> C                       ← dashed line
 A -> B -> C                   ← chain
 A -> B & C                    ← fan-out
@@ -36,6 +61,8 @@ A -> B & C                    ← fan-out
 group Group name: B, C        ← draw a group box around nodes
 \`\`\`
 - The text inside the brackets is the node's identity; later lines can refer to the node by that text alone. The default direction is TB (top to bottom).
+- Mermaid node IDs are not accepted: write the text alone, [Start] rather than A[Start], and refer to it later as Start.
+- When an edge would run through another node or through another edge's label, \`am render\` warns with the draft line; the page is still written. Follow the fix in the warning: usually the other direction, or a split diagram.
 - Change markers show what a plan adds, removes and changes. A line can start with + (added), - (removed) or ~ (changed), followed by a space:
 \`\`\`flow LR
 Client -> Gateway
@@ -54,7 +81,7 @@ Client -> Gateway
     const model = parseFlow(text);
     model.warnings.forEach((w) => warn?.(w));
     const flowDir = (args.match(/\b(TB|LR|BT|RL)\b/i)?.[1] ?? 'TB').toUpperCase();
-    const html = `<figure class="am-diagram am-flow">${layout(model, DIRS.has(flowDir) ? flowDir : 'TB', uid(), ui, pageDir)}</figure>`;
+    const html = `<figure class="am-diagram am-flow">${layout(model, DIRS.has(flowDir) ? flowDir : 'TB', uid(), ui, pageDir, video ? undefined : warn)}</figure>`;
     return withDelta(html, [...model.nodes.values(), ...model.edges, ...model.groups].map((x) => x.state ?? null), { ui, video });
   },
 };
@@ -70,7 +97,7 @@ export function parseFlow(text) {
     if (!prev) nodes.set(spec.id, { ...spec, ...seen, line });
     else {
       const merged = { before: prev.before || seen.before, after: prev.after || seen.after, tilde: prev.tilde || seen.tilde };
-      nodes.set(spec.id, { ...prev, ...merged, shape: spec.explicit ? spec.shape : prev.shape, hi: prev.hi || spec.hi });
+      nodes.set(spec.id, { ...prev, ...merged, explicit: prev.explicit || spec.explicit, shape: spec.explicit ? spec.shape : prev.shape, hi: prev.hi || spec.hi });
     }
     return spec.id;
   };
@@ -100,6 +127,7 @@ export function parseFlow(text) {
     }
   }
   if (!nodes.size) throw new ComponentError('flow needs at least one node', 1);
+  checkMermaidIds(nodes);
   for (const grp of groups) {
     const missing = grp.members.filter((m) => !nodes.has(m));
     if (missing.length) throw new ComponentError(`group ${grp.name} refers to nodes that do not exist: ${missing.join(', ')}`, grp.line);
@@ -109,7 +137,47 @@ export function parseFlow(text) {
     const state = nodeState(n);
     return [id, state ? { ...n, state } : n];
   }));
-  return { nodes: settled, edges, groups, warnings: groupWarnings(groups, settled) };
+  return { nodes: settled, edges, groups, warnings: [...groupWarnings(groups, settled), ...mermaidIdWarnings(settled)] };
+}
+
+// A node written as an ID plus shape brackets, while that ID is also a node of its own, is a Mermaid node ID that
+// this component split in two. The message shows the line rewritten with the text alone.
+function checkMermaidIds(nodes) {
+  for (const n of nodes.values()) {
+    const m = n.explicit ? null : n.label.match(MERMAID_ID);
+    if (!m) continue;
+    const id = nodes.get(m[1]);
+    // A change marker can put the label and its ID on opposite sides of the change, and then no view draws the split.
+    if (!id || !((n.before && id.before) || (n.after && id.after))) continue;
+    throw new ComponentError(
+      `"${m[1]}" is a node on its own and also the ID of "${n.label}"; this block has no node IDs, so write the text alone${rewriteOf(m[2])}`,
+      n.line,
+    );
+  }
+}
+
+// A Mermaid ID that no split can prove is still drawn with the ID inside the box, so it gets a warning; the page
+// still renders.
+function mermaidIdWarnings(nodes) {
+  const notes = [];
+  for (const n of nodes.values()) {
+    const m = n.explicit ? null : n.label.match(MERMAID_ID);
+    if (!m) continue;
+    notes.push({
+      line: n.line,
+      message: `"${n.label}" looks like a Mermaid node ID with its text; this block has no node IDs, so the box shows "${n.label}". If you meant the text, write it alone${rewriteOf(m[2])}`,
+    });
+  }
+  return notes;
+}
+
+// How to write the node instead: the flow brackets that mean the same as the Mermaid shape. A bracket the parser cut
+// before its closing one (a colon ends the text) leaves no text to quote, so the message only names the brackets.
+function rewriteOf(rest) {
+  const shape = MERMAID_SHAPES.find((s) => rest.startsWith(s.open));
+  const close = shape ? rest.indexOf(shape.close, shape.open.length) : -1;
+  if (close === -1) return ' in brackets, colon included';
+  return `: ${shape.write(rest.slice(shape.open.length, close).trim())}`;
 }
 
 // Removed when the node exists only before, added when only after; on both sides it is unchanged unless a "~ Node" line marked it.
@@ -184,8 +252,24 @@ function parseNode(t, start, line) {
   return { node: { id: label, label, shape: bracket?.shape ?? 'rect', explicit: Boolean(bracket), hi }, end };
 }
 
+// A literal \n forces a line break; each forced line still wraps by width as before.
+function labelLines(label, maxWidth, size) {
+  return String(label).split(FORCED_BREAK).flatMap((part) => wrap(part, maxWidth, size));
+}
+
+// Edge labels are not wrapped unless they carry a forced break: that keeps a long label as it was drawn before.
+function edgeText(label) {
+  const parts = String(label).split(FORCED_BREAK);
+  const lines = parts.length > 1 ? parts.flatMap((part) => wrap(part, EDGE_MAX, EDGE_FS)) : [String(label)];
+  return {
+    lines,
+    width: Math.max(...lines.map((line) => measure(line, EDGE_FS))) + 10,
+    height: lines.length === 1 ? 18 : lines.length * LH,
+  };
+}
+
 function nodeSize(node) {
-  const lines = wrap(node.label, TEXT_MAX, FS);
+  const lines = labelLines(node.label, TEXT_MAX, FS);
   const tw = Math.max(...lines.map((l) => measure(l, FS)));
   const th = lines.length * LH;
   const w = Math.max(tw + 28, 64);
@@ -206,8 +290,9 @@ const reserveKey = (i) => `r${i}`;
 // Run dagre. reserve maps each group whose name found no free place in the first layout to the side it gets room on:
 // in TB and BT a label-sized node above the group's first members, which dagre keeps clear of every edge passing by;
 // in LR and RL a strip inserted under the box's top edge, or above its bottom edge when an edge crosses the top one
-// (edges there mostly run sideways, so a strip stays empty).
-function runLayout({ nodes, edges, groups }, rankdir, rtl, widths, reserve) {
+// (edges there mostly run sideways, so a strip stays empty). labels holds the drawn size of each edge label (null for an edge
+// without one), so a check on the result measures nothing again.
+export function runLayout({ nodes, edges, groups }, rankdir, rtl, widths, reserve) {
   const g = new dagre.graphlib.Graph({ compound: groups.length > 0, multigraph: true });
   g.setGraph({ rankdir, nodesep: 36, ranksep: 46, marginx: 14, marginy: groups.length ? 26 : 14 });
   g.setDefaultEdgeLabel(() => ({}));
@@ -239,11 +324,14 @@ function runLayout({ nodes, edges, groups }, rankdir, rtl, widths, reserve) {
       });
     });
   });
+  const labels = edges.map((e) => (e.label ? edgeText(e.label) : null));
   edges.forEach((e, i) => {
-    const label = e.label ? { label: e.label, width: measure(e.label, EDGE_FS) + 12, height: 18, labelpos: 'c' } : {};
+    const size = labels[i];
+    // Dagre reserves 2px more than the drawn label box, as it always did.
+    const label = size ? { label: e.label, width: size.width + 2, height: size.height, labelpos: 'c' } : {};
     g.setEdge(key.get(e.from), key.get(e.to), label, `e${i}`);
   });
-  dagre.layout(g);
+  dagre.layout(g, { customOrder: orderRanks });
   // A right-to-left page mirrors the finished layout: every direction then reads from the right, and LR runs right to left.
   if (rtl) mirrorLayout(g);
   if (!vertical) {
@@ -252,7 +340,36 @@ function runLayout({ nodes, edges, groups }, rankdir, rtl, widths, reserve) {
       insertStrip(g, side === 'top' ? top(c) + 2 : top(c) + c.height - 2, CLUSTER_LABEL_H + 3);
     }
   }
-  return { g, key, sizes };
+  fitEdges(g);
+  return { g, key, sizes, labels };
+}
+
+// dagre sizes the drawing to its nodes, boxes and edge labels, not to edge points: a long edge routed around the outside of the
+// layout can run past the margin, or past the edge of the svg where it is cut off. Grow the drawing so every point of a drawn
+// edge keeps the margin too. The edges that only hold room for a group name are not drawn and do not count.
+function fitEdges(g) {
+  const graph = g.graph();
+  const points = g.edges().filter((e) => e.name.startsWith('e')).flatMap((e) => g.edge(e).points);
+  if (!points.length) return;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const up = graph.marginy - Math.min(...ys);
+  if (up > 0) insertStrip(g, -Infinity, up);
+  const left = graph.marginx - Math.min(...xs);
+  if (left > 0) shiftRight(g, left);
+  graph.width = Math.max(graph.width, Math.max(...xs) + Math.max(left, 0) + graph.marginx);
+  graph.height = Math.max(graph.height, Math.max(...ys) + Math.max(up, 0) + graph.marginy);
+}
+
+// Move the whole drawing right by d: nodes, boxes, edge points and edge labels. The drawing gets d wider.
+function shiftRight(g, d) {
+  for (const v of g.nodes()) g.node(v).x += d;
+  for (const e of g.edges()) {
+    const edge = g.edge(e);
+    edge.points = edge.points.map((p) => ({ ...p, x: p.x + d }));
+    if (edge.x !== undefined) edge.x += d;
+  }
+  g.graph().width += d;
 }
 
 // Push everything below the line y down by d: nodes, edge points, edge labels, and the boxes that start below it; a box the line
@@ -291,8 +408,8 @@ function placeLabels({ g, key, sizes }, { nodes, edges, groups }, widths, rtl, r
     const pts = data.points;
     for (let k = 1; k < pts.length; k++) segments.push([pts[k - 1], pts[k]]);
     if (e.label) {
-      const w = measure(e.label, EDGE_FS) + 10;
-      boxes.push([data.x - w / 2, data.y - 9, data.x + w / 2, data.y + 9]);
+      const { width: w, height: h } = edgeText(e.label);
+      boxes.push([data.x - w / 2, data.y - h / 2, data.x + w / 2, data.y + h / 2]);
     }
   });
   return groups.map((grp, i) => {
@@ -329,38 +446,14 @@ function placeLabels({ g, key, sizes }, { nodes, edges, groups }, widths, rtl, r
   });
 }
 
-const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-
-// Does the segment p-q cross the box [x0, y0, x1, y1]? Liang-Barsky clipping.
-function segmentHits(p, q, [x0, y0, x1, y1]) {
-  const dx = q.x - p.x;
-  const dy = q.y - p.y;
-  let t0 = 0;
-  let t1 = 1;
-  for (const [a, b] of [[-dx, p.x - x0], [dx, x1 - p.x], [-dy, p.y - y0], [dy, y1 - p.y]]) {
-    if (a === 0) {
-      if (b < 0) return false;
-    } else {
-      const t = b / a;
-      if (a < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
-      if (t0 > t1) return false;
-    }
-  }
-  return true;
-}
-
 // The width of a group name: monospace on a left-to-right page, the sans font on a right-to-left one (src/themes/rtl.css).
 const labelWidth = (name, pageDir) => measure(name, CLUSTER_FS, { mono: pageDir !== 'rtl' }) + 2;
 
-function layout(model, rankdir, id, ui, pageDir = 'ltr') {
-  const { nodes, edges, groups } = model;
-  const rtl = pageDir === 'rtl';
-  const widths = groups.map((grp) => labelWidth(grp.name, pageDir));
+// Lay out the flow, then give a group name that would sit on an edge or a node room of its own in another layout: first along
+// the top of its box, and in LR and RL, when an edge crosses that room too, along the bottom.
+export function reservedLayout(model, rankdir, rtl, widths) {
   let run = runLayout(model, rankdir, rtl, widths, new Set());
   let spots = placeLabels(run, model, widths, rtl, new Map());
-  // A group name that would sit on an edge or a node gets room of its own in another layout: first along the top of its box,
-  // and in LR and RL, when an edge crosses that room too, along the bottom.
   const reserve = new Map();
   for (const side of ['top', 'bottom']) {
     const crowded = spots.flatMap((s, i) => (s ? [] : [i]));
@@ -369,7 +462,17 @@ function layout(model, rankdir, id, ui, pageDir = 'ltr') {
     run = runLayout(model, rankdir, rtl, widths, reserve);
     spots = placeLabels(run, model, widths, rtl, reserve);
   }
+  return { run, spots, reserve };
+}
+
+function layout(model, rankdir, id, ui, pageDir = 'ltr', warn) {
+  const { nodes, edges, groups } = model;
+  const rtl = pageDir === 'rtl';
+  const widths = groups.map((grp) => labelWidth(grp.name, pageDir));
+  const { run, spots, reserve } = reservedLayout(model, rankdir, rtl, widths);
   const { g, key, sizes } = run;
+  // The other direction is laid out the way it would be drawn, group-name room included, so its advice holds.
+  if (warn) crossingWarnings(model, rankdir, run, (alt) => reservedLayout(model, alt, rtl, widths).run).forEach(warn);
 
   const clusters = groups.map((grp, i) => {
     const c = g.node(gkey(i));
@@ -391,8 +494,8 @@ function layout(model, rankdir, id, ui, pageDir = 'ltr') {
     const path = `<path class="am-edge${e.dashed ? ' am-edge--dashed' : ''}" d="${smoothPath(pts)}" marker-end="url(#${head})"/>`;
     const open = `<g data-step="${stepOf.get(e.line)}"${deltaAttr(e.state)}>`;
     if (!e.label) return `${open}${path}</g>`;
-    const w = measure(e.label, EDGE_FS) + 10;
-    return `${open}${path}<g class="am-edge-label"><rect x="${f(data.x - w / 2)}" y="${f(data.y - 9)}" width="${f(w)}" height="18" rx="3"/>${textLines([e.label], data.x, data.y, LH, '', pageDir)}</g></g>`;
+    const { lines, width: w, height: h } = edgeText(e.label);
+    return `${open}${path}<g class="am-edge-label"><rect x="${f(data.x - w / 2)}" y="${f(data.y - h / 2)}" width="${f(w)}" height="${f(h)}" rx="3"/>${textLines(lines, data.x, data.y, LH, '', pageDir)}</g></g>`;
   });
 
   const nodeSvg = [...nodes.values()].map((n) => {

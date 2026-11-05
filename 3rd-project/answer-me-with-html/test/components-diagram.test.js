@@ -50,6 +50,13 @@ test('sequence: long message labels widen the gap between participants', () => {
   assert.ok(long > short + 100, `short=${short} long=${long}`);
 });
 
+test('sequence: a note and a divider set their 12px size in a style, so the stylesheet cannot draw them at 13px', () => {
+  const svg = render('sequence', 'A -> B: x\nnote A, B: hello\n== phase ==');
+  assert.match(svg, /<text [^>]*style="font-size:12px"[^>]*>hello<\/text>/, 'the note text carries the measured size');
+  assert.match(svg, /<text [^>]*class="am-actor-text" style="font-size:12px"[^>]*>phase<\/text>/, 'the divider text carries the measured size');
+  assert.doesNotMatch(svg, /<text [^>]*font-size="/, 'no SVG font-size attribute is left on the text');
+});
+
 test('sequence: the num argument adds step numbers', () => {
   assert.match(render('sequence', 'A -> B: x', 'num'), /class="am-step"[^>]*>1<\/text>/);
 });
@@ -97,6 +104,42 @@ test('flow: LR is wider, TB is taller', () => {
   assert.ok(hTB > wTB && wLR > hLR);
 });
 
+test('flow: an edge routed around the outside keeps the margin inside the drawing', () => {
+  // dagre sizes the drawing without edge points: the long edge from the first node to the last ran above the top at y = -1.2 and was cut off.
+  const src = '共享目标 -> 看现场\n共享目标 -> 读源码\n共享目标 -> 查Call\n看现场 -> 读源码: 互相通信\n读源码 -> 查Call: 同步进展';
+  for (const dir of ['LR', 'RL', 'TB', 'BT']) {
+    const svg = render('flow', src, dir);
+    const [w, h] = viewBox(svg);
+    const points = [...svg.matchAll(/class="am-edge" d="([^"]+)"/g)].flatMap((m) => [...m[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)]);
+    assert.ok(points.length > 0);
+    for (const [, x, y] of points) {
+      assert.ok(x >= 14 && x <= w - 14 && y >= 14 && y <= h - 14, `${dir}: ${x},${y} outside ${w}x${h}`);
+    }
+  }
+});
+
+// How many pairs of drawn edges cross, read from the bends of their paths. Two edges that only touch at a shared node do not count.
+const crossings = (svg, edges) => {
+  const lines = [...svg.matchAll(/class="am-edge[^"]*" d="([^"]+)"/g)].map((m) => [...m[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => [+x, +y]));
+  assert.equal(lines.length, edges, 'drawn edges');
+  const side = ([ax, ay], [bx, by], [cx, cy]) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  const cross = ([a, b], [c, d]) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  const segments = (line) => line.slice(1).map((p, i) => [line[i], p]);
+  return lines.flatMap((a, i) => lines.slice(i + 1).filter((b) => segments(a).some((s) => segments(b).some((t) => cross(s, t))))).length;
+};
+
+test('flow: two edges from one node keep the order of the nodes they end at', () => {
+  // dagre ties the edges from Q to M and to Y and keeps the order of the draft, so they crossed although nothing forces them to.
+  const src = 'P -> M\nQ -> M\nP -> X\nQ -> Y\nX -> Z\nY -> Z';
+  for (const dir of ['LR', 'RL', 'TB', 'BT']) assert.equal(crossings(render('flow', src, dir), 6), 0, dir);
+});
+
+test('flow: edges inside a group keep the order of the nodes they end at too', () => {
+  // The order of these lines matters: dagre then leaves a crossing that one swap removes. Other orders can need two moves at once.
+  const src = 'P -> X\nP -> M\nQ -> M\nQ -> Y\nY -> Z\nX -> Z\ngroup G: P, Q, M, X, Y, Z';
+  for (const dir of ['LR', 'RL', 'TB', 'BT']) assert.equal(crossings(render('flow', src, dir), 6), 0, dir);
+});
+
 test('flow: diamond nodes draw as a polygon, databases as a cylinder', () => {
   const svg = render('flow', '{判断?} -> [(DB)]');
   assert.match(svg, /<polygon class="am-node-shape"/);
@@ -112,6 +155,136 @@ test('flow: error on an unclosed shape bracket', () => {
   throwsAt(() => render('flow', 'A -> B\n(未闭合 -> C'), 2);
 });
 
+// ── flow: Mermaid node IDs (issue #291) ──
+// flow has no node IDs: the text inside the brackets is the node's identity. A Mermaid draft writes `B{OK?}` and
+// then `B -> C`, which splits one node into two; the check reports that split instead of drawing it.
+const flowThrows = (text) => {
+  try {
+    parseFlow(text);
+    return null;
+  } catch (e) {
+    return e;
+  }
+};
+
+test('flow: a Mermaid node ID that is also a node is an error with the text to write', () => {
+  const e = flowThrows('A[Start] -> B{OK?}\nB -> C: no');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /"B" is a node on its own and also the ID of "B\{OK\?\}"/);
+  assert.match(e.message, /write the text alone: \{OK\?\}$/);
+  assert.equal(e.line, 1);
+});
+
+// The v2rayN draft from issue #291: Chinese is the input data, not prose of this repository.
+const V2RAY = [
+  'A[v2rayN 开 TUN] -> B{密码还在内存?}', // lang-ok: issue #291 fixture, Chinese node text
+  'B -> C: 不在，弹出密码框', // lang-ok: issue #291 fixture, Chinese node text
+  'B -> D: 在，先结束旧内核', // lang-ok: issue #291 fixture, Chinese node text
+  'D -> E{旧内核杀干净?}', // lang-ok: issue #291 fixture, Chinese node text
+  'E -> F: 没杀掉，10808 被占', // lang-ok: issue #291 fixture, Chinese node text
+  'E -> G: 杀掉了，随机挑 utun0-98', // lang-ok: issue #291 fixture, Chinese node text
+  'G -> H{名字被占用?}', // lang-ok: issue #291 fixture, Chinese node text
+  'H -> F: 被占用', // lang-ok: issue #291 fixture, Chinese node text
+  'H -> I: 空闲，TUN 成功', // lang-ok: issue #291 fixture, Chinese node text
+].join('\n');
+
+test('flow: the v2rayN draft from issue 291 is rejected at the split node', () => {
+  const e = flowThrows(V2RAY);
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /"B" is a node on its own and also the ID of "B\{密码还在内存\?\}"/);
+  assert.equal(e.line, 1);
+});
+
+test('flow: a Mermaid double circle is suggested as a round node', () => {
+  const e = flowThrows('A((Circle)) -> A');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /write the text alone: \(Circle\)$/);
+  assert.equal(e.line, 1);
+});
+
+test('flow: a Mermaid stadium is suggested as a round node', () => {
+  const e = flowThrows('A([Start]) -> A');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /write the text alone: \(Start\)$/);
+});
+
+test('flow: text written in brackets is not read again as a Mermaid ID', () => {
+  const m = parseFlow('(A[Start]) -> C\nA[Start] -> B\nA -> D');
+  assert.deepEqual(m.warnings, []);
+});
+
+test('flow: a label written bare first and in brackets later is not read as a Mermaid ID', () => {
+  const m = parseFlow('A[Start] -> B\n(A[Start]) -> C\nA -> D');
+  assert.deepEqual(m.warnings, []);
+});
+
+test('flow: a Mermaid node ID cut by a colon is still reported', () => {
+  const e = flowThrows('A[v2rayN: x] -> B\nA -> C');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /write the text alone in brackets, colon included$/);
+  assert.equal(e.line, 1);
+});
+
+test('flow: a change marker does not hide a Mermaid node ID', () => {
+  const e = flowThrows('+ A[Start] -> B\n+ A -> C');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /write the text alone: \[Start\]$/);
+  assert.equal(e.line, 1);
+});
+
+test('flow: a split that only the Before view draws is an error', () => {
+  const e = flowThrows('- A[Start] -> C\nA -> B');
+  assert.ok(e instanceof ComponentError);
+  assert.match(e.message, /write the text alone: \[Start\]$/);
+});
+
+test('flow: a split that no view draws is a warning, not an error', () => {
+  const m = parseFlow('- A -> B\n+ A[Start] -> C');
+  assert.deepEqual(m.warnings.map((w) => w.line), [2]);
+  assert.match(m.warnings[0].message, /"A\[Start\]" looks like a Mermaid node ID with its text/);
+});
+
+test('flow: the error points at the first line of the bracketed node', () => {
+  const e = flowThrows('C -> D\nA[Start] -> B\nA -> E');
+  assert.ok(e instanceof ComponentError);
+  assert.equal(e.line, 2);
+});
+
+test('flow: a space or a leading bracket keeps a label out of the Mermaid ID check', () => {
+  for (const text of ['Gateway (HTTPS) -> Service', '(User) -> Gateway', '{Valid?} -> [(Database)]']) {
+    assert.deepEqual(parseFlow(text).warnings, [], text);
+  }
+});
+
+test('flow: empty brackets after a name are not a Mermaid node ID', () => {
+  for (const text of ['init() -> render()', 'list[] -> obj{}']) {
+    assert.deepEqual(parseFlow(text).warnings, [], text);
+    assert.match(render('flow', text), /^<figure class="am-diagram am-flow">/, text);
+  }
+});
+
+test('flow: a Mermaid node ID that is not also a node is a warning, not an error', () => {
+  const m = parseFlow('A[Start] -> B[End]');
+  assert.deepEqual(m.warnings.map((w) => w.line), [1, 1]);
+  assert.match(m.warnings[0].message, /^"A\[Start\]" looks like a Mermaid node ID with its text/);
+  assert.match(m.warnings[0].message, /the box shows "A\[Start\]"\. If you meant the text, write it alone: \[Start\]$/);
+  assert.match(m.warnings[1].message, /If you meant the text, write it alone: \[End\]$/);
+});
+
+test('flow: a Mermaid node ID cut by a colon warns when it is the only occurrence', () => {
+  const m = parseFlow('A[v2rayN: x] -> B');
+  assert.deepEqual(m.warnings.map((w) => w.line), [1]);
+  assert.match(m.warnings[0].message, /the box shows "A\[v2rayN"\. If you meant the text, write it alone in brackets, colon included$/);
+  assert.match(render('flow', 'A[v2rayN: x] -> B'), /^<figure class="am-diagram am-flow">/);
+});
+
+test('flow: an array index label gets one warning and still renders', () => {
+  const m = parseFlow('Gateway (HTTPS) -> array[0]');
+  assert.equal(m.warnings.length, 1);
+  assert.equal(m.warnings[0].line, 1);
+  assert.match(render('flow', 'Gateway (HTTPS) -> array[0]'), /^<figure class="am-diagram am-flow">/);
+});
+
 test('flow: lays out nodes whose names equal dagre reserved ids or internal group ids', () => {
   assert.match(render('flow', '\u0000 -> B'), /<svg/);
   assert.match(render('flow', '__group0 -> B\ngroup G: B'), /am-cluster/);
@@ -120,6 +293,14 @@ test('flow: lays out nodes whose names equal dagre reserved ids or internal grou
 
 // A group name never sits on an edge, an edge label or a node, in any direction, on left-to-right and right-to-left pages.
 // On a right-to-left page the text is anchored at its right end and set in the sans font, so its box extends left from x.
+const NODE_BOX = /<rect class="am-node-shape" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g;
+const EDGE_LABEL_BOX = /<g class="am-edge-label"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g;
+const rectBoxes = (svg, re) => [...svg.matchAll(re)].map((m) => {
+  const [x, y, w, h] = m.slice(1).map(Number);
+  return [x, y, x + w, y + h];
+});
+const intersects = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
 function labelClashes(svg, dir, which = 0) {
   const label = [...svg.matchAll(/<text class="am-cluster-label" x="([\d.]+)" y="([\d.]+)">([^<]*)<\/text>/g)][which];
   const [x, y] = [Number(label[1]), Number(label[2])];
@@ -136,15 +317,17 @@ function labelClashes(svg, dir, which = 0) {
       }
     }
   }
-  const rects = [
-    ...svg.matchAll(/<rect class="am-node-shape" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g),
-    ...svg.matchAll(/<g class="am-edge-label"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g),
-  ];
-  for (const m of rects) {
-    const [rx, ry, rw, rh] = m.slice(1).map(Number);
-    if (rx < box[2] && box[0] < rx + rw && ry < box[3] && box[1] < ry + rh) clashes.push(`box at ${rx},${ry}`);
+  for (const b of [...rectBoxes(svg, NODE_BOX), ...rectBoxes(svg, EDGE_LABEL_BOX)]) {
+    if (intersects(box, b)) clashes.push(`box at ${b[0]},${b[1]}`);
   }
   return [...new Set(clashes)];
+}
+
+// An edge label lies on top of its own edge, so it only has to stay clear of the node boxes.
+function edgeLabelNodeClashes(svg, which = 0) {
+  const label = rectBoxes(svg, EDGE_LABEL_BOX)[which];
+  assert.ok(label, `edge label ${which} exists`);
+  return rectBoxes(svg, NODE_BOX).filter((node) => intersects(label, node)).map(([x, y]) => `node at ${x},${y}`);
 }
 
 const CROWDED = {
@@ -205,6 +388,65 @@ test('flow: a Thai label wraps inside the node budget instead of one wide line',
   for (const l of lines) assert.ok(measure(l, 13) <= 150, `line too wide: ${l}`);
 });
 
+// ── flow: a literal \n forces a line break (issue #347) ──
+// Mermaid-trained agents write `[Scan job\nAutoSignUpScanJob]`; the backslash and the n were drawn as text.
+const BR = '\\n';
+
+test('flow: a literal \\n in a node label draws one line per part in every shape', () => {
+  const cases = {
+    rect: `[Scan job${BR}AutoSignUpScanJob]`,
+    round: `(Scan job${BR}AutoSignUpScanJob)`,
+    diamond: `{Scan job${BR}AutoSignUpScanJob}`,
+    db: `[(Scan job${BR}AutoSignUpScanJob)]`,
+    bare: `Scan job${BR}AutoSignUpScanJob`,
+  };
+  for (const [shape, node] of Object.entries(cases)) {
+    const svg = render('flow', `${node} -> Done`);
+    const lines = textLines(svg);
+    assert.deepEqual(lines.slice(0, 2), ['Scan job', 'AutoSignUpScanJob'], shape);
+    assert.ok(!lines.some((line) => line.includes(BR)), `${shape}: no literal backslash-n in the text`);
+    assert.match(svg, new RegExp(`am-node--${shape === 'bare' ? 'rect' : shape}`), shape);
+  }
+});
+
+test('flow: a literal \\n in an edge label draws one line per part', () => {
+  const svg = render('flow', `A -> B: first line${BR}second line`);
+  const lines = textLines(svg);
+  assert.deepEqual(lines, ['first line', 'second line', 'A', 'B']);
+  assert.ok(!lines.some((line) => line.includes(BR)), 'no literal backslash-n in the text');
+  assert.ok(Number(svg.match(/<g class="am-edge-label"><rect[^>]*height="([\d.]+)"/)[1]) > 18, 'the label box holds both lines');
+});
+
+test('flow: a long forced edge-label part wraps inside the 240px budget', () => {
+  const svg = render('flow', `A -> B: ${'long '.repeat(40).trim()}${BR}Short`);
+  const width = Number(svg.match(/<g class="am-edge-label"><rect[^>]*width="([\d.]+)"/)[1]);
+  assert.ok(width <= 250, `edge label width ${width} exceeds the 240px wrap limit plus 10px padding`);
+});
+
+test('flow: a multiline edge label stays clear of every node', () => {
+  const svg = render('flow', `A -> B: first line${BR}second line${BR}third line\nB -> C\ngroup G: A, B`, 'LR');
+  assert.deepEqual(edgeLabelNodeClashes(svg), []);
+});
+
+test('flow: each forced line still wraps by width, and the node grows by the extra lines', () => {
+  const long = 'long '.repeat(40).trim();
+  const lines = textLines(render('flow', `[${long}${BR}Short] -> Done`));
+  const wrapped = lines.slice(0, lines.indexOf('Short'));
+  assert.ok(wrapped.length > 1);
+  for (const line of wrapped) assert.ok(measure(line, 13) <= 150, `line too wide: ${line}`);
+  const height = (svg) => Number(svg.match(/<rect class="am-node-shape"[^>]*height="([\d.]+)"/)[1]);
+  assert.ok(height(render('flow', `[Short${BR}Short] -> Done`)) > height(render('flow', 'Short -> Done')));
+});
+
+test('flow: the same \\n node text on two lines is one node', () => {
+  const label = `Scan job${BR}AutoSignUpScanJob`;
+  const source = `[${label}] -> First\n[${label}] -> Second`;
+  const model = parseFlow(source);
+  assert.deepEqual([...model.nodes.keys()], [label, 'First', 'Second']);
+  const svg = render('flow', source);
+  assert.equal((svg.match(/class="am-node /g) || []).length, 3);
+});
+
 test('sequence: Korean and Thai messages wrap the same way', () => {
   assert.deepEqual(textLines(render('sequence', 'A -> B: 데이터베이스 연결을 확인하고 재시도합니다')), ['A', 'B', '데이터베이스 연결을 확인하고', '재시도합니다']);
   const thai = textLines(render('sequence', 'A -> B: ตรวจสอบการเชื่อมต่อฐานข้อมูลแล้วลองอีกครั้ง'));
@@ -242,6 +484,11 @@ test('er: a FK field implies the many-to-one relationship, and a written line re
   const replaced = relationships(parseEr('Order\n  user_id FK -> User\nUser\n  id PK\nUser 1--* Order: places'));
   assert.equal(replaced.length, 1);
   assert.deepEqual([replaced[0].from, replaced[0].to, replaced[0].label], ['User', 'Order', 'places']);
+});
+
+test('er: two relationships from one entity keep the order of the entities they end at', () => {
+  const src = 'P\nQ\nM\nX\nY\nZ\nP 1--* M\nQ 1--* M\nP 1--* X\nQ 1--* Y\nX 1--* Z\nY 1--* Z';
+  for (const dir of ['LR', 'RL', 'TB', 'BT']) assert.equal(crossings(render('er', src, dir), 6), 0, dir);
 });
 
 test('er: draws a box per entity with its fields, and an end per cardinality', () => {

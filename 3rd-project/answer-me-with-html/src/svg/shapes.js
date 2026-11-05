@@ -54,9 +54,48 @@ export function svgOpen(width, height, label, dir = 'ltr') {
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(label)}"${direction} xmlns="http://www.w3.org/2000/svg">`;
 }
 
+// The page box of each generated diagram / chart svg, scaled by the reader's text size; the viewBox keeps the drawing's own units,
+// so Node's measured text layout stays exact. Only the svgOpen shape is rewritten (width and height equal the viewBox), never
+// another svg. Raw ```svg / ```html blocks bypass the component step, and a video never scales.
+const SVG_OPEN_BOX = /<svg viewBox="0 0 (\d+) (\d+)" width="\1" height="\2"/g;
+
+export function scaleSvgBoxes(html, scale = 1) {
+  if (scale === 1) return html;
+  return String(html).replace(SVG_OPEN_BOX, (tag, w, h) => `<svg viewBox="0 0 ${w} ${h}" width="${Math.ceil(w * scale)}" height="${Math.ceil(h * scale)}"`);
+}
+
 // A right-to-left page reads a drawing from the right: mirror(width) maps an x of the left-to-right layout to its mirror image
 // (the first node or participant on the right, arrows pointing left). Text is not mirrored, only placed.
 export const mirror = (width, rtl) => (rtl ? (x) => width - x : (x) => x);
+
+// dagre's customOrder for flow and er. dagre sorts each rank by the average position of its neighbours alone, so two edges that
+// leave one node tie and keep the order of the draft, wherever they end. After dagre's order, swap neighbours in a rank for as
+// long as a swap removes crossings. Only nodes with the same parent swap, and group borders stay, so a group keeps its members.
+export function orderRanks(g, order) {
+  order(g);
+  const ranks = {};
+  for (const v of g.nodes()) {
+    const { rank, order: at } = g.node(v);
+    if (rank !== undefined) (ranks[rank] ??= [])[at] = v;
+  }
+  const pairs = (as, bs) => as.reduce((n, a) => n + bs.filter((b) => g.node(b).order < g.node(a).order).length, 0);
+  const crossings = (left, right) => pairs(g.predecessors(left), g.predecessors(right)) + pairs(g.successors(left), g.successors(right));
+  const border = (v) => g.node(v).dummy === 'border';
+  let swapped = true;
+  while (swapped) {
+    swapped = false;
+    for (const rank of Object.values(ranks)) {
+      for (let i = 1; i < rank.length; i++) {
+        const [a, b] = [rank[i - 1], rank[i]];
+        if (g.parent(a) !== g.parent(b) || border(a) || border(b) || crossings(b, a) >= crossings(a, b)) continue;
+        [rank[i - 1], rank[i]] = [b, a];
+        g.node(a).order = i;
+        g.node(b).order = i - 1;
+        swapped = true;
+      }
+    }
+  }
+}
 
 // Mirror a finished dagre layout left to right, in place: node and group centres, edge points and edge label positions.
 export function mirrorLayout(g) {

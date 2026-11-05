@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 from unified_graph_adapter import IR, graph_to_legacy, legacy_to_graph, query_graph
 from python_ast_graph_extractor import extract_python_graph
@@ -371,6 +372,46 @@ def test_ast_and_fallback() -> None:
         outside.unlink()
 
 
+def test_ast_relative_import_candidates() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve(); package = root / "package"; package.mkdir()
+        source = package / "module.py"
+        source.write_text(
+            "from . import Local as Alias\nfrom . import Other\nfrom . import *\n"
+            "from .. import Parent\nfrom .module import Relative\n"
+            "from module import Absolute\nimport module as module_alias\n",
+            encoding="utf-8",
+        )
+        untouched = package / "__init__.py"; untouched.write_text("Local = 1\n", encoding="utf-8")
+        other_package = root / "other"; other_package.mkdir()
+        other_source = other_package / "module.py"; other_source.write_text("from .module import Relative\n", encoding="utf-8")
+        original_read_bytes = Path.read_bytes; reads = []
+
+        def explicit_source_only(path):
+            check(path in {source, other_source}, f"import target was read: {path}")
+            reads.append(path)
+            return original_read_bytes(path)
+
+        with patch.object(Path, "read_bytes", explicit_source_only):
+            graph = extract_python_graph(root, source, no_touch_paths=("package/__init__.py",))["graph"]
+            replay = extract_python_graph(root, source, no_touch_paths=("package/__init__.py",))["graph"]
+            other_graph = extract_python_graph(root, other_source)["graph"]
+        check(reads == [source, source, other_source], "relative imports caused an extra source read")
+        check(IR.graph_digest(graph) == IR.graph_digest(replay), "relative import extraction is nondeterministic")
+        modules = {node.label: node for node in graph.nodes if node.type == "module"}
+        check(set(modules) == {".", "..", ".module", "module"}, "relative imports disappeared or collapsed into absolute modules")
+        check(modules["module"].id == IR.stable_node_id("code-map", "module", "module"), "absolute module identity changed")
+        check(modules[".module"].id != next(node.id for node in other_graph.nodes if node.type == "module"), "relative modules from different packages merged")
+        check(all(node.properties.get("resolution") == "unresolved" for label, node in modules.items() if label.startswith(".")), "relative import was reported as resolved")
+        imports = {next(node.label for node in graph.nodes if node.id == edge.target_id): edge for edge in graph.edges if edge.type == "imports"}
+        check(imports["."].properties["imported_names"] == ["*", "Local", "Other"], "same-package names, aliases or wildcard were lost")
+        check(imports[".."].properties["import_level"] == 2 and imports[".."].properties["imported_names"] == ["Parent"], "parent package import evidence lost")
+        check(imports[".module"].properties["import_level"] == 1 and imports[".module"].properties["imported_names"] == ["Relative"], "relative module evidence lost")
+        check(imports["module"].properties["imported_names"] == ["Absolute"], "later plain import overwrote imported names")
+        check(all(item.verification_status == "candidate" and item.evidence_refs == (graph.evidence[0].id,) for item in (*modules.values(), *imports.values())), "import candidate provenance changed")
+        check(not IR.validate_graph(IR.graph_from_json(IR.graph_to_json(graph))), "relative import graph no longer round-trips")
+
+
 def test_architecture_boundaries() -> None:
     check(not any(path.is_dir() for path in ROOT.glob("wuyong-graph-*")),"public wuyong-graph skill introduced")
     core_path=ROOT/"wuyong-task-wizard/internal-runtime/graph-ir/unified_graph_ir.py"; tree=ast.parse(core_path.read_text(encoding="utf-8"))
@@ -399,7 +440,7 @@ def test_architecture_boundaries() -> None:
 
 
 def main() -> int:
-    tests=(test_core_contract,test_changesets,test_query_projection_storage,test_bounded_query_contract,test_legacy_adapter,test_ast_and_fallback,test_architecture_boundaries)
+    tests=(test_core_contract,test_changesets,test_query_projection_storage,test_bounded_query_contract,test_legacy_adapter,test_ast_and_fallback,test_ast_relative_import_candidates,test_architecture_boundaries)
     for test in tests: test()
     print(json.dumps({"status":"pass","tests":len(tests),"schema_version":IR.SCHEMA_VERSION},sort_keys=True)); return 0
 

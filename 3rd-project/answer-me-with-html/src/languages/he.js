@@ -11,20 +11,22 @@ export default {
   },
   ui: {
     remark: {
-      button: 'סימון',
-      hint: 'הערה (אופציונלי)', save: 'שמירה', remove: 'הסרה',
+      button: 'סימון', need: 'בחרו תגית כדי לשמור',
+      hint: 'הערה (אופציונלי)', save: 'שמירה', remove: 'הסרה', clear: 'ניקוי כל הסימונים', clearConfirm: 'לחצו שוב כדי לנקות {n} סימונים',
       section: 'סימונים',
       kinds: { suggestion: 'הצעה', keep: 'להשאיר', question: 'שאלה', concern: 'חשש' },
     },
     theme: 'ערכת עיצוב', modeLabel: 'מצב',
     mode: { auto: 'אוטומטי', light: 'בהיר', dark: 'כהה' },
+    scale: { down: 'הקטנת הטקסט', up: 'הגדלת הטקסט' },
     copy: 'העתקת המקור', done: 'הועתק ✓', copyCode: 'העתקה',
     update: { button: 'גרסה חדשה {version}', current: 'הגרסה שלכם {current}. הגרסה החדשה נמצאה כשהדף נוצר.', whatsNew: 'מה חדש בגרסה:', run: 'הריצו בטרמינל:', agent: 'או בקשו מה-Agent:', agentText: 'עדכן את answer-me-with-html', notes: 'מה חדש' },
+    live: { updated: 'הדף עודכן', reload: 'רענון' },
     reply: {
       button: 'תגובה', comment: 'הערה', commentHint: 'ההערה שלך על החלק הזה', title: 'התגובה שלך',
       hint: 'העתיקו והדביקו בשיחה עם הסוכן; הוא ימשיך לפי הבחירות וההערות שלכם.', copy: 'העתקת התגובה', copyFailed: 'ההעתקה נכשלה — הקישו Cmd/Ctrl+C', close: 'סגירה', suggested: 'מומלץ',
       empty: 'קודם בחרו אפשרות או כתבו הערה על אחד החלקים.', decisions: 'החלטות', comments: 'הערות',
-      confirmed: 'ההמלצה אושרה', untouched: 'לא נענה; ההמלצה נשארה', was: 'היה',
+      confirmed: 'ההמלצה אושרה', untouched: 'לא נענה; מומלץ', was: 'היה',
       typed: 'שורות שמתחילות ב-">" הן טקסט שהקורא הקליד.',
       raw: 'הצגת הטקסט שיועתק', preview: 'תצוגה מקדימה',
       count: { answered: 'נענו: {n}', comments: 'הערות: {n}', remarks: 'סימונים: {n}' },
@@ -34,6 +36,8 @@ export default {
     expand: 'הגדלת התרשים', close: 'סגירה', diagram: 'מציג התרשים',
     delta: { added: 'נוסף', removed: 'הוסר', changed: 'שונה', view: 'תצוגה', before: 'לפני', changes: 'שינויים', after: 'אחרי' },
     generated: 'נוצר באמצעות', limits: { value: '{value} מתוך {limit}', limit: 'עד {limit}' },
+    chart: { name: 'תרשים', data: 'נתונים', value: 'ערך', share: 'חלק' },
+    table: { filter: 'סינון הטבלה' },
   },
   // Names for the frontmatter keys an agent writes most (`author: …`), shown under the title. Other keys show as written.
   metaKeys: {

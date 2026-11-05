@@ -43,7 +43,7 @@ MAX_TREE_ENTRIES = MAX_FILE_COUNT * 2
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 SUPPORTED_PACKAGE_BIN = "./bin/archify.mjs"
-SUPPORTED_STABLE_VERSIONS = {(3, 0, 1), (3, 1, 0)}
+SUPPORTED_STABLE_VERSIONS = {(3, 0, 1), (3, 1, 0), (3, 2, 0)}
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
     *(f"COM{number}" for number in range(1, 10)),

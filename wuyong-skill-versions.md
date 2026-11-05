@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.32.0"
+      "version": "4.32.1"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -29,7 +29,7 @@
       "description": "确定性代码地图：维护代码结构、跨层影响、业务行为候选、稳定身份、新鲜度和可追溯运行结果。",
       "name": "wuyong-code-map",
       "path": "wuyong-code-map",
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "description": "软件架构能力：治理领域、限界上下文、模块边界、依赖规则、架构评审、ADR 与渐进式重构。",
@@ -59,7 +59,7 @@
       "description": "把技术解释、对比或分析生成可离线打开的 HTML 页面；默认输出到当前工作目录 output，显式路径优先。",
       "name": "wuyong-answer-html",
       "path": "wuyong-answer-html",
-      "version": "0.1.2"
+      "version": "0.1.3"
     },
     {
       "description": "用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。",
@@ -74,6 +74,6 @@
       "version": "3.7.3"
     }
   ],
-  "updated_at": "2026-10-08"
+  "updated_at": "2026-11-05"
 }
 ```

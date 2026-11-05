@@ -1,10 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable, Writable } from 'node:stream';
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
-import { main } from '../src/cli.js';
+import { fileURLToPath } from 'node:url';
+import { main, oldNodeHint } from '../src/cli.js';
+import { tempHome } from '../src/home.js';
 
 let dir;
 before(() => { dir = mkdtempSync(join(tmpdir(), 'am-test-')); });
@@ -33,11 +36,17 @@ test('cli: --version and --help', async () => {
   assert.match((await run([])).out, /Usage:/);
 });
 
+test('cli: oldNodeHint names the Node version below 20 and is empty from 20 on', () => {
+  assert.match(oldNodeHint('v18.20.0'), /needs Node\.js 20 or newer \(found v18\.20\.0\).*https:\/\/nodejs\.org\//);
+  assert.equal(oldNodeHint('v20.0.0'), '');
+  assert.equal(oldNodeHint('v24.1.0'), '');
+});
+
 test('cli render: reads stdin, writes to AM_HOME/pages, prints the path and stats', async () => {
   const r = await run(['render', '-'], { stdin: GOOD });
   assert.equal(r.code, 0, r.err);
   const file = r.out.match(/✓ (.+\.html)/)[1];
-  assert.ok(file.startsWith(join(dir, 'pages', 'CLI-测试-')));
+  assert.ok(file.startsWith(join(dir, 'pages', 'cli-')));
   assert.match(readFileSync(file, 'utf8'), /<h1>CLI 测试<\/h1>/);
   assert.match(r.out, /sheet · blueprint · 1 panel · flow×1/);
   assert.match(r.out, /STE ✓ 0 warnings/);
@@ -51,9 +60,73 @@ test('cli render: the injected clock sets the default file name; the injected op
     env: { AM_HOME: dir, AM_NO_UPDATE_CHECK: '1' }, cwd: dir, now: () => now, open: (f) => opened.push(f),
   });
   assert.equal(await call(['render', '-']), 0);
-  assert.deepEqual(opened, [join(dir, 'pages', 'CLI-测试-20260102-030405.html')]);
+  assert.deepEqual(opened, [join(dir, 'pages', 'cli-20260102-030405.html')]);
   assert.equal(await call(['render', '-', '--no-open']), 0);
   assert.equal(opened.length, 1, '--no-open does not open');
+});
+
+test('cli render: default page names are ASCII and at most 24 characters from the title', async () => {
+  const now = new Date(2026, 0, 2, 3, 4, 5).getTime();
+  const render = async (title) => {
+    const out = sink();
+    const code = await main(['render', '-', '--no-open'], {
+      stdout: out.stream, stderr: sink().stream,
+      stdin: Readable.from([`---\ntitle: ${title}\n---\n## A one\nText.\n`]),
+      env: { AM_HOME: dir, AM_NO_UPDATE_CHECK: '1' }, cwd: dir, now: () => now,
+    });
+    assert.equal(code, 0);
+    return basename(out.text.match(/^✓ (.+\.html)$/m)[1]);
+  };
+
+  assert.equal(await render('更新评估'), 'page-20260102-030405.html');
+
+  const mixed = (await render('answer-me-with-html 0.5.3 → 0.5.10 更新评估')).replace(/-\d{8}-\d{6}\.html$/, '');
+  assert.match(mixed, /^[a-z0-9-]+$/, mixed);
+  assert.ok(mixed.length <= 24, mixed);
+  assert.equal(mixed, 'answer-me-with-html-0-5');
+
+  assert.equal(await render('TCP Three-Way Handshake'), 'tcp-three-way-handshake-20260102-030405.html');
+});
+
+test('cli render: file: in the front matter names the page and the saved draft, under the same ASCII rule', async () => {
+  const { home, env } = freshHome();
+  const render = async (front, args = []) => {
+    const r = await run(['render', '-', '--no-open', ...args], { stdin: `---\n${front}\n---\n## A one\nUtilize the tool.\n`, env });
+    assert.equal(r.code, 0, r.err);
+    return { page: basename(r.out.match(/^✓ (.+\.html)$/m)[1]), draft: basename(r.out.match(/^ {2}draft: (.+)$/m)?.[1] ?? '') };
+  };
+
+  const named = await render('title: 会话切换闪回首页 · 修复结果\nfile: session-flashback-fix');
+  assert.match(named.page, /^session-flashback-fix-\d{8}-\d{6}\.html$/);
+  assert.match(named.draft, /^session-flashback-fix-\d{8}-\d{6}\.md$/);
+  assert.match((await render('title: 更新评估\nfile: Update Review!')).page, /^update-review-\d{8}-\d{6}\.html$/);
+  // A file: with no ASCII letter or digit names nothing, so the title decides, as without file:.
+  assert.match((await render('title: Docker 渲染器\nfile: 渲染器')).page, /^docker-\d{8}-\d{6}\.html$/);
+  // -o still wins.
+  assert.equal((await render('title: T\nfile: ignored', ['-o', join(home, 'out.html')])).page, 'out.html');
+});
+
+test('cli render: a second default page in the same second gets -2 and keeps both', async () => {
+  const { home } = freshHome();
+  const now = new Date(2026, 0, 2, 3, 4, 5).getTime();
+  const render = async (body) => {
+    const out = sink();
+    const code = await main(['render', '-', '--no-open'], {
+      stdout: out.stream, stderr: sink().stream,
+      stdin: Readable.from([`---\ntitle: 更新评估\n---\n## A one\n${body}\n`]),
+      env: { AM_HOME: home, AM_NO_UPDATE_CHECK: '1' }, cwd: home, now: () => now,
+    });
+    assert.equal(code, 0);
+    return out.text.match(/^✓ (.+\.html)$/m)[1];
+  };
+
+  const first = await render('First body.');
+  const second = await render('Second body.');
+  assert.equal(basename(first), 'page-20260102-030405.html');
+  assert.equal(basename(second), 'page-20260102-030405-2.html');
+  assert.ok(existsSync(first));
+  assert.ok(existsSync(second));
+  assert.match(readFileSync(first, 'utf8'), /First body\./);
 });
 
 test('cli video: the summary line names the theme', async () => {
@@ -67,6 +140,77 @@ test('cli render: file argument + -o + theme override', async () => {
   const r = await run(['render', 'in.md', '-o', 'out/x.html', '--theme', 'shadcn']);
   assert.equal(r.code, 0, r.err);
   assert.match(readFileSync(join(dir, 'out/x.html'), 'utf8'), /data-theme="shadcn"/);
+});
+
+test('cli render: -o rejects an existing folder with one actionable error', async () => {
+  mkdirSync(join(dir, 'render-folder'));
+  const r = await run(['render', '-', '-o', 'render-folder'], { stdin: GOOD });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /^✗ -o names a folder; give a file path, for example -o page\.html\n$/);
+  assert.equal(r.out, '');
+});
+
+test('cli executable: a folder output exits without an internal stack', () => {
+  mkdirSync(join(dir, 'bundle-folder'));
+  const cli = fileURLToPath(new URL('../skills/answer-me-with-html/scripts/am.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [cli, 'render', '-', '-o', 'bundle-folder'], {
+    cwd: dir, input: GOOD, encoding: 'utf8',
+    env: { ...process.env, AM_HOME: dir, AM_NO_OPEN: '1', AM_NO_UPDATE_CHECK: '1' },
+  });
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(r.stderr, '✗ -o names a folder; give a file path, for example -o page.html\n');
+  assert.equal(r.stdout, '');
+});
+
+test('cli render: an extensionless -o remains a file and says so', async () => {
+  const r = await run(['render', '-', '-o', 'extensionless-page'], { stdin: GOOD });
+  assert.equal(r.code, 0, r.err);
+  assert.match(readFileSync(join(dir, 'extensionless-page'), 'utf8'), /<h1>CLI 测试<\/h1>/);
+  assert.match(r.out, /! -o names a file without an extension; use \.html for an HTML page/);
+});
+
+test('cli render: -o creates a missing parent for an HTML file', async () => {
+  const r = await run(['render', '-', '-o', 'new-parent/page.html'], { stdin: GOOD });
+  assert.equal(r.code, 0, r.err);
+  assert.match(readFileSync(join(dir, 'new-parent/page.html'), 'utf8'), /<h1>CLI 测试<\/h1>/);
+  assert.doesNotMatch(r.out, /without an extension/);
+});
+
+test('cli video: -o rejects an existing folder and notices an extensionless file', async () => {
+  mkdirSync(join(dir, 'video-folder'));
+  const src = '---\ntitle: V\n---\n## A\n> Narration.\n';
+  const folder = await run(['video', '-', '--voice', 'off', '-o', 'video-folder'], { stdin: src });
+  assert.equal(folder.code, 2);
+  assert.match(folder.err, /^✗ -o names a folder; give a file path, for example -o page\.html\n$/);
+  assert.equal(folder.out, '');
+
+  const file = await run(['video', '-', '--voice', 'off', '-o', 'extensionless-video'], { stdin: src });
+  assert.equal(file.code, 0, file.err);
+  assert.match(readFileSync(join(dir, 'extensionless-video'), 'utf8'), /<html/);
+  assert.match(file.out, /! -o names a file without an extension; use \.html for an HTML page/);
+});
+
+test('cli video: a folder output is rejected before narration starts', async () => {
+  const folder = join(dir, 'video-before-voice');
+  const home = join(dir, 'unused-voice-home');
+  mkdirSync(folder);
+  let calls = 0;
+  const provider = {
+    name: 'test', voice: 'test', id: 'output-path-test', concurrency: 1,
+    synth: async () => { calls++; return new Int16Array(16000); },
+  };
+  const out = sink();
+  const err = sink();
+  const code = await main(['video', '-', '-o', folder, '--no-open'], {
+    stdout: out.stream, stderr: err.stream,
+    stdin: Readable.from(['## A\n> Narration.\n']),
+    env: { AM_HOME: home, AM_NO_UPDATE_CHECK: '1' }, cwd: dir, ttsProvider: provider,
+  });
+  assert.equal(code, 2, err.text);
+  assert.equal(calls, 0, 'an invalid destination must not synthesize narration');
+  assert.equal(existsSync(home), false, 'no narration cache is created');
+  assert.equal(out.text, '');
+  assert.equal(err.text, '✗ -o names a folder; give a file path, for example -o page.html\n');
 });
 
 test('cli render: limits 0 / 0 renders a page and does not hang', { timeout: 5000 }, async () => {
@@ -113,6 +257,21 @@ test('cli render: a parse error gives the line number', async () => {
   const r = await run(['render', '-'], { stdin: '## A\n```flow\nA -> B' });
   assert.equal(r.code, 1);
   assert.match(r.err, /✗ L2 Cannot parse the draft: fenced block/);
+});
+
+test('cli render: a table without a delimiter row fails with the header line and a correct example', async () => {
+  const r = await run(['render', '-'], { stdin: '## A\n| 位置 | 删了什么 |\n| staging 库 | 整库重建 |\n' });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /✗ L2 Cannot parse the draft: table has no delimiter row: put \|---\|---\| on the line under the header row/);
+  assert.match(r.err, /Correct example:\n {4}\| 位置 \| 删了什么 \|\n {4}\|---\|---\|\n {4}\| staging 库 \| 整库重建 \|/);
+});
+
+test('cli render: duplicate explicit panel IDs fail with the second line and a fix', async () => {
+  const r = await run(['render', '-'], { stdin: '---\ntitle: Dup\n---\n\n## A First\n\nalpha\n\n## A Second\n\nbeta\n' });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /✗ L9 Cannot parse the draft: Duplicate panel ID "A"/);
+  assert.match(r.err, /"## A First" \(L5\).*"## A Second" \(L9\)/);
+  assert.match(r.err, /different explicit ID.*remove one explicit ID/);
 });
 
 test('cli render: style 80 prints warnings and still renders; strict refuses to render', async () => {
@@ -229,7 +388,7 @@ test('cli list / help', async () => {
 
 test('cli: usage, list, config and every help topic print English only', async () => {
   const { COMPONENTS } = await import('../src/components/index.js');
-  const topics = [...COMPONENTS.keys(), 'html', 'svg', 'format', 'image', 'video', 'patch'];
+  const topics = [...COMPONENTS.keys(), 'html', 'svg', 'format', 'image', 'video', 'export', 'patch'];
   const runs = [[], ['list'], ['config'], ...topics.map((t) => ['help', t])];
   for (const args of runs) {
     const r = await run(args, { env: { AM_NO_OPEN: '1' } });
@@ -253,6 +412,19 @@ test('cli config: shows every setting, its current value and the config file pat
   for (const key of ['open', 'theme', 'mode', 'style']) assert.match(r.out, new RegExp(`\\b${key}\\b`));
 });
 
+test('cli config: scale prints its range and step and accepts a number', async () => {
+  const listed = await run(['config']);
+  assert.equal(listed.code, 0, listed.err);
+  assert.match(listed.out, /\bscale\s+1\s+.*\(0\.8–1\.5, step 0\.05\)/);
+  assert.equal((await run(['config', 'set', 'scale', '1.15'])).code, 0);
+  assert.equal((await run(['config', 'get', 'scale'])).out.trim(), '1.15');
+  const bad = await run(['config', 'set', 'scale', '1.13']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.err, /0\.8/);
+  assert.match(bad.err, /0\.05/);
+  await run(['config', 'reset', 'scale']);
+});
+
 test('cli config: set / get / reset, changed values are marked with *', async () => {
   assert.equal((await run(['config', 'set', 'theme', 'shadcn'])).code, 0);
   assert.equal((await run(['config', 'get', 'theme'])).out.trim(), 'shadcn');
@@ -262,6 +434,35 @@ test('cli config: set / get / reset, changed values are marked with *', async ()
   assert.equal(rendered.code, 0);
   assert.equal((await run(['config', 'reset', 'theme'])).code, 0);
   assert.equal((await run(['config', 'get', 'theme'])).out.trim(), 'auto');
+});
+
+test('cli patch: keeps the page scale even when the config scale changed', async (t) => {
+  t.after(() => run(['config', 'reset', 'scale']));
+  // An older page has no data-scale: it stays at 1 even when config now says 1.25.
+  assert.equal((await run(['render', '-', '-o', 'plain-scale.html'], { stdin: '## A\nx\n\n## B\ny\n' })).code, 0);
+  assert.doesNotMatch(readFileSync(join(dir, 'plain-scale.html'), 'utf8'), /data-scale=/);
+  assert.equal((await run(['config', 'set', 'scale', '1.25'])).code, 0);
+  assert.equal((await run(['patch', 'plain-scale.html', '--panel', 'B'], { stdin: 'z\n' })).code, 0);
+  const plain = readFileSync(join(dir, 'plain-scale.html'), 'utf8');
+  assert.doesNotMatch(plain, /data-scale=|--am-scale:/);
+
+  assert.equal((await run(['render', '-', '-o', 'scaled.html'], { stdin: '## A\nx\n\n## B\ny\n' })).code, 0);
+  assert.match(readFileSync(join(dir, 'scaled.html'), 'utf8'), /data-scale="1\.25"/);
+  assert.equal((await run(['config', 'set', 'scale', '1.5'])).code, 0);
+  const r = await run(['patch', 'scaled.html', '--panel', 'B'], { stdin: 'z\n' });
+  assert.equal(r.code, 0, r.err);
+  const html = readFileSync(join(dir, 'scaled.html'), 'utf8');
+  assert.match(html, /data-scale="1\.25"/);
+  assert.match(html, /html \{ --am-scale: 1\.25; \}/);
+});
+
+test('cli video: never takes the config scale', async (t) => {
+  assert.equal((await run(['config', 'set', 'scale', '1.25'])).code, 0);
+  t.after(() => run(['config', 'reset', 'scale']));
+  const r = await run(['video', '-', '--voice', 'off', '-o', 'scaled-video.html'], { stdin: '## A\n> Narration.\n' });
+  assert.equal(r.code, 0, r.err);
+  const html = readFileSync(join(dir, 'scaled-video.html'), 'utf8');
+  assert.doesNotMatch(html, /data-scale=|--am-scale:/);
 });
 
 test('cli config: close_after_reply decides whether a rendered or patched page closes its tab after the reply is copied', async () => {
@@ -576,4 +777,164 @@ test('render / patch: a newer version in state.json puts the new-version button 
   } finally {
     rmSync(join(dir, 'state.json'), { force: true });
   }
+});
+
+// ── every draft error at once, and the kept draft ──
+
+const THREE_ERRORS = [
+  '## A 一', '```flow', 'A -> (未闭合 -> C', '```', '', // L1-L5
+  '## B 二', '| a | b |', '| 1 | 2 |', '', // L6-L9
+  '## C 三', '```flow', 'X -> (又一个 -> Y', '```', '', // L10-L14
+].join('\n');
+
+function freshHome() {
+  const home = mkdtempSync(join(dir, 'home-'));
+  return { home, env: { AM_HOME: home } };
+}
+
+test('cli render: every draft error is listed in line order, with a summary, and no page is written', async () => {
+  const { home, env } = freshHome();
+  const r = await run(['render', '-'], { stdin: THREE_ERRORS, env });
+  assert.equal(r.code, 1);
+  const lines = [...r.err.matchAll(/^✗ L(\d+) /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(lines, [3, 7, 12]);
+  assert.match(r.err, /\[flow\].*\n {2}Correct example:[^]*Full syntax: am help flow[^]*✗ L7 Cannot parse the draft: table has no delimiter row[^]*✗ L12 \[flow\]/);
+  assert.match(r.err, /✗ 3 errors in the draft; no page was written/);
+  assert.ok(!existsSync(join(home, 'pages')), 'no page');
+});
+
+test('cli render: a single draft error prints as before, without a summary', async () => {
+  const { env } = freshHome();
+  const r = await run(['render', '-'], { stdin: '## A\n```flow\nA -> (未闭合 -> C\n```\n', env });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.err, /errors in the draft/);
+});
+
+test('cli render: errors past 20 are folded into a count', async () => {
+  const { env } = freshHome();
+  const blocks = Array.from({ length: 23 }, () => '```flow\nA -> (x -> B\n```\n').join('\n');
+  const r = await run(['render', '-'], { stdin: `## A\n${blocks}`, env });
+  assert.equal(r.code, 1);
+  assert.equal([...r.err.matchAll(/^✗ L\d+ /gm)].length, 20);
+  assert.match(r.err, /… 3 more/);
+  assert.match(r.err, /✗ 23 errors in the draft/);
+});
+
+test('cli render: a failed stdin draft is saved verbatim under drafts/ and its path is printed', async () => {
+  const { home, env } = freshHome();
+  const r = await run(['render', '-'], { stdin: THREE_ERRORS, env });
+  const path = r.err.match(/^ {2}draft: (.+)$/m)[1];
+  assert.equal(dirname(path), join(home, 'drafts'));
+  assert.match(basename(path), /^[^/]+-\d{8}-\d{6}\.md$/);
+  assert.equal(readFileSync(path, 'utf8'), THREE_ERRORS);
+});
+
+test('cli render: a saved stdin draft name follows the same ASCII rule as a page', async () => {
+  const { home, env } = freshHome();
+  const r = await run(['render', '-'], { stdin: '---\ntitle: 更新评估\n---\n## A\nUtilize the tool.\n', env });
+  assert.equal(r.code, 0);
+  const path = r.out.match(/^ {2}draft: (.+)$/m)[1];
+  assert.equal(dirname(path), join(home, 'drafts'));
+  assert.match(basename(path), /^page-\d{8}-\d{6}\.md$/);
+});
+
+test('cli render: a saved stdin draft takes file: only from the front matter, as the page does', async () => {
+  const { env } = freshHome();
+  const saved = async (stdin) => {
+    const r = await run(['render', '-'], { stdin, env });
+    return basename((r.out + r.err).match(/^ {2}draft: (.+)$/m)[1]);
+  };
+  const body = '## A\nUtilize the tool.\n';
+  assert.match(await saved(`---\ntitle: Body Case\n---\nfile: secret-report\n${body}`), /^body-case-\d{8}-\d{6}\.md$/, 'a file: line in the body');
+  assert.match(await saved(`---\ntitle: Blank Case\nfile:\nsubtitle: next-line\n---\n${body}`), /^blank-case-\d{8}-\d{6}\.md$/, 'an empty file:');
+  assert.match(await saved(`---\ntitle: T\nfile: my-topic # note\n---\n${body}`), /^my-topic-\d{8}-\d{6}\.md$/, 'a trailing comment');
+  assert.match(await saved(`---\ntitle: T\nnot a key line\nfile: broken-front\n---\n${body}`), /^broken-front-\d{8}-\d{6}\.md$/, 'a malformed front matter line');
+});
+
+test('cli render: a strict STE failure and a fatal parse error with a line keep the stdin draft too', async () => {
+  const { home, env } = freshHome();
+  const strict = await run(['render', '-', '--style', 'strict'], { stdin: '## A\nUtilize the tool.', env });
+  assert.equal(strict.code, 1);
+  assert.match(strict.err, /^ {2}draft: /m);
+  const fatal = await run(['render', '-'], { stdin: '## A\n```flow\nA -> B', env });
+  assert.match(fatal.err, /^ {2}draft: /m);
+  assert.equal(readdirSync(join(home, 'drafts')).length, 2);
+});
+
+test('cli render: an error without a draft line (an empty draft, a bad option) saves nothing', async () => {
+  const { home, env } = freshHome();
+  await run(['render', '-', '--theme', 'nope'], { stdin: '## A\ntext', env });
+  assert.ok(!existsSync(join(home, 'drafts')));
+});
+
+test('cli render: a failed draft given as a file argument is not copied and prints no draft line', async () => {
+  const { home, env } = freshHome();
+  const file = join(dir, 'broken-file.md');
+  writeFileSync(file, THREE_ERRORS);
+  const r = await run(['render', file], { env });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.err, /^ {2}draft: /m);
+  assert.ok(!existsSync(join(home, 'drafts')));
+});
+
+test('cli render: a draft in drafts/ is deleted once it renders with no warnings, and kept while it has warnings', async () => {
+  const { home, env } = freshHome();
+  const clean = await run(['render', '-'], { stdin: THREE_ERRORS.replace('(未闭合 -> C', 'B -> C').replace('(又一个 -> Y', 'X -> Y').replace('| 1 | 2 |', '|---|---|\n| 1 | 2 |'), env });
+  assert.equal(clean.code, 0, clean.err);
+  assert.ok(!existsSync(join(home, 'drafts')), 'a clean render from stdin saves nothing');
+
+  const draft = join(home, 'drafts', 'x-20260101-000000.md');
+  mkdirSync(join(home, 'drafts'), { recursive: true });
+  writeFileSync(draft, '## A\nUtilize the tool.');
+  const warned = await run(['render', draft], { env });
+  assert.equal(warned.code, 0);
+  assert.ok(existsSync(draft), 'warnings keep the draft');
+  writeFileSync(draft, GOOD);
+  const ok = await run(['render', draft], { env });
+  assert.equal(ok.code, 0, ok.err);
+  assert.ok(!existsSync(draft), 'a clean render deletes the draft');
+});
+
+test('cli render: a stdin draft with STE warnings is saved and the page is still written', async () => {
+  const { home, env } = freshHome();
+  const src = '## A\nUtilize the tool.';
+  const r = await run(['render', '-'], { stdin: src, env });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /STE 1 warning/);
+  const path = r.out.match(/^ {2}draft: (.+)$/m)[1];
+  assert.equal(readFileSync(path, 'utf8'), src);
+  assert.equal(readdirSync(join(home, 'pages')).length, 1);
+});
+
+test('cli render: a draft that cannot be saved does not fail a render that wrote its page', async () => {
+  const { home, env } = freshHome();
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'drafts'), 'a file where the drafts folder goes');
+  // The fallback is the temporary folder: point it at this test's folder, with a file in the way there too.
+  const tmp = mkdtempSync(join(dir, 'tmp-'));
+  const saved = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
+  let r;
+  try {
+    writeFileSync(tempHome(), 'a file where the temporary folder goes');
+    r = await run(['render', '-'], { stdin: '## A\nUtilize the tool.', env });
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out, /draft: /);
+  assert.equal(readdirSync(join(home, 'pages')).length, 1);
+});
+
+test('cli video: a failed stdin video draft is saved under drafts/ as well', async () => {
+  const { home, env } = freshHome();
+  const src = '---\ntitle: V\n---\n## A\n| a | b |\n| 1 | 2 |\n> 一句。\n';
+  const r = await run(['video', '-', '--voice', 'off'], { stdin: src, env });
+  assert.equal(r.code, 1);
+  const path = r.err.match(/^ {2}draft: (.+)$/m)[1];
+  assert.equal(readFileSync(path, 'utf8'), src);
+  assert.ok(path.startsWith(join(home, 'drafts')));
 });
