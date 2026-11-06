@@ -1,0 +1,24 @@
+{
+  "schema_version": "wuyong-image-upstream/v1",
+  "upstream": {
+    "name": "blog-image-claw-skill",
+    "owner": "barbaraledbettergq",
+    "version": "2.0.1",
+    "source": "https://clawhub.ai/api/v1/skills/blog-image-claw-skill/versions/2.0.1",
+    "license_status": "license_conflict",
+    "registry_license": "MIT-0",
+    "package_license": "MIT",
+    "license_file": null,
+    "runtime_adoption": "original_equivalent_host_bridge; upstream_code_not_copied_or_executed"
+  },
+  "files": [
+    {"path": "README.md", "sha256": "3219cf1b10abb450702f2af6a73b4b7750571d3d05b6a315f8ecbefabdc53596"},
+    {"path": "SKILL.md", "sha256": "a7452191461b9847939ca62492bcd6cee04340b9b50e0aa4dd50169f4e4decb4"},
+    {"path": "blogimageclaw.js", "sha256": "aaf7d24c8f4ab6aa3f17738750b01f832b0ba13ccee5a106ce401667bc658f9a"},
+    {"path": "blogimg.js", "sha256": "ad239ca63059f81053481e16624b0f18a4d1322a38881e837d62b8a84f5d9206"},
+    {"path": "package.json", "sha256": "59c259b811b1eadc674cb12f62f7e52b388bb0ec55abaf6092bb1277aa590a65"},
+    {"path": "skill-card.md", "sha256": "362ba4e62d588f1101e105809ea07e6cca1081b9db50e1686ad8ca9533247965"}
+  ],
+  "remote_freshness": "unverified",
+  "code_provenance": "repository-original; no third-party source incorporated"
+}

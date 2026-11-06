@@ -1,0 +1,65 @@
+"""Generated subprocess tests invoke the real target and verify declared outputs."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from cli_anything.__SOFTWARE__.core.backend import configuration
+
+
+def _resolve_cli(name):
+    installed = shutil.which(name)
+    if installed:
+        print("[_resolve_cli] Using installed command: " + installed)
+        return [installed]
+    if os.environ.get("CLI_ANYTHING_FORCE_INSTALLED") == "1":
+        raise RuntimeError(name + " is not installed; installed release validation is unavailable")
+    print("[_resolve_cli] Using development module; installed release validation is unverified")
+    return [sys.executable, "-X", "utf8", "-B", "-m", "cli_anything.__SOFTWARE__.__SOFTWARE___cli"]
+
+
+def expand(value, directory):
+    if isinstance(value, str):
+        return value.replace("{work}", str(directory))
+    if isinstance(value, list):
+        return [expand(v, directory) for v in value]
+    if isinstance(value, dict):
+        return {k: expand(v, directory) for k, v in value.items()}
+    return value
+
+
+class TestCLISubprocess(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cli = _resolve_cli("cli-anything-__SOFTWARE_DASH__")
+
+    def run_cli(self, arguments):
+        return subprocess.run(self.cli + arguments, capture_output=True, text=True,
+                              encoding="utf-8", timeout=30, check=True)
+
+    def test_help(self):
+        self.assertIn("ops", self.run_cli(["--help"]).stdout)
+
+    def test_real_backend_samples(self):
+        scratch = Path(__file__).parent / ".test-work"
+        scratch.mkdir(exist_ok=True)
+        for action in configuration()["actions"]:
+            with self.subTest(action=action["name"]), tempfile.TemporaryDirectory(dir=scratch) as folder:
+                directory = Path(folder)
+                sample = action["sample"]
+                for name, content in sample.get("files", {}).items():
+                    path = directory / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(content, encoding="utf-8")
+                arguments = ["--json", "ops", action["name"]]
+                for key, value in expand(sample["arguments"], directory).items():
+                    arguments += ["--" + key.replace("_", "-"), str(value)]
+                result = self.run_cli(arguments)
+                self.assertEqual(json.loads(result.stdout), expand(sample["expected"], directory))
+                for name, content in sample.get("output_files", {}).items():
+                    path = directory / name
+                    self.assertEqual(path.read_text(encoding="utf-8"), content)
+                    print("Verified real backend artifact: " + str(path))

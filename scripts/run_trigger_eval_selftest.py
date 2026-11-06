@@ -13,6 +13,7 @@ from skill_capability_lib import ROOT, iter_capabilities, stable_json
 
 
 PUBLIC_INSTALLABLE_SKILLS = {
+    "wuyong-image",
     "wuyong-less-ai-tone",
     "wuyong-simplified-technical-chinese",
     "wuyong-answer-html",
@@ -135,7 +136,7 @@ def check_domain_route_cases(
     trigger_cases: dict[str, Any],
     problems: list[str],
 ) -> None:
-    if name not in {"wuyong-answer-html", "wuyong-code-map", "wuyong-business-map", "wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"}:
+    if name not in {"wuyong-image", "wuyong-answer-html", "wuyong-code-map", "wuyong-business-map", "wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"}:
         return
     for expected_match, case_key in ((True, "should_trigger"), (False, "should_not_trigger")):
         values = trigger_cases.get(case_key)

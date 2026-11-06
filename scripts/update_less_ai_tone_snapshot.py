@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync or verify the three fixed, non-discoverable Lieflat runtime resources."""
+"""Sync or verify the fixed, non-discoverable Lieflat capability resources."""
 from __future__ import annotations
 
 import argparse
@@ -28,10 +28,24 @@ UPSTREAM = {
 # Fixed mappings and identities prevent a modified lock from selecting files or
 # silently replacing the audited release. Updating the pin is a reviewed edit.
 FILES = (
+    ("SKILL.md", "scripts/vendor/lieflat-less-ai-tone/upstream-skill.md",
+     "fae729fd94273517d793e6c4c31b05a66b39b962bf4bb146459020c84c3e7c8f"),
+    ("DETECT.md", "scripts/vendor/lieflat-less-ai-tone/detection-protocol.md",
+     "ca1fb1979c0344d9bb1ec4ecd1ae0719f4c808f473c2a8284ab768c710966d61"),
     ("scripts/detect.py", "scripts/vendor/lieflat-less-ai-tone/detect.py",
      "0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a"),
     ("references/semantic-criteria.md", "scripts/vendor/lieflat-less-ai-tone/semantic-criteria.md",
      "bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638"),
+    ("scripts/report.py", "scripts/vendor/lieflat-less-ai-tone/report.py",
+     "77dea89bac8a27d42e75d700e9fd0237906d85fa09d528db8a5cad2e3149795c"),
+    ("scripts/compare-human-ai.py", "scripts/vendor/lieflat-less-ai-tone/compare-human-ai.py",
+     "aca850a2a2ee56b7469c4327ef37105708e590fe744004f16672f81acbdde701"),
+    ("scripts/check-translationese.py", "scripts/vendor/lieflat-less-ai-tone/check-translationese.py",
+     "09233c35e5f2e341f301265482a1a3e124dcd32d312102d86447f0c5bc0667bf"),
+    ("scripts/check-structure.py", "scripts/vendor/lieflat-less-ai-tone/check-structure.py",
+     "287fc3bbc8299bdadb1b9ad660b3c3b7ed6a030259b3398bb05bc23cc0b9a7ec"),
+    ("RESEARCH.md", "scripts/vendor/lieflat-less-ai-tone/research.md",
+     "89d27fda5f5bf6c29820669459285ef696bbe8c025a4fa78ad74ca84029055b4"),
     ("LICENSE", "scripts/vendor/lieflat-less-ai-tone/LICENSE",
      "e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6"),
 )
@@ -58,6 +72,18 @@ def manifest() -> dict:
         "files": [{"source": source, "path": target, "sha256": expected}
                   for source, target, expected in FILES],
     }
+
+
+def bundle_manifest() -> dict:
+    identity = {"id": "lieflat", "repository": UPSTREAM["url"], "commit": COMMIT,
+                "version": "v2", "license": UPSTREAM["license"], "copyright": UPSTREAM["copyright"]}
+    by_name = {Path(target).name: (source, expected) for source, target, expected in FILES}
+    order = ("upstream-skill.md", "detection-protocol.md", "semantic-criteria.md", "detect.py", "report.py",
+             "compare-human-ai.py", "check-translationese.py", "check-structure.py", "research.md", "LICENSE")
+    return {"schema_version": "wuyong-upstream-source-bundle/v1", "source": identity,
+            "digest_policy": "lf-normalized-utf8",
+            "files": [{"source": by_name[path][0], "path": path, "sha256": by_name[path][1],
+                       "commit": COMMIT, "version": "v2", "license": UPSTREAM["license"]} for path in order]}
 
 
 def _indirect(path: Path) -> bool:
@@ -100,7 +126,7 @@ def read_text(path: Path, *, python_source: bool = False) -> str:
 def verify() -> dict:
     observed = json.loads(read_text(LOCK_PATH))
     if observed != manifest():
-        raise SnapshotError("upstream lock does not match the audited identity and three fixed paths")
+        raise SnapshotError("upstream lock does not match the audited identity and fixed capability paths")
     checked = []
     for source, target, expected in FILES:
         actual = digest(read_text(SKILL / target, python_source=source.endswith(".py")))
@@ -108,6 +134,8 @@ def verify() -> dict:
             raise SnapshotError(f"resource digest mismatch: {target}")
         checked.append({"path": target, "sha256": actual})
     vendor = safe_target(SKILL / "scripts/vendor/lieflat-less-ai-tone")
+    if json.loads(read_text(vendor / "source.bundle.json")) != bundle_manifest():
+        raise SnapshotError("Lieflat capability source bundle does not match the fixed snapshot")
     if (vendor / "SKILL.md").exists():
         raise SnapshotError("the vendor directory must not contain upstream SKILL.md")
     return {"status": "pass", "upstream": UPSTREAM, "files": checked,
@@ -169,9 +197,11 @@ def sync(source_root: Path) -> dict:
     for target in content:
         safe_target(SKILL / target)
     safe_target(LOCK_PATH)
+    bundle_path = safe_target(SKILL / "scripts/vendor/lieflat-less-ai-tone/source.bundle.json")
     for target, text in content.items():
         _write(SKILL / target, text)
     _write(LOCK_PATH, json.dumps(manifest(), ensure_ascii=False, indent=2) + "\n")
+    _write(bundle_path, json.dumps(bundle_manifest(), ensure_ascii=False, indent=2) + "\n")
     result = verify()
     result["operation"] = "sync"
     return result

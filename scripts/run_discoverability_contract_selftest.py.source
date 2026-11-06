@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
+    "wuyong-image": (False, True, True, False, True, False, "task-wizard+route_modifier=image"),
     "wuyong-less-ai-tone": (False, True, True, False, True, False, "task-wizard+route_modifier=less-ai-tone"),
     "wuyong-simplified-technical-chinese": (False, True, True, False, True, False, "task-wizard+route_modifier=simplified-technical-chinese"),
     "wuyong-task-wizard": (True, True, True, False, True, False, "task-wizard"),

@@ -1,0 +1,14 @@
+"""Generated unit coverage of the real action inventory, without importing the backend."""
+import unittest
+from cli_anything.__SOFTWARE__.core.backend import configuration, invoke
+
+
+class TestCore(unittest.TestCase):
+    def test_explicit_inventory(self):
+        config = configuration()
+        self.assertTrue(config["actions"])
+        self.assertEqual(len({a["name"] for a in config["actions"]}), len(config["actions"]))
+
+    def test_unknown_action_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unknown backend action"):
+            invoke("__not_mapped__", {})

@@ -10,6 +10,16 @@
   "digest_policy": "lf-normalized-utf8",
   "files": [
     {
+      "source": "SKILL.md",
+      "path": "scripts/vendor/lieflat-less-ai-tone/upstream-skill.md",
+      "sha256": "fae729fd94273517d793e6c4c31b05a66b39b962bf4bb146459020c84c3e7c8f"
+    },
+    {
+      "source": "DETECT.md",
+      "path": "scripts/vendor/lieflat-less-ai-tone/detection-protocol.md",
+      "sha256": "ca1fb1979c0344d9bb1ec4ecd1ae0719f4c808f473c2a8284ab768c710966d61"
+    },
+    {
       "source": "scripts/detect.py",
       "path": "scripts/vendor/lieflat-less-ai-tone/detect.py",
       "sha256": "0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a"
@@ -18,6 +28,31 @@
       "source": "references/semantic-criteria.md",
       "path": "scripts/vendor/lieflat-less-ai-tone/semantic-criteria.md",
       "sha256": "bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638"
+    },
+    {
+      "source": "scripts/report.py",
+      "path": "scripts/vendor/lieflat-less-ai-tone/report.py",
+      "sha256": "77dea89bac8a27d42e75d700e9fd0237906d85fa09d528db8a5cad2e3149795c"
+    },
+    {
+      "source": "scripts/compare-human-ai.py",
+      "path": "scripts/vendor/lieflat-less-ai-tone/compare-human-ai.py",
+      "sha256": "aca850a2a2ee56b7469c4327ef37105708e590fe744004f16672f81acbdde701"
+    },
+    {
+      "source": "scripts/check-translationese.py",
+      "path": "scripts/vendor/lieflat-less-ai-tone/check-translationese.py",
+      "sha256": "09233c35e5f2e341f301265482a1a3e124dcd32d312102d86447f0c5bc0667bf"
+    },
+    {
+      "source": "scripts/check-structure.py",
+      "path": "scripts/vendor/lieflat-less-ai-tone/check-structure.py",
+      "sha256": "287fc3bbc8299bdadb1b9ad660b3c3b7ed6a030259b3398bb05bc23cc0b9a7ec"
+    },
+    {
+      "source": "RESEARCH.md",
+      "path": "scripts/vendor/lieflat-less-ai-tone/research.md",
+      "sha256": "89d27fda5f5bf6c29820669459285ef696bbe8c025a4fa78ad74ca84029055b4"
     },
     {
       "source": "LICENSE",

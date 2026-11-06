@@ -1,0 +1,73 @@
+"""Original Click/REPL entry point over explicitly mapped real backend actions."""
+import json
+from pathlib import Path
+import shlex
+import sys
+import click
+from cli_anything.__SOFTWARE__.core.backend import configuration, invoke
+from cli_anything.__SOFTWARE__.utils.repl_skin import ReplSkin
+
+
+@click.group(invoke_without_command=True)
+@click.option("--json", "json_mode", is_flag=True, help="Emit machine-readable JSON.")
+@click.pass_context
+def main(ctx, json_mode):
+    """Operate the real __SOFTWARE__ backend."""
+    ctx.ensure_object(dict)
+    ctx.obj["json_mode"] = json_mode
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(repl)
+
+
+@main.group()
+def ops():
+    """Explicitly mapped backend operations."""
+
+
+def register_action(action):
+    def run(**kwargs):
+        try:
+            result = invoke(action["name"], kwargs)
+            rendered = json.dumps(result, ensure_ascii=True, allow_nan=False)
+        except Exception as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(rendered if click.get_current_context().obj["json_mode"] else str(result))
+    run.__doc__ = action.get("description", "Call the real backend.")
+    types = {"str": str, "int": int, "float": float, "bool": bool}
+    for arg in reversed(action["arguments"]):
+        run = click.option("--" + arg["name"].replace("_", "-"), arg["name"],
+                           required=True, type=types[arg["type"]])(run)
+    ops.command(action["name"])(run)
+
+
+@main.command()
+def repl():
+    """Start the shared upstream REPL skin with task-local history."""
+    skin = ReplSkin("__SOFTWARE__", version="0.1.0",
+                    history_file=str(Path(__file__).parents[2] / ".repl-history"))
+    skin.print_banner()
+    session = skin.create_prompt_session()
+    while True:
+        try:
+            line = skin.get_input(session)
+        except (EOFError, KeyboardInterrupt):
+            break
+        if line in ("quit", "exit"):
+            break
+        if not line:
+            continue
+        try:
+            main.main(args=(["--help"] if line == "help" else shlex.split(line)),
+                      standalone_mode=False)
+        except (click.ClickException, click.exceptions.Exit) as exc:
+            skin.error(str(exc))
+    skin.print_goodbye()
+
+
+for _action in configuration()["actions"]:
+    register_action(_action)
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    main()

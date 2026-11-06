@@ -4,11 +4,13 @@
 
 它不是公开 Skill，也不提供第二个用户入口。只有明确的绘图、图形验证或精确编辑意图才按需加载本模块。
 
-## 外部设计参考
+## 完整 Diagram Design 代码与设计操作
 
-默认安装的 Diagram Design 提供图形选型、布局、配色与 HTML/SVG 设计参考。绘图时按
-[接入合同](references/diagram-design-integration.md) 通过 `diagram_design_resources.py --mode check`
-取得已核对资源路径，再读取相关 reference；Archify 仍负责默认工程图校验与交付。
+固定 Diagram Design 的 291 份完整源资源已合入 `scripts/vendor/diagram-design/`，
+`design_operations.py` 默认校验并执行包内代码，不依赖外部 Skill 被发现或安装。
+按 [接入合同](references/diagram-design-integration.md) 使用 45 类设计操作合同、完整模板与源指令；
+已有受支持类型选择 Archify，其余类型在生成前选择原生 HTML 后端，实际由当前宿主模型完成设计，
+再运行源 self-check 和 SVG／PNG 导出。准备合同不等于已生成，后端失败后不静默切换。
 
 ## 核心约束
 
@@ -23,14 +25,15 @@
 
 ## 适用范围
 
-- Archify 当前支持的 architecture、workflow、sequence、dataflow 和 lifecycle 五类图。
+- 45 类源设计合同与模板；已映射类型由真实 Archify guide/validate/deliver 完成，原生 HTML 类型由宿主实际编写并检查。
+- 上游六个实际程序：Draw.io／Mermaid／Excalidraw 抽取，便携 SVG／PNG 导出和 HTML/SVG self-check。
 - 对已有图中的节点、箭头、分支、标签和连线进行基于 ID 的精确修改。
 - 验证 DiagramSpec、确定性 SVG 及其布局和连线约束。
 
 ## 不适用范围
 
 - 照片、人物画像、艺术插画、宣传海报或产品渲染图。
-- 纯界面原型或基于数值数据的统计图表。
+- 只有文字建议而不需要图形产物的任务。
 - 用户只要求解释概念、询问语法，或明确要求不要生成图形。
 
 ## 默认 Archify 流程
@@ -83,6 +86,7 @@ DiagramSpec 辅助入口只使用 Python 标准库，不联网、不安装依赖
 
 ```bash
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_renderer.py
+python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/design_operations_selftest.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_validator.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_diagram_patcher.py
 python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/selftests/test_archify_provider_hub_contract.py

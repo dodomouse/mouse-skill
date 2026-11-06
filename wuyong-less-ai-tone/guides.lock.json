@@ -34,7 +34,7 @@
       "license_file": "assets/licenses/shuorenhua-MIT.txt",
       "license_sha256": "d26eebf6104e9770ca097771022767da18fc07ca73a542469d2748b2e3186878",
       "adoption_reference": "references/editorial-boundaries.md",
-      "role": "guidance-only"
+      "role": "integrated-operation"
     },
     {
       "id": "humanizer",
@@ -58,7 +58,7 @@
       "license_file": "assets/licenses/humanizer-MIT.txt",
       "license_sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
       "adoption_reference": "references/english-prose.md",
-      "role": "guidance-only"
+      "role": "integrated-operation"
     },
     {
       "id": "humanizer-zh",
@@ -82,7 +82,7 @@
       "license_file": "assets/licenses/humanizer-zh-MIT.txt",
       "license_sha256": "aa00e74769e1b9d8e7fa7094dbfcca9b129a0ded6dce1cf4da050b99146d2fa7",
       "adoption_reference": "references/editorial-boundaries.md",
-      "role": "guidance-only"
+      "role": "integrated-operation"
     }
   ]
 }

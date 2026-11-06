@@ -33,11 +33,18 @@ wizard_session_retention: 3
 
 用户判断是待验证输入；方案讨论须检验前提，以证据说明反例、代价和更优方案。禁止谄媚、迎合式同意与无证据赞美；证据不足须说明，不得借挑战改写已授权目标。
 
-输出面向读者的文字时自动应用
-[`wuyong-less-ai-tone`](../wuyong-less-ai-tone/SKILL.md) 的自然表达约定；
+输出面向读者的文字时自动应用 [`wuyong-less-ai-tone`](../wuyong-less-ai-tone/SKILL.md) 的自然表达约定；
 文章、技术说明、介绍文案的生成／润色及去 AI 味任务按路由加载该技能和只读工具，
 短对话只应用表达约定，不启动文稿工具。保留事实、工程证据和用户指定的文体；
 纯代码、严格 JSON、逐字引用及明确要求保持原样的内容不改写，用户拒绝时不启用。
+实际文稿编辑执行该技能的完整上游操作程序并产出改稿／标注／审稿结果；只生成提示词或来源清单不算完成。
+图像生成／编辑按需使用 [`wuyong-image`](../wuyong-image/SKILL.md)，实际调用可用后端并验证图像文件；缺少后端返回不可用，不以占位图、请求 JSON 或提示词冒充产图。
+当前采用的外部 Skill 代码与资源以 `registry/external-skill-integrations.json` 固定；源码维护运行 `scripts/external_skill_integrations.py check-upstream`；独立安装后运行本技能的
+`internal-runtime/external-skill-integrations/upstream.py check-upstream`。
+两者执行同一只读代码，只报告变化与重整合需求，不激活新版本；安装包也实际携带当前 pin 与运行文件清单。
+CLI harness 的 build／refine／test／validate／list 使用随本技能合入的 `internal-runtime/cli-anything-integration/operations.py`；按操作读取完整 HARNESS 与 mode 资源，
+实际生成并运行目标后端代码和测试。任意应用的语义、状态与预览仍须实际实现，通用骨架不算完成；
+生产安全审计继续要求既有宿主沙箱和 verifier，不从开发测试通过推导发布权限。
 中文技术说明、操作步骤或接口文档的撰写／改写，同时按需加载
 [`简明技术中文`](../wuyong-simplified-technical-chinese/SKILL.md)，使用其规范、词表和只读检查；
 用户拒绝该规范时不启用，普通解释聊天、纯代码和营销／法律原文不自动触发。

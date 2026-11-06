@@ -580,6 +580,7 @@ def run_architecture_validation_command_case() -> tuple[str, bool, str]:
 
 def run_constant_contract_case() -> tuple[str, bool, str]:
     expected_contracts = {
+        "wuyong-image": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=image"},
         "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
         "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
         "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},

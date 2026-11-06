@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WIZARD_ROOT = ROOT / "wuyong-task-wizard"
 PUBLIC_TERMS = {
+    "wuyong-image": ("image_gen__imagegen", "prepare", "receive", "route_modifier=image", "Verification Gate"),
     "wuyong-less-ai-tone": ("只读", "compare", "route_modifier=less-ai-tone", "Verification Gate"),
     "wuyong-simplified-technical-chinese": ("简明技术中文", "词表", "只读", "route_modifier=simplified-technical-chinese", "Verification Gate"),
     "wuyong-task-wizard": (

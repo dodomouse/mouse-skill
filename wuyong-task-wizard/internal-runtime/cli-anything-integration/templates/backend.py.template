@@ -1,0 +1,33 @@
+"""Original local Python-backend adapter; executing this calls the target software."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+import types
+
+
+def configuration():
+    return json.loads((Path(__file__).parents[1] / "operations.json").read_text(encoding="utf-8"))
+
+
+def invoke(name, arguments):
+    config = configuration()
+    action = next((a for a in config["actions"] if a["name"] == name), None)
+    if action is None:
+        raise ValueError("Unknown backend action: " + name)
+    harness = Path(__file__).parents[3]
+    path = (harness / config["backend"]).resolve()
+    if not path.is_file():
+        raise RuntimeError("Required real backend is unavailable: " + str(path))
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != config["backend_sha256"]:
+        raise RuntimeError("Backend changed; inspect it and rebuild/refine the pinned harness")
+    # No substitute implementation or missing-backend success path.
+    module = types.ModuleType("_cli_anything_real_backend")
+    module.__file__ = str(path)
+    sys.modules[module.__name__] = module
+    sys.dont_write_bytecode = True
+    # Execute the bytes whose hash was checked, without a second loader read.
+    exec(compile(raw, str(path), "exec"), module.__dict__)
+    function = getattr(module, action["function"])
+    return function(**arguments)

@@ -6,6 +6,9 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import wave
+import math
+import struct
 
 SKILL = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
@@ -19,17 +22,19 @@ class AnswerHtmlTests(unittest.TestCase):
             raise RuntimeError("Node.js 20+ is required; no render evidence collected")
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="answer-html-")
+        artifacts = Path.cwd() / "codex_artifact/answer-html-selftest"
+        artifacts.mkdir(parents=True, exist_ok=True)
+        self.tmp = tempfile.TemporaryDirectory(prefix="answer-html-", dir=artifacts)
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.cwd = self.root / "project with 空格"
         self.cwd.mkdir()
         self.cli = SKILL / "scripts/am.mjs"
 
-    def run_cli(self, *args, draft=DRAFT, expected=0):
+    def run_cli(self, *args, draft=DRAFT, expected=0, extra_env=None):
         result = subprocess.run([NODE, str(self.cli), *map(str, args)], input=draft,
-            text=True, capture_output=True, cwd=self.cwd, timeout=30,
-            env={**os.environ, "AM_HOME": str(self.root / "ignored-home"), "CI": "1"})
+            text=True, encoding="utf-8", capture_output=True, cwd=self.cwd, timeout=30,
+            env={**os.environ, "AM_HOME": str(self.root / "ignored-home"), "CI": "1", **(extra_env or {})})
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         self.assertFalse((self.root / "ignored-home").exists())
         return result
@@ -112,7 +117,7 @@ class AnswerHtmlTests(unittest.TestCase):
         self.assertTrue((self.cwd / "output/.wuyong-answer-html/config.json").is_file())
         self.run_cli("__update-check", expected=2)
         self.run_cli("clean", expected=2)
-        self.run_cli("serve", expected=2)
+        self.run_cli("serve", "--lan", expected=2)
         self.run_cli("theme", "add", "comic", expected=2)
 
     def test_copy_install_runs_without_source_repository(self):
@@ -137,9 +142,77 @@ class AnswerHtmlTests(unittest.TestCase):
         draft = "---\ntitle: Video test\nlang: en\n---\n## The answer\nA simple explanation.\n> This is the first scene.\n"
         result = self.run_cli("video", "-", "--output-dir", "video pages", draft=draft)
         page = next((self.cwd / "video pages").glob("*.html"))
-        self.assertIn("data-video", page.read_text())
+        self.assertIn("data-video", page.read_text(encoding="utf-8"))
         self.assertIn("captions only", result.stdout)
         self.assertFalse((self.cwd / "output").exists())
+
+    def test_export_reaches_real_upstream_and_propagates_missing_browser(self):
+        self.run_cli("render", "-", "--out", "reports/page.html")
+        page = self.cwd / "reports/page.html"
+        original = page.read_bytes()
+        result = self.run_cli("export", page, "--pdf", "exports/report.pdf", "--png", "exports/slices",
+                              expected=1, extra_env={"AM_CHROME": str(self.root / "missing-chrome.exe")})
+        self.assertIn("No browser at", result.stderr)
+        self.assertEqual(page.read_bytes(), original)
+        self.assertFalse((self.cwd / "exports/report.pdf").exists())
+        self.run_cli("export", page, expected=2)
+        self.run_cli("export", page, "--pdf=", expected=2)
+        self.run_cli("export", page, "--pdf", "one.pdf", "--pdf", "two.pdf", expected=2)
+
+    def test_theme_check_runs_real_offline_specimens_and_error_exit(self):
+        result = self.run_cli("theme", "check", "paper", "--output-dir", "theme review")
+        self.assertIn("0 errors", result.stdout)
+        pages = list((self.cwd / "theme review/.wuyong-answer-html/pages").glob("*.html"))
+        self.assertEqual(len(pages), 2)
+        for page in pages:
+            self.assertIn("<html", page.read_text(encoding="utf-8"))
+        invalid = self.cwd / "invalid.json"
+        invalid.write_text('{"tokens":{"light":{"--bg":"invalid"}}}', encoding="utf-8")
+        self.run_cli("theme", "check", invalid, expected=1)
+
+    def test_video_audio_map_uses_real_local_wav_without_injected_voice(self):
+        audio = self.cwd / "audio with space"
+        audio.mkdir()
+        with wave.open(str(audio / "line.wav"), "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(16000)
+            # Deterministic local tone tests supplied audio transport, not TTS.
+            stream.writeframes(b"".join(struct.pack("<h", int(2000 * math.sin(2 * math.pi * 440 * index / 16000)))
+                                        for index in range(16000)))
+        mapping = audio / "lines.json"
+        mapping.write_text('{"This is the first scene.":"line.wav"}', encoding="utf-8")
+        draft = "---\ntitle: Local audio map\nlang: en\n---\n## The answer\nA simple explanation.\n> This is the first scene.\n"
+        self.run_cli("video", "-", "--audio-map", mapping, "--out", "audio video/page.html", draft=draft)
+        page = self.cwd / "audio video/page.html"
+        self.assertIn("data-video", page.read_text(encoding="utf-8"))
+        self.run_cli("video", "-", "--audio-map", mapping, "--voice", "off", draft=draft, expected=2)
+        self.run_cli("video", "-", "--audio-map", "missing.json", draft=draft, expected=1)
+
+    def test_video_format_reaches_upstream_and_propagates_browser_failure(self):
+        draft = "---\ntitle: Format test\nlang: en\n---\n## One scene\nA short explanation.\n> A caption.\n"
+        result = self.run_cli("video", "-", "--webm", "--out", "webm/page.html", draft=draft, expected=1,
+                              extra_env={"AM_CHROME": str(self.root / "missing-chrome.exe")})
+        self.assertIn("Video export failed", result.stderr)
+        self.assertIn("data-video", (self.cwd / "webm/page.html").read_text(encoding="utf-8"))
+
+    def test_high_risk_flags_cannot_create_authorization_and_clean_is_task_local(self):
+        for args in (("video", "-", "--voice", "auto"), ("video", "-", "--voice", "elevenlabs"),
+                     ("video", "-", "--voice", "local"), ("theme", "list", "--remote"),
+                     ("theme", "update"), ("theme", "remove", "custom"),
+                     ("serve", "--public-url", "https://example.com"), ("serve", "--tailscale"),
+                     ("serve", "--secret-file", "private-token.txt"), ("clean", "--all"),
+                     ("video", "-", "--voice", "elevenlabs", "--allow-external-voice")):
+            self.run_cli(*args, expected=2)
+        global_temp = self.root / "external-temp"
+        sentinel = global_temp / "answer-me-with-html/pages/untouched.html"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_text("keep", encoding="utf-8")
+        result = self.run_cli("clean", "--dry-run", "--all", "--output-dir", "clean review",
+                              extra_env={"TMPDIR": str(global_temp), "TMP": str(global_temp), "TEMP": str(global_temp)})
+        self.assertIn(str(self.cwd / "clean review/.wuyong-answer-html"), result.stdout)
+        self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+        self.assertNotIn(str(global_temp), result.stdout)
 
 
 if __name__ == "__main__":

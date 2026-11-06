@@ -1,0 +1,142 @@
+{
+  "schema_version": "wuyong-cli-anything-integration/v1",
+  "upstream": {
+    "repository": "https://github.com/HKUDS/CLI-Anything",
+    "version": "0.4.0",
+    "commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
+    "license": "Apache-2.0",
+    "notice_present": false
+  },
+  "digest_policy": "lf-normalized-utf8",
+  "files": [
+    {
+      "source": "LICENSE",
+      "path": "vendor/LICENSE",
+      "sha256": "0cff1a8ac2a381870a2c57cbe9b25f95bea0925b39b7fbf6a04ec23df7c77760",
+      "bytes": 11357
+    },
+    {
+      "source": "codex-skill/SKILL.md",
+      "path": "vendor/upstream-skill.md",
+      "sha256": "fb650312aed69b5a9d307a35f6630634affba1b1ffb2f35c216e017c26158cee",
+      "bytes": 6077
+    },
+    {
+      "source": "cli-anything-plugin/HARNESS.md",
+      "path": "vendor/references/HARNESS.md",
+      "sha256": "498f728a90ac6702febeae0b15390bb444ad31f1f43e05bdb1caadac434ff711",
+      "bytes": 36540
+    },
+    {
+      "source": "docs/PREVIEW_PROTOCOL.md",
+      "path": "vendor/references/docs/PREVIEW_PROTOCOL.md",
+      "sha256": "1e9c40231ba02786e73c3c949615dcd2075baf475eabcd01e83b08b0a0862ce6",
+      "bytes": 29808
+    },
+    {
+      "source": "cli-anything-plugin/commands/cli-anything.md",
+      "path": "vendor/references/commands/cli-anything.md",
+      "sha256": "24c34e0bc73dc789db32c9221818b4e324e8fa53f6719680e78a50194a414123",
+      "bytes": 6253
+    },
+    {
+      "source": "cli-anything-plugin/commands/refine.md",
+      "path": "vendor/references/commands/refine.md",
+      "sha256": "f7de3b28bad73999af9da3c2259ad12ec110fa05b240b3a6c4eb53ff9f4af6ab",
+      "bytes": 5123
+    },
+    {
+      "source": "cli-anything-plugin/commands/test.md",
+      "path": "vendor/references/commands/test.md",
+      "sha256": "97c8e1fca0be5530b8931fbc6872d99fc3cacfba7e1456375666628d219aa75e",
+      "bytes": 2031
+    },
+    {
+      "source": "cli-anything-plugin/commands/validate.md",
+      "path": "vendor/references/commands/validate.md",
+      "sha256": "d010bd07c90e6e42250c3355bfb50ad968d744646a25982700d328414b0a8dae",
+      "bytes": 4365
+    },
+    {
+      "source": "cli-anything-plugin/commands/list.md",
+      "path": "vendor/references/commands/list.md",
+      "sha256": "c3ce736eda52acef0aefd19cafecb8cb93a3ac29f23d0a7805291de9f69dcb16",
+      "bytes": 7460
+    },
+    {
+      "source": "cli-anything-plugin/guides/auto-save-dry-run.md",
+      "path": "vendor/references/guides/auto-save-dry-run.md",
+      "sha256": "8b49247830c05a4c102ee9aae9f7d0f22338093c72797fbbb0606efe7ea7832e",
+      "bytes": 3184
+    },
+    {
+      "source": "cli-anything-plugin/guides/filter-translation.md",
+      "path": "vendor/references/guides/filter-translation.md",
+      "sha256": "9edaf6eeb7dff7a63125d68e0a98d97c129a09c26b9954c63727db250ae0807b",
+      "bytes": 945
+    },
+    {
+      "source": "cli-anything-plugin/guides/mcp-backend.md",
+      "path": "vendor/references/guides/mcp-backend.md",
+      "sha256": "6c8b56bea1cfe691825a2833482eefbdebe4bc536624967a7ab4e97f42def4c0",
+      "bytes": 2008
+    },
+    {
+      "source": "cli-anything-plugin/guides/preview-methodology.md",
+      "path": "vendor/references/guides/preview-methodology.md",
+      "sha256": "e9d7c182262593e3e1a356c6bb173dad3cb3bfbe9f178c2caf653e851b85450b",
+      "bytes": 8087
+    },
+    {
+      "source": "cli-anything-plugin/guides/pypi-publishing.md",
+      "path": "vendor/references/guides/pypi-publishing.md",
+      "sha256": "dbb6fdbddc0eaed2925f0c42512c88f2a0e861bdd7b106268db0b013c5c4dc9c",
+      "bytes": 3731
+    },
+    {
+      "source": "cli-anything-plugin/guides/session-locking.md",
+      "path": "vendor/references/guides/session-locking.md",
+      "sha256": "55da77cba0435715577d85dd709e46bc6ed964a6c12c2d2697f02a18e7a5364c",
+      "bytes": 1350
+    },
+    {
+      "source": "cli-anything-plugin/guides/skill-generation.md",
+      "path": "vendor/references/guides/skill-generation.md",
+      "sha256": "0654be080c3c21bdcdbfd37114b6b21d5d8ee32d26832ddaedc5e83fe708dc51",
+      "bytes": 3874
+    },
+    {
+      "source": "cli-anything-plugin/guides/timecode-precision.md",
+      "path": "vendor/references/guides/timecode-precision.md",
+      "sha256": "7f620cbeb2499537238e6888de3bfd46629b66f3b8ad8b6f297b08b68325ada7",
+      "bytes": 728
+    },
+    {
+      "source": "cli-anything-plugin/repl_skin.py",
+      "path": "vendor/scripts/repl_skin.py.source",
+      "sha256": "ae7c212948eb043bd8b23ad6eb63662b5d5b3b00aa52cf655033da1b90b9e583",
+      "bytes": 21756
+    },
+    {
+      "source": "cli-anything-plugin/preview_bundle.py",
+      "path": "vendor/scripts/preview_bundle.py.source",
+      "sha256": "c68103fc234689962fc60cff171e3fa5c9a7072b60dd20ae65bbb7e892423cf5",
+      "bytes": 15843
+    },
+    {
+      "source": "cli-anything-plugin/skill_generator.py",
+      "path": "vendor/scripts/skill_generator.py.source",
+      "sha256": "1379bfdf49535295191658ff600ce0c32b4ab4b687baebe38f500e60cc172037",
+      "bytes": 19409
+    },
+    {
+      "source": "cli-anything-plugin/templates/SKILL.md.template",
+      "path": "vendor/scripts/templates/SKILL.md.template",
+      "sha256": "7267434f23624e61d88df5f878967af66ee1ca2ddf095bdf016481d3a3ca27a6",
+      "bytes": 2583
+    }
+  ],
+  "installation": "No upstream installer, host config, hooks or packages are installed.",
+  "skill_discovery": "upstream-skill.md is a non-public resource, not an installable Skill.",
+  "python_resources": "Canonical .py.source preserves upstream source text; materialize .py only in task-authorized generated harnesses."
+}

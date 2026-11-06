@@ -50,6 +50,7 @@ SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 PUBLIC_ENTRY = "wuyong-task-wizard"
 
 DISCOVERABLE_CONTRACTS = {
+    "wuyong-image": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=image"},
     "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
     "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
     "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},
@@ -846,9 +847,11 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
     if str(item.get("name") or "") == "wuyong-less-ai-tone":
         return [f"python3 {path_value}/scripts/selftest.py", f"python3 {path_value}/scripts/lieflat_selftest.py",
-                f"python3 {path_value}/scripts/english_selftest.py", f"python3 {path_value}/scripts/guide_sources_selftest.py"]
+                f"python3 {path_value}/scripts/english_selftest.py", f"python3 {path_value}/scripts/guide_sources_selftest.py",
+                f"python3 {path_value}/scripts/zh_operations_selftest.py", f"python3 {path_value}/scripts/en_operations_selftest.py",
+                f"python3 {path_value}/scripts/lieflat_operations_selftest.py", f"python3 {path_value}/scripts/pipeline_selftest.py"]
 
-    if str(item.get("name") or "") in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
+    if str(item.get("name") or "") in {"wuyong-answer-html", "wuyong-simplified-technical-chinese", "wuyong-image"}:
         return [f"python3 {path_value}/scripts/selftest.py"]
 
     if str(item.get("name") or "") == "wuyong-architecture":

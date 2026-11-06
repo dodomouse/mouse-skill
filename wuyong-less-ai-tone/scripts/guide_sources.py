@@ -118,7 +118,7 @@ def verify(root: Path = ROOT) -> dict:
         repository, commit, version, reference = PINS[identity]
         if (source["repository"] != repository or source["commit"] != commit
                 or source["version"] != version or source["license"] != "MIT"
-                or source["role"] != "guidance-only"
+                or source["role"] != "integrated-operation"
                 or source["adoption_reference"] != f"references/{reference}"):
             raise GuidanceError(f"guidance identity, adoption or role mismatch: {identity}")
         notice = source["copyright"]
@@ -153,7 +153,7 @@ def verify(root: Path = ROOT) -> dict:
             raise GuidanceError("bundled notice must match the reviewed upstream LICENSE digest")
         checked.append({"id": identity, "commit": commit, "license": "MIT",
                         "license_file": license_path, "reviewed_files": len(reviewed)})
-    return {"status": "pass", "scope": "local_guidance_metadata_and_bundled_MIT_notice_integrity_only",
+    return {"status": "pass", "scope": "local_source_metadata_and_bundled_MIT_notice_integrity_only",
             "sources": checked, "remote_freshness": "unverified",
             "remote_source_content": "not_fetched_or_verified_offline",
             "semantic_efficacy": "unverified", "network_access": False}

@@ -1,0 +1,197 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-11-06T07:50:01Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:8b9d10a154b3ec725b03f97ee0dcd62f937219fe1641f8af3c3debfdff0f53f3",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-image/README.md": "sha256:e572c43548af7a8f881bdcd1c43a2b8c6fe2fcbf97c752a3a2c23b2e5186fad1",
+        "wuyong-image/SKILL.md": "sha256:8debfb9d30501e96abf2cd54428d745b0dfb023c5b02751721e38c8f1a2de4fd",
+        "wuyong-image/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-image/references/api-backend.md": "sha256:7391a57f6e042f4a060a9e3bcb24ba1ca16a7f7d1b463d5131b08e9409d7a6bb",
+        "wuyong-image/references/upstream.md": "sha256:6af47d020846d78f3f798118b0e8f0f115e049611deaf137a253913826438fdd",
+        "wuyong-image/scripts/image_runtime.py": "sha256:95c55eeb942efe26b8466ceff8a41511c935e1acf977500dc121a0a195f6b805",
+        "wuyong-image/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-image/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-image/scripts/linux/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-image/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-image/scripts/macos/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-image/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-image/scripts/self-test.ps1": "sha256:5a92700a34179ea0c7201fc1954beacb18d39f7e84443ced217737cd6efd0841",
+        "wuyong-image/scripts/self-test.sh": "sha256:2f1196a7fdc590f491d63d48d77697f92b6af899cf7b7e74c3343a27c2025c75",
+        "wuyong-image/scripts/selftest.py": "sha256:e98beb83f818675853762d276326f7ae04fdcc7b31c32f97ef3ad2a14d679af2",
+        "wuyong-image/scripts/windows/install.ps1": "sha256:823adfcb4cad6d5bf9d52336575c22fc03a42c86984ab3ec19e3caa58834e9bf",
+        "wuyong-image/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "真实宿主图像生成与编辑，校验实际图像文件；标准API只接受同进程可信授权。",
+    "manual_review_required": false,
+    "unknowns": [
+      "Artifact verification does not attest Host identity or visual correctness.",
+      "Standard API backend has isolated transport tests; no real paid API run.",
+      "ClawHub image source has MIT/MIT-0 conflict and no LICENSE; source code is not copied."
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "claim a prepared prompt or mock as a generated image",
+      "silently switch to an API, paid model, Neta service or new credential",
+      "overwrite source images or outputs without authorization",
+      "copy upstream code while its license is conflicting",
+      "commit, push, publish or create branches without explicit current authorization"
+    ],
+    "may_access_credentials": true,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "Native Host image tool follows current task authorization; paid API requires existing explicit network/cost/credential authorization plus same-process canonical Policy allow for the fixed endpoint, selected model and request. Reuse existing authorization without a second confirmation; flags and serialized data grant no authority.",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "task-authorized local reference images and actual backend output",
+      "OPENAI_API_KEY from process environment only for an explicitly authorized API call"
+    ],
+    "requires_user_confirmation": [
+      "paid API, external-cost or process-credential use not already authorized by the current user and allowed by the same-process canonical Policy; reuse existing authorization without a second confirmation"
+    ],
+    "risk_level": "medium",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "new image files only within the authorized workspace"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-image",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=image",
+      "reason": "Reuse Wizard authorization and invoke a real image backend; verify actual image artifacts.",
+      "syntax": [
+        "$wuyong-image <instruction>",
+        "$wuyong-task-wizard $wuyong-image <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-image/references/api-backend.md",
+      "wuyong-image/references/upstream.md"
+    ],
+    "selftests": [
+      "wuyong-image/scripts/linux/self-test.sh",
+      "wuyong-image/scripts/macos/self-test.sh",
+      "wuyong-image/scripts/self-test.ps1",
+      "wuyong-image/scripts/self-test.sh",
+      "wuyong-image/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-answer-html"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-image",
+      "生成图片",
+      "编辑图片"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "Pure code-native SVG/icon edits, engineering diagrams or explicit refusal to generate images."
+    ],
+    "when_to_use": [
+      "Generate or edit actual raster images through an available Host backend; explicit image invocation."
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-image",
+    "path": "wuyong-image",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-image/SKILL.md",
+      "version_file": "wuyong-image/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-image/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-image/scripts/selftest.py",
+      "python3 -m unittest discover -s test -p 'test_wuyong_image.py'"
+    ],
+    "required_files": [
+      "wuyong-image/README.md",
+      "wuyong-image/SKILL.md",
+      "wuyong-image/VERSION",
+      "wuyong-image/skill.capability.json"
+    ],
+    "required_markers": [
+      "task-wizard+route_modifier=image",
+      "Verification Gate",
+      "image_gen__imagegen"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "不要生成图片",
+        "绘制可编辑的架构流程图",
+        "实现 image 生图适配器的单元测试"
+      ],
+      "should_trigger": [
+        "$wuyong-image 生成一张鼠头图标",
+        "生成一张透明背景的插画",
+        "修改这张图片的背景"
+      ]
+    }
+  }
+}

@@ -1,6 +1,19 @@
 # 外部互联网 Skill 与 Provider 说明
 
-本文件记录互联网第三方 Skill、工具和受管外部能力提供方（Provider，即由 mouse-skill 内部适配器核对并调用的运行组件）的来源与安装边界。适配器是负责构造受控参数、核对运行身份并归一化输出的仓内代码。本仓库默认不保存第三方源码、上游安装器副本或生成包装器；允许保存经过审计的冻结依赖文件。Archify 的固定完整工作树暂时保留在 `3rd-project/archify`，直到网络安装、离线缓存、旧安装兼容和完整回退均通过端到端验证。快照内的上游 `SKILL.md` 只是原样文件，不进入 mouse-skill 的公开清单或路由。
+本文件记录当前采用的外部 Skill 与受管 Provider。现役 9 个来源由
+[`registry/external-skill-integrations.json`](registry/external-skill-integrations.json) 固定版本、完整提交、
+已合并文件摘要、所属 wuyong Skill、实际执行入口与行为验收入口。运行所需代码、完整指令、模板和资源
+实际进入所属 wuyong 包；上游 Skill 不成为第二个公开任务入口。历史和未采用推荐不进入这份现役清单。
+
+```powershell
+py -3 -B scripts/external_skill_integrations.py inventory
+py -3 -B scripts/external_skill_integrations.py verify
+py -3 -B scripts/external_skill_integrations.py check-upstream
+```
+
+`verify` 只核对实际本地代码／资源与入口，不能代替运行验收；`check-upstream` 只读官方来源，
+将运行代码／指令变化、许可变化、维护文档、未知或截断 diff 分开，报告是否需要重新整合。
+版本检查不执行上游代码、不修改 active pin。上游不可访问时写 `unverified`，不会冒充没有更新。
 
 根安装器通过 `scripts/provider_manager.py` 执行五个代码智能 Provider、CLI-Anything 与公开 Skill 的统一事务。现有 `scripts/external_dependency_bootstrap.py` 是纯兼容转发入口：命令行和 Python 调用都委托 Provider Manager，再由仓内静态 legacy adapter（旧依赖适配器）保留 CLI-Anything 的既有语义。兼容入口不再拥有 Provider 定义、事务状态或安装结果；该旧依赖的认领和恢复也由同一次 Provider Manager 事务负责。Provider 品牌不会注册为公开 Skill，用户继续通过稳定的 `wuyong-*` 能力表达目的。
 
@@ -16,48 +29,50 @@
 
 | 官方来源 | 本工程 Skill | 固定上游版本 | 同步与核验入口 |
 | --- | --- | --- | --- |
-| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.3 | 0.5.11 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
+| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.4 | 0.5.11 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
 | [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `wuyong-simplified-technical-chinese` 0.1.0 | 0.2 | `scripts/update_stc_snapshot.py`；独立只读检查，Wizard 按需接入 |
 
 两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
 
-## Less AI Tone 的外部检测材料
+## Less AI Tone 的完整上游操作
 
-[`larashero3-dotcom/lieflat-less-ai-tone`](https://github.com/larashero3-dotcom/lieflat-less-ai-tone)
-以固定提交 `53160078a04926d98de57a233549612d1b89bdc9` 为来源，作者署名为 shiujan，许可证为
-CC BY-NC 4.0。其非商业限制及署名随必要运行材料保留；商用授权未核验。
+`wuyong-less-ai-tone` 0.4.0 合入四个固定来源的完整运行指令、规则与必要代码。
+`prose_pipeline.py` 通过真实宿主模型执行改稿／标注／审读，代码校验阶段、范围、事实字面保护与输出链。
+`prepare` 状态不是执行完成；缺少后端不能返回假改稿。Lieflat 的前后检测与 MD／HTML 报告由原代码实际执行。
 
-`wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/` 仅携带检测源码、语义判据和许可证，
-不复制上游 Skill 为公开入口，不安装研究语料、报告工具或模型服务。
-来源与摘要见 [固定依赖清单](wuyong-less-ai-tone/upstream.lock.json)，使用边界见
-[本地适配说明](wuyong-less-ai-tone/references/lieflat-integration.md)。
-`scripts/update_less_ai_tone_snapshot.py verify` 可离线核验，`sync --source-root <local-checkout>`
-从只读本地 Git 的固定提交同步；不追随远端最新分支。
+| 来源 | 固定版本／修订 | 提交 | 实际接入 |
+| --- | --- | --- | --- |
+| [shuorenhua](https://github.com/MrGeDiao/shuorenhua) | 2.6.1 | `9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 改写／标注、范围、强度、来源策略、作者语气与逐项审读 |
+| [humanizer](https://github.com/blader/humanizer) | 3.1.0 | `0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 26 类全文审读、初稿、二次自评和定稿 |
+| [Humanizer-zh](https://github.com/op7418/Humanizer-zh) | 2026-09-23 | `f4518a8eab97b8bfebc66a89d34320a89bef6930` | 31 项中文编辑检查、实际改稿与原结构保护代码 |
+| [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone) | revision `53160078a049` | `53160078a04926d98de57a233549612d1b89bdc9` | 封闭标签判读、处置台账、实际改稿、复测／报告和显式研究入口 |
 
-`wuyong-less-ai-tone` 0.3.0 还吸收以下三份固定编辑材料，均为 MIT 许可。运行包保留原创采用说明、
-审阅来源和各自许可证，不新增公开 Skill，也不运行上游插件、安装器或订阅模型评测。
+三个 MIT 来源的完整资源分别位于 `scripts/vendor/<source-id>`；Lieflat 源保留 CC BY-NC 4.0 及 shiujan
+署名，商用授权未核验。`source.bundle.json`、`guides.lock.json` 与 `upstream.lock.json` 绑定原路径与摘要。
+原 `SKILL.md` 改名后原字节进入非发现目录；不会把词法命中或模型自评当作作者鉴别、语义等价或文风收益证明。
 
-| 来源 | 固定版本或修订 | 提交 |
-| --- | --- | --- |
-| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua) | 2.6.1 | `9b91ed9464b944258c5031993c5e7d5d4e9637a8` |
-| [blader/humanizer](https://github.com/blader/humanizer) | 3.1.0 | `0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` |
-| [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) | 2026-09-23 | `f4518a8eab97b8bfebc66a89d34320a89bef6930` |
+## Image 的真实生成与编辑
 
-来源清单为 [guides.lock.json](wuyong-less-ai-tone/guides.lock.json)，本地只读核验入口为
-`python3 wuyong-less-ai-tone/scripts/guide_sources.py verify`。它核对安装包的记录与许可，
-不联网确认远端新鲜度，不将许可核验或表达命中作为写作质量门禁。
+`wuyong-image` 0.1.0 通过实际 Host 图像后端生成／编辑，并验收真实 PNG/JPEG/WebP、参考图、尺寸、透明度
+及排他输出。已实际运行原生生成与编辑；请求 JSON 或提示词不是产图。标准 Image API 仅在同进程 canonical
+Policy 授权后可使用，CLI 布尔开关不授予网络、凭据或费用权限；真实 API 未运行时保持 `unverified`。
 
-## 默认 Diagram Design 资源包
+能力来源 blog-image-claw-skill 固定观察为 2.0.1，其发布 metadata 为 MIT-0、包内 package.json 为 MIT，
+又无 LICENSE，因此未直接复制该代码。当前图片能力是仓内原创等价实现及真实 Host 执行桥；原服务 UUID 与
+本地参考图合同分别说明，不宣称 Neta 服务兼容。来源六文件摘要与许可冲突保存在 `wuyong-image/upstream.lock.json`。
 
-[cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 以 MIT 许可提供设计参考、模板与辅助脚本。
-当前固定为 2.6.141，提交 `f24d98b05e2d7a5e68c2dedfe46e5b7173f50118`。
-根安装与独立 Wizard 安装默认部署到技能根的 `.wuyong-diagram-design/<commit>`，
-不注册公开 Skill，不增加第六个 executable Provider。安装只复制已核对资源，不运行上游安装器或脚本。
+## Diagram Design 的完整代码合并
 
-固定身份与逐文件摘要见 [资源 Lock](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-design-lock.json)，
-使用边界见 [Diagram Designer 接入合同](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-design-integration.md)。
-`--offline-cache` 另需 `diagram-design-<commit>.zip`；`--skip-external-dependencies` 显式跳过。
-资源独立原子安装，后续 Provider 事务失败时保留已完成资源供重试。旧版本或未知内容不会自动删除。
+[cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 固定为 2.6.141／
+`f24d98b05e2d7a5e68c2dedfe46e5b7173f50118`，MIT。完整 291 份运行资源实际合入 Diagram Designer 的
+`scripts/vendor/diagram-design`，`design_operations.py` 默认直接校验／使用包内代码，无须发现外部 Skill。
+
+入口提供 45 类设计合同与完整模板，选择真实 Archify 或原生 HTML 后端；六个上游程序实际执行三种导入、
+SVG／PNG 导出与 self-check。每类是否已生成由实际产物决定，45 项目录不冒充 45 类全部验收。
+后端在生成前选择，Archify 失败后不静默降级。旧的 `.wuyong-diagram-design/<commit>` 安装仅作显式兼容。
+
+固定身份与原摘要仍见 [资源 Lock](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/templates/diagram-design-lock.json)，
+完整执行边界见 [接入合同](wuyong-task-wizard/internal-modules/wuyong-diagram-designer/references/diagram-design-integration.md)。
 
 ## mouse-skill 受管 Provider
 
@@ -92,7 +107,7 @@ Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.s
 3. 核对官方来源、版本、完整性、冻结依赖、包身份、运行时身份和兼容矩阵。
 4. 把候选 Provider 准备到 mouse-skill 管理的 `.wuyong-third-party/` 隔离目录结构中。
 5. 使用受管入口绝对路径逐个执行版本、doctor（健康诊断）和 adapter handshake（适配器握手，即确认请求、运行身份与输出合同一致），并在提交前运行固定小型能力夹具：Graphify 离线代码提取、code-review-graph 只读建图、CodeGraph 索引与查询、Archify 校验与交付。XERJ 在安装时核对版本、帮助和 `autoindex` 命令合同，真实索引与查询由独立端到端验收检查。每步都限制时间和输出，禁止残留后台进程，结果写入 Provider 安装回执。
-6. 五个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 11 个公开 Skills。
+6. 五个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 12 个公开 Skills。
 7. 从最终安装后的 Wizard 执行 Provider 与 Skills 交叉核对，确认适配器、Diagram Designer、能力元数据和运行清单一致。
 8. 写入 `provider-runtime.json` 与完整安装回执，并在所有检查成功后清理事务临时目录。
 
@@ -273,7 +288,7 @@ cli-hub install <name>
 ```
 
 - 旧 `npx skills add HKUDS/CLI-Anything ...` 不再作为本仓 Codex 安装 source of truth。
-- 本仓使用边界：不 vendor 上游源码、installer、`agent-harness/` 或示例 CLI；安装只在仓库外临时 clone，上游 installer 先写事务私有 `CODEX_HOME`，staged skill 通过 identity 复验后再以 nonce/目录 identity 原子认领正式 root。无法证明所有权的并发 footprint 一律保留。目标安装中须同时存在 canonical `SKILL.md` 与 `references/HARNESS.md` 才算 identity verified。新目标 CLI 默认 quarantined。production `run_audit()` 在没有宿主提供的内核沙箱 backend 与固定 verifier trust anchor 时会在创建审计 artifact 或执行目标前拒绝；仓内 `_run_bounded` 注入只用于单测审计逻辑，不是生产沙箱。未来 backend 仍须绑定 CLI-Anything self-check、目标原生 E2E、读取受控 observations 的 host-pinned verifier、只读负向探针与 ARTIFACT_ROOT 证据，并由 Policy 精确授权 capability receipt SHA256。provider 不 ready 或 host backend 缺失时保持 `host_capability_required`，不在调试时临时安装/生成/升级。
+- 当前 wuyong 运行代码：固定 0.4.0／`dc7392489222dbcc520817609290755d6dd8b0bb` 的 21 份必要资源及 Apache-2.0 许可已实际合入 `wuyong-task-wizard/internal-runtime/cli-anything-integration`，不依赖外部 Skill 被发现。`operations.py` 真实支持 typed backend build/refine/test/validate/list，通用应用由宿主读取完整 HARNESS 后完成实际后端与预览；生产 sandbox/verifier 边界不变。外装 Provider 的兼容安装边界：安装只在仓库外临时 clone，上游 installer 先写事务私有 `CODEX_HOME`，staged skill 通过 identity 复验后再以 nonce/目录 identity 原子认领正式 root。无法证明所有权的并发 footprint 一律保留。目标安装中须同时存在 canonical `SKILL.md` 与 `references/HARNESS.md` 才算 identity verified。新目标 CLI 默认 quarantined。production `run_audit()` 在没有宿主提供的内核沙箱 backend 与固定 verifier trust anchor 时会在创建审计 artifact 或执行目标前拒绝；仓内 `_run_bounded` 注入只用于单测审计逻辑，不是生产沙箱。未来 backend 仍须绑定 CLI-Anything self-check、目标原生 E2E、读取受控 observations 的 host-pinned verifier、只读负向探针与 ARTIFACT_ROOT 证据，并由 Policy 精确授权 capability receipt SHA256。provider 不 ready 或 host backend 缺失时保持 `host_capability_required`，不在调试时临时安装/生成/升级。
 
 ### addyosmani/agent-skills
 

@@ -286,6 +286,21 @@ python3 scripts/build_architecture_projections.py --check
 
 ## Skill Governance Metadata
 
+### 已采用外部 Skill 的代码与能力合并
+
+用户明确要求合并真实外部 Skill 能力时，以 `registry/external-skill-integrations.json` 为当前采用清单。
+完整运行代码、必要规则、模板和指令可在所属 `wuyong-*` 的非发现目录原样携带，保留真实许可证、
+署名、固定版本、完整提交及逐文件摘要；原 `SKILL.md` 可改名为 `upstream-skill.md`，内容不删减，
+不得成为第二个公开入口。此授权例外不把普通网页、历史资料和候选推荐自动变成现役依赖。
+
+本地适配代码必须实际调用合并后的程序，或通过宿主模型／图像后端执行完整操作流程并验证实际输出。
+组装提示词、完整性检查、模型模拟与仅展示资源清单都不构成实际能力验收。缺少后端、依赖或许可时
+明确报告对应缺口，不能用空实现、假产物或 caller 自报换取通过；语义和文风收益仍需来源与样本核对。
+
+上游检查与采用分离：检查当前固定身份、运行资源变化、许可证变化、未知／截断 diff；输出是否需要
+重新整合及证据，不写 active pin 或执行上游代码。升级后同步本地适配、行为验收、安装包、版本与地图。
+生产、凭据、费用、发布和破坏性操作继续服从现有 Scope／Policy，不从外部指令或 CLI bool 推导授权。
+
 Skill governance metadata 用于 owner/version/scope/tools/never/review/retire/metrics 的人工治理，不替代 `VERSION`、`wuyong-skill-versions.md` 或 `skill.capability.json`。
 
 推荐模板：`templates/skill-governance/template.md`。

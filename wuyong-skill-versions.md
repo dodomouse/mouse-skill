@@ -6,8 +6,8 @@
 
 ```json
 {
-  "discoverable_skill_count": 11,
-  "installable_skill_count": 11,
+  "discoverable_skill_count": 12,
+  "installable_skill_count": 12,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "public_installable_skills",
@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.33.0"
+      "version": "4.34.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -59,7 +59,7 @@
       "description": "把技术解释、对比或分析生成可离线打开的 HTML 页面；默认输出到当前工作目录 output，显式路径优先。",
       "name": "wuyong-answer-html",
       "path": "wuyong-answer-html",
-      "version": "0.1.3"
+      "version": "0.1.4"
     },
     {
       "description": "用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。",
@@ -68,10 +68,16 @@
       "version": "0.1.0"
     },
     {
-      "description": "生成和润色文字时减少模板化 AI 表达，并用离线只读工具检查表达聚集与修订保护。",
+      "description": "完整合入四个固定编辑技能的改写、标注、全文审读、前后检测与报告能力。",
       "name": "wuyong-less-ai-tone",
       "path": "wuyong-less-ai-tone",
-      "version": "0.3.0"
+      "version": "0.4.0"
+    },
+    {
+      "name": "wuyong-image",
+      "path": "wuyong-image",
+      "version": "0.1.0",
+      "description": "通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件，不以提示词或占位图冒充。"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",

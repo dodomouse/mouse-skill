@@ -593,7 +593,7 @@ LESS_AI_TONE_INTENT_RE = re.compile(
     re.IGNORECASE,
 )
 PROSE_WRITING_RE = re.compile(
-    r"撰写|编写|写(?:一份|一段|一篇|个|封|一封|一条)?|改写|重写|润色|整理|"
+    r"撰写|编写|生成|写(?:一份|一段|一篇|个|封|一封|一条)?|改写|重写|润色|整理|"
     r"\b(?:write|draft|rewrite|polish|revise|compose)\b",
     re.IGNORECASE,
 )
@@ -1291,6 +1291,20 @@ def _less_ai_tone_requested(text: str, task_intent: str | None) -> bool:
     return False
 
 
+def _image_requested(text: str, task_intent: str | None) -> bool:
+    if re.search(r"(?:不要|不用|无需|禁止|skip|do\s+not).{0,12}(?:生图|生成图片|图像生成|修图|wuyong-image)", text, re.IGNORECASE):
+        return False
+    if re.search(r"(?<![\w-])\$wuyong-image\b", text, re.IGNORECASE) or (task_intent or '').casefold() == 'image':
+        return True
+    if re.search(r"(?:实现|修复|开发|重构|维护|更新).{0,40}(?:图像生成|生图|修图|image).{0,24}(?:代码|脚本|适配器|路由|skill|技能|API|接口)", text, re.IGNORECASE):
+        return False
+    return bool(re.search(
+        r"(?:生成|制作|创建|画|绘制).{0,16}(?:图片|图像|插画|头像|海报|照片|图标)|"
+        r"(?:编辑|修改|重绘|处理).{0,12}(?:这张|图片|图像|照片)|生图|修图|去除背景|透明背景|"
+        r"\b(?:generate|create|draw|edit|restyle)\b.{0,30}\b(?:image|picture|photo|illustration|icon|poster)\b",
+        text, re.IGNORECASE))
+
+
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
@@ -1373,6 +1387,8 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         selected.append("wuyong-code-review")
     if _less_ai_tone_requested(text, task_intent):
         selected.append("wuyong-less-ai-tone")
+    if _image_requested(text, task_intent):
+        selected.append("wuyong-image")
     return selected
 
 

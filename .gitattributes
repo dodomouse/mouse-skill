@@ -3,3 +3,8 @@
 
 # Provider dependency identities bind the authored bytes on every platform.
 external-projects/locks/** text eol=lf
+
+# Adopted upstream bundles bind the original authored bytes, including assets.
+wuyong-less-ai-tone/scripts/vendor/** -text
+wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/vendor/** -text
+wuyong-task-wizard/internal-runtime/cli-anything-integration/vendor/** -text

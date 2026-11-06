@@ -1258,6 +1258,101 @@
         "wuyong-less-ai-tone/guides.lock.json",
         "wuyong-less-ai-tone/scripts/guide_sources.py"
       ]
+    },
+    {
+      "case_id": "integrated-prose-operations-001",
+      "type": "behavior",
+      "acceptance": [
+        "Run complete source-specific operation code, original resource verification and real detector/report adapters; mock model callbacks do not prove prose quality."
+      ],
+      "command": "python3 -m unittest discover -s test -p test_less_ai_tone_operations.py",
+      "test_files": [
+        "test/test_less_ai_tone_operations.py",
+        "wuyong-less-ai-tone/scripts/zh_operations_selftest.py",
+        "wuyong-less-ai-tone/scripts/en_operations_selftest.py",
+        "wuyong-less-ai-tone/scripts/lieflat_operations_selftest.py"
+      ],
+      "source_change": [
+        "wuyong-less-ai-tone/scripts/zh_operations.py",
+        "wuyong-less-ai-tone/scripts/en_operations.py",
+        "wuyong-less-ai-tone/scripts/lieflat_operations.py"
+      ]
+    },
+    {
+      "case_id": "integrated-prose-host-protocol-001",
+      "type": "behavior",
+      "acceptance": [
+        "Require actual typed phase results and preserve program/request/final-output bindings, editable ranges and protected code/literals."
+      ],
+      "command": "python3 test/test_prose_pipeline.py",
+      "test_files": [
+        "test/test_prose_pipeline.py",
+        "wuyong-less-ai-tone/scripts/pipeline_selftest.py"
+      ],
+      "source_change": [
+        "wuyong-less-ai-tone/scripts/prose_pipeline.py"
+      ]
+    },
+    {
+      "case_id": "external-skill-upgrade-assessment-001",
+      "type": "behavior",
+      "acceptance": [
+        "Verify actual local integrated source identities; classify runtime, license and unknown upstream changes without altering active pins."
+      ],
+      "command": "python3 test/test_external_skill_integrations.py",
+      "test_files": [
+        "test/test_external_skill_integrations.py"
+      ],
+      "source_change": [
+        "scripts/external_skill_integrations.py",
+        "scripts/external_skill_integrations.py.source",
+        "scripts/build_external_skill_integrations.py",
+        "registry/external-skill-integrations.json"
+      ]
+    },
+    {
+      "case_id": "real-image-runtime-001",
+      "type": "behavior",
+      "acceptance": [
+        "Prepare is not image generation; validate actual artifacts and deny missing/forged network/cost authorization or discarded references."
+      ],
+      "command": "python3 test/test_wuyong_image.py",
+      "test_files": [
+        "test/test_wuyong_image.py",
+        "wuyong-image/scripts/selftest.py"
+      ],
+      "source_change": [
+        "wuyong-image/scripts/image_runtime.py"
+      ]
+    },
+    {
+      "case_id": "diagram-design-code-integration-001",
+      "type": "behavior",
+      "acceptance": [
+        "Run real bundled extract/export/check scripts and bind actual selected-backend outputs; 45 catalog entries do not prove 45 generation paths."
+      ],
+      "command": "python3 wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/design_operations_selftest.py",
+      "test_files": [
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/design_operations_selftest.py"
+      ],
+      "source_change": [
+        "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/design_operations.py"
+      ]
+    },
+    {
+      "case_id": "cli-anything-code-integration-001",
+      "type": "behavior",
+      "acceptance": [
+        "Build and execute a real typed backend harness, refine it, run generated tests and retain production sandbox/verifier requirements."
+      ],
+      "command": "python3 scripts/run_cli_anything_operations_selftest.py",
+      "test_files": [
+        "scripts/run_cli_anything_operations_selftest.py"
+      ],
+      "source_change": [
+        "wuyong-task-wizard/internal-runtime/cli-anything-integration/operations.py",
+        "scripts/cli_anything_operations.py"
+      ]
     }
   ],
   "project": "aiskill",

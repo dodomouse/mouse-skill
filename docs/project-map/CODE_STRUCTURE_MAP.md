@@ -430,3 +430,10 @@ checkout 固定提交同步完整树、许可证和 bundle，并以 `3rd-project
 Provider Manager 的默认 Skill 安装编排先安装资源，再执行原五 Provider/Skill 事务；资源独立原子安装。
 资源位于技能根 `.wuyong-diagram-design/<commit>/`，包含原样 LICENSE 与完整 skills/diagram-design 子树。
 上游源码不进入本仓或公开 Skill Registry。模块通过校验入口获得 reference 路径，Archify 负责默认渲染。
+
+
+## 外部 Skill 代码合成与图像入口
+
+公开可安装 Skill 为 12 个，新增根级 `wuyong-image`。`registry/external-skill-integrations.json` 绑定现役 9 来源及所属代码，`scripts/build_external_skill_integrations.py` 生成投影，`external_skill_integrations.py` 核验／只读检查升级。
+
+Less AI Tone 的 `prose_pipeline.py` 调用 `zh_operations.py`、`en_operations.py`、`lieflat_operations.py`，完整固定资源在 `scripts/vendor/`。Image 的 `image_runtime.py` 连接真实 Host／已授权 API 并验证图片文件。Wizard 内合入 CLI-Anything runtime；Diagram Designer 合入完整 Diagram Design bundle 和 `design_operations.py`。HTML 与 STC 继续直接运行固定上游代码。

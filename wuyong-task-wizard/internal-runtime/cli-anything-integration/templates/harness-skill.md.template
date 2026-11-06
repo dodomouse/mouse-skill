@@ -1,0 +1,27 @@
+---
+name: "{{ skill_name }}"
+description: {{ skill_description | tojson }}
+---
+
+# {{ software_name }} CLI
+
+{{ skill_intro }}
+
+This harness calls the required real backend; it does not replace that software.
+Use `cli-anything-{{ software_name | replace('_', '-') }} --help`, then `--json ops <name>`.
+The default command starts the shared REPL. Python dependencies are Click; optional
+prompt-toolkit improves the REPL. No package installation is performed by the builder.
+
+{% for group in command_groups %}
+## {{ group.name }}
+
+{{ group.description }}
+{% for command in group.commands %}
+- `{{ command.name }}`: {{ command.description }}
+{% endfor %}
+{% endfor %}
+
+Read the packaged README for exact required options and examples. The action
+inventory is pinned in `operations.json`; target source changes require inspection
+and explicit regeneration. Structural checks and development tests do not establish
+production safety, GUI round-trip coverage, or installed release readiness.

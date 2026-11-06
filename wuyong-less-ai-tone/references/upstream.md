@@ -8,20 +8,23 @@
 安装器支持 `--scope user|codex-home`、`--copy` 和 `--dry-run`；最后一项只预览目标，不写入安装目录。
 平台自测入口为同目录的 `self-test.ps1`、`self-test.sh`，汇总本地、Lieflat、英文和来源包四套测试，保留失败和跳过状态。
 
-## 三份补充编辑材料
+## 三份完整编辑操作
 
-以下项目按固定版本作为编辑参考，均保留各自 MIT 许可证和署名；只携带本地原创采用说明与许可证，
-没有将上游 Skill、插件、安装器、评测模型或人类语料放入运行包。
+以下项目按固定版本完整合入所需指令、规则、样例与代码，保留各自 MIT 许可证和署名。
+非发现目录 `scripts/vendor/<source-id>/` 中的 `upstream-skill.md` 保留原始指令字节；
+`source.bundle.json` 记录原路径、运行路径与摘要，不注册上游公开 Skill。插件、安装器和订阅模型评测不执行。
+`zh_operations.py`、`en_operations.py` 实际加载完整资源，`prose_pipeline.py` 执行宿主模型阶段，
+必须交付真实改稿／标注／审稿；代码不能把 `prepare` 或正则扫描当作已执行改写。
 
 | 来源 | 固定身份 | 本地用途 |
 | --- | --- | --- |
-| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua/tree/9b91ed9464b944258c5031993c5e7d5d4e9637a8) | 2.6.1，`9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 承诺、主体、作者评价、归属及操作条件的编辑边界 |
-| [blader/humanizer](https://github.com/blader/humanizer/tree/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0) | 3.1.0，`0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 英文表达规则与有语境限制的只读候选 |
-| [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh/tree/f4518a8eab97b8bfebc66a89d34320a89bef6930) | 修订 2026-09-23，`f4518a8eab97b8bfebc66a89d34320a89bef6930` | 中文动词精简、数值与状态限定、来源归属和作者立场 |
+| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua/tree/9b91ed9464b944258c5031993c5e7d5d4e9637a8) | 2.6.1，`9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 完整改写／标注、scope／intensity／source-policy、作者语气与事实边界 |
+| [blader/humanizer](https://github.com/blader/humanizer/tree/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0) | 3.1.0，`0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 26 类全文审读、实际初稿、残留与事实丢增复读、定稿及原输出模式 |
+| [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh/tree/f4518a8eab97b8bfebc66a89d34320a89bef6930) | 修订 2026-09-23，`f4518a8eab97b8bfebc66a89d34320a89bef6930` | 31 项中文编辑检查、实际改稿／复读和原结构保护代码 |
 
-完整来源路径、审阅摘要及本地许可证位置由 `../guides.lock.json` 保存。
+来源路径、审阅摘要及本地许可证位置由 `../guides.lock.json` 保存，完整运行资源以各 `source.bundle.json` 固定。
 `scripts/guide_sources.py verify` 只核对安装包内的来源记录和许可文件，不联网，不能据此宣称远端仍是最新版本，
-也不能证明语义编辑正确或上游研究收益已经复现。`scripts/guide_sources_selftest.py` 验证该离线合同。
+也不能证明语义编辑正确或上游研究收益已经复现。实际操作由各 operations 自测和宿主原生编辑样例另行验收。
 需要更新时，维护者重新审阅明确提交并同步身份、摘要、采用说明及版权记录；不得隐式追随远端分支。
 
 新增 MIT 材料不改变下述 Lieflat 资源的 CC BY-NC 4.0 许可。各材料分别保留自己的许可范围。
@@ -78,11 +81,11 @@ JSON（可选 `--format text`）；文件或 stdin 的单个输入上限 512 KiB
 - 固定提交：`53160078a04926d98de57a233549612d1b89bdc9`。
 - 作者署名：`Copyright (c) 2026 shiujan`；许可证为 CC BY-NC 4.0，原文保存在
   [`scripts/vendor/lieflat-less-ai-tone/LICENSE`](../scripts/vendor/lieflat-less-ai-tone/LICENSE)。
-- 本地携带的必要材料只有 `scripts/vendor/lieflat-less-ai-tone/` 下的 `detect.py`、
-  `semantic-criteria.md` 和 `LICENSE`；来源路径与摘要由本 Skill 根的 `upstream.lock.json` 固定。
+- 完整必要指令、DETECT、判据、`detect.py`、`report.py`、三份显式研究脚本与许可
+  位于 `scripts/vendor/lieflat-less-ai-tone/`；来源路径与摘要由 `upstream.lock.json` 和 `source.bundle.json` 固定。
   上游代码保持原样，本地边界和输出适配放在 `scripts/lieflat_check.py`。
-- 上游 `SKILL.md`、`DETECT.md` 仅作为维护时参考，不安装、不独立发现，也不参与 Wizard 路由。
-  上游报告器、研究比较工具与整套确认生命周期不迁入。
+- 上游指令改名后完整进入运行包，由 `lieflat_operations.py` 实际加载；原检测器与报告器由代码实际调用。
+  研究比较只在明确研究请求时运行，不携带用户语料或静默批量扫描；外部确认生命周期不接管 Wizard。
 
 [Lieflat 适配规则](lieflat-integration.md) 是本地原创摘要与采用决定，未把上游 Skill 改名复制。
 对上游材料的分发和改作保留署名、许可证及非商业使用限制，不将其视为本地原创代码的许可替代。

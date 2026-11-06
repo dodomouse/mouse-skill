@@ -1,0 +1,94 @@
+{
+  "schema_version": "wuyong-upstream-source-bundle/v1",
+  "source": {
+    "id": "lieflat",
+    "repository": "https://github.com/larashero3-dotcom/lieflat-less-ai-tone",
+    "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+    "version": "v2",
+    "license": "CC-BY-NC-4.0",
+    "copyright": "Copyright (c) 2026 shiujan"
+  },
+  "digest_policy": "lf-normalized-utf8",
+  "files": [
+    {
+      "source": "SKILL.md",
+      "path": "upstream-skill.md",
+      "sha256": "fae729fd94273517d793e6c4c31b05a66b39b962bf4bb146459020c84c3e7c8f",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "DETECT.md",
+      "path": "detection-protocol.md",
+      "sha256": "ca1fb1979c0344d9bb1ec4ecd1ae0719f4c808f473c2a8284ab768c710966d61",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "references/semantic-criteria.md",
+      "path": "semantic-criteria.md",
+      "sha256": "bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "scripts/detect.py",
+      "path": "detect.py",
+      "sha256": "0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "scripts/report.py",
+      "path": "report.py",
+      "sha256": "77dea89bac8a27d42e75d700e9fd0237906d85fa09d528db8a5cad2e3149795c",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "scripts/compare-human-ai.py",
+      "path": "compare-human-ai.py",
+      "sha256": "aca850a2a2ee56b7469c4327ef37105708e590fe744004f16672f81acbdde701",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "scripts/check-translationese.py",
+      "path": "check-translationese.py",
+      "sha256": "09233c35e5f2e341f301265482a1a3e124dcd32d312102d86447f0c5bc0667bf",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "scripts/check-structure.py",
+      "path": "check-structure.py",
+      "sha256": "287fc3bbc8299bdadb1b9ad660b3c3b7ed6a030259b3398bb05bc23cc0b9a7ec",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "RESEARCH.md",
+      "path": "research.md",
+      "sha256": "89d27fda5f5bf6c29820669459285ef696bbe8c025a4fa78ad74ca84029055b4",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    },
+    {
+      "source": "LICENSE",
+      "path": "LICENSE",
+      "sha256": "e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6",
+      "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+      "version": "v2",
+      "license": "CC-BY-NC-4.0"
+    }
+  ]
+}

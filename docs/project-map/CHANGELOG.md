@@ -1497,3 +1497,11 @@ verification:
   - "python3 scripts/run_all_checks.py --mode quick --format json --summary-only --progress never：PASS（70/70）"
 publish_rule: amend 后的完整修正提交必须在 push 前重新通过独立 commit review
 ```
+
+
+## 2026-11-06 外部 Skill 实际能力合成
+
+- Less AI Tone 0.4.0 完整合入四源编辑操作、原检测／报告代码与逐阶段真实宿主执行。
+- 新增 Image 0.1.0，实际生成／编辑与同进程 API 授权；Wizard 4.34.0 接入12项公开能力。
+- Diagram Designer 0.10.0 合入291固定源资源和六个真实操作；CLI-Anything独立代码入包；HTML 0.1.4补齐实际导出与视频入口。
+- 现役9来源统一固定版本、原文件摘要、能力与升级影响判断；历史源不纳入。

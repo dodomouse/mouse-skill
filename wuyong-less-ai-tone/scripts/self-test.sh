@@ -25,7 +25,8 @@ import sys
 root = Path(sys.argv[1])
 checks = []
 skipped = []
-for name in ("selftest.py", "lieflat_selftest.py", "english_selftest.py", "guide_sources_selftest.py"):
+for name in ("selftest.py", "lieflat_selftest.py", "english_selftest.py", "guide_sources_selftest.py",
+             "zh_operations_selftest.py", "en_operations_selftest.py", "lieflat_operations_selftest.py", "pipeline_selftest.py"):
     try:
         result = subprocess.run(
             [sys.executable, "-X", "utf8", "-B", str(root / name), *sys.argv[2:]],
@@ -49,7 +50,7 @@ for name in ("selftest.py", "lieflat_selftest.py", "english_selftest.py", "guide
         checks.append({"name": name, "returncode": 1, "status": "FAIL",
                        "skipped_count": 0, "detail": str(exc)})
 failed = any(check["returncode"] != 0 for check in checks)
-complete = not failed and not skipped and len(checks) == 4
+complete = not failed and not skipped and len(checks) == 8
 print(json.dumps({"status": "FAIL" if failed else ("PARTIAL" if skipped else "PASS"),
                   "coverage_complete": complete,
                   "required_checks_complete": complete,
