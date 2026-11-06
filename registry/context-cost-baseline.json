@@ -1,5 +1,5 @@
 {
-  "accepted_from": "less-ai-tone-lieflat-integration",
+  "accepted_from": "less-ai-tone-three-guides",
   "baseline_kind": "accepted_regression",
   "metric_version": "2.0",
   "note": "Explicitly advanced accepted architecture baseline. LF-normalized UTF-8 bytes and ceil(Unicode codepoints/4); estimates are not a tokenizer oracle.",
@@ -78,16 +78,16 @@
       "conditional_reference_tokens_estimate": 582
     },
     "wuyong-less-ai-tone": {
-      "activation_bytes": 5168,
-      "activation_tokens_estimate": 672,
-      "active_total_bytes": 5339,
-      "active_total_tokens_estimate": 687,
-      "always_loaded_bytes": 5339,
-      "always_loaded_tokens_estimate": 687,
-      "catalog_resident_bytes": 171,
+      "activation_bytes": 5845,
+      "activation_tokens_estimate": 768,
+      "active_total_bytes": 6019,
+      "active_total_tokens_estimate": 783,
+      "always_loaded_bytes": 6019,
+      "always_loaded_tokens_estimate": 783,
+      "catalog_resident_bytes": 174,
       "catalog_resident_tokens_estimate": 15,
-      "conditional_reference_bytes": 17375,
-      "conditional_reference_tokens_estimate": 2011
+      "conditional_reference_bytes": 29910,
+      "conditional_reference_tokens_estimate": 3452
     },
     "wuyong-simplified-technical-chinese": {
       "activation_bytes": 4633,

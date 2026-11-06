@@ -845,7 +845,8 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
     path_value = str(item.get("path") or "")
 
     if str(item.get("name") or "") == "wuyong-less-ai-tone":
-        return [f"python3 {path_value}/scripts/selftest.py", f"python3 {path_value}/scripts/lieflat_selftest.py"]
+        return [f"python3 {path_value}/scripts/selftest.py", f"python3 {path_value}/scripts/lieflat_selftest.py",
+                f"python3 {path_value}/scripts/english_selftest.py", f"python3 {path_value}/scripts/guide_sources_selftest.py"]
 
     if str(item.get("name") or "") in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
         return [f"python3 {path_value}/scripts/selftest.py"]

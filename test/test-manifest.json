@@ -1223,6 +1223,41 @@
         "wuyong-less-ai-tone/upstream.lock.json",
         "scripts/update_less_ai_tone_snapshot.py"
       ]
+    },
+    {
+      "case_id": "less-ai-tone-english-001",
+      "type": "behavior",
+      "acceptance": [
+        "English candidates have exact locations and share the local protection and finding budgets.",
+        "Common vocabulary, punctuation and necessary engineering wording are not globally prohibited.",
+        "Copied runtime and UTF-8 stdin work without the upstream repositories."
+      ],
+      "command": "python3 wuyong-less-ai-tone/scripts/english_selftest.py",
+      "test_files": [
+        "wuyong-less-ai-tone/scripts/english_selftest.py",
+        "test/test_less_ai_tone_guides.py"
+      ],
+      "source_change": [
+        "wuyong-less-ai-tone/scripts/english_prose.py",
+        "wuyong-less-ai-tone/scripts/natural_prose.py"
+      ]
+    },
+    {
+      "case_id": "less-ai-tone-guide-sources-001",
+      "type": "behavior",
+      "acceptance": [
+        "Three reviewed source identities and MIT notices are available in an installed copy.",
+        "Offline verification rejects changed, absent or escaped license material and does not claim remote freshness or writing efficacy."
+      ],
+      "command": "python3 wuyong-less-ai-tone/scripts/guide_sources_selftest.py",
+      "test_files": [
+        "wuyong-less-ai-tone/scripts/guide_sources_selftest.py",
+        "test/test_less_ai_tone_guides.py"
+      ],
+      "source_change": [
+        "wuyong-less-ai-tone/guides.lock.json",
+        "wuyong-less-ai-tone/scripts/guide_sources.py"
+      ]
     }
   ],
   "project": "aiskill",

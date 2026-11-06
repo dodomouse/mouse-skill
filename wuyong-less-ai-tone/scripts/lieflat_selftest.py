@@ -115,7 +115,7 @@ class LieflatTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="lieflat-install-") as raw:
             destination = Path(raw) / "skill"
             (destination / "scripts/vendor/lieflat-less-ai-tone").mkdir(parents=True)
-            for name in ("lieflat_check.py", "natural_prose.py", "naturalness_rules.py"):
+            for name in ("lieflat_check.py", "natural_prose.py", "naturalness_rules.py", "english_prose.py"):
                 shutil.copyfile(ROOT / "scripts" / name, destination / "scripts" / name)
             shutil.copyfile(ROOT / "upstream.lock.json", destination / "upstream.lock.json")
             detector = destination / adapter.VENDOR_RELATIVE

@@ -71,7 +71,7 @@
       "description": "生成和润色文字时减少模板化 AI 表达，并用离线只读工具检查表达聚集与修订保护。",
       "name": "wuyong-less-ai-tone",
       "path": "wuyong-less-ai-tone",
-      "version": "0.2.0"
+      "version": "0.3.0"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",

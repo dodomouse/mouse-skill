@@ -109,6 +109,21 @@ _LEXICAL_FACT_NUMBER = (
     r"(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
 )
 
+# These are literal quantity bounds, not a semantic classifier. Retain a short
+# adjoining qualifier/operator chain with the number so ">" cannot become
+# ">=" and "at least" cannot silently become "at most" during a style edit.
+_QUANTITY_PREFIX = re.compile(
+    r"(?:(?:>=|<=|==|!=|[<>≥≤≠≈~=～]|"
+    r"不超过|不少于|不低于|不高于|不大于|不小于|大约|约为|至少|至多|超过|不足|"
+    r"大于|小于|多于|少于|高于|低于|最多|最少|将近|接近|大致|不到|不满|恰好|约|"
+    r"\b(?:at least|at most|no more than|no less than|more than|less than|"
+    r"fewer than|up to|approximately|about|over|under|nearly)\b"
+    r")[ \t\u00a0]*){1,3}\Z",
+    re.IGNORECASE,
+)
+_NUMERIC_ANCHOR_START = re.compile(_LEXICAL_FACT_NUMBER)
+_QUANTITY_COMPARISON_SUFFIX = re.compile(r"[ \t\u00a0]*(?:>=|<=|==|!=|[<>≥≤≠≈~=～])")
+
 
 _LEXICAL_FACT_ANCHOR_PATTERNS = (
     # Keep a bounded rate unit together: changing km/h to km/s changes the
@@ -117,7 +132,7 @@ _LEXICAL_FACT_ANCHOR_PATTERNS = (
     re.compile(
         rf"(?<![A-Za-z0-9_]){_LEXICAL_FACT_NUMBER}[ \t\u00a0]*(?:"
         r"毫米|厘米|千米|公里|米|毫克|千克|公斤|克|吨|毫升|升|"
-        r"千字节|兆字节|吉字节|字节|次|个|"
+        r"千字节|兆字节|吉字节|字节|人次|人|次|个|"
         r"mm|cm|km|m|kg|mg|\u00b5g|ug|g|lb|oz|mL|\u00b5L|uL|L|[kKMGT]i?B|B"
         r")[ \t\u00a0]*/[ \t\u00a0]*(?:"
         r"纳秒|微秒|毫秒|秒|分钟|小时|天|"
@@ -130,7 +145,7 @@ _LEXICAL_FACT_ANCHOR_PATTERNS = (
         r"千赫兹|兆赫兹|吉赫兹|赫兹|千字节|兆字节|吉字节|字节|"
         r"毫米|厘米|千米|公里|平方米|立方米|米|"
         r"毫克|千克|公斤|克|吨|毫升|升|摄氏度|度|"
-        r"亿元|万元|元|美元|欧元|次|个|项|条|人|台|倍"
+        r"亿元|万元|元|美元|欧元|次|个|项|条|人次|人|台|倍"
         r")(?![A-Za-z0-9_])"
     ),
     re.compile(
@@ -241,28 +256,35 @@ def _ascii_identifier_is_high_confidence(value: str) -> bool:
 
 
 def _lexical_fact_anchor_ranges(text: str) -> tuple[tuple[int, int], ...]:
-    candidates = {
-        match.span()
-        for pattern in _LEXICAL_FACT_ANCHOR_PATTERNS
-        for match in pattern.finditer(text)
-    }
+    candidates: set[tuple[int, int]] = set()
+    for pattern in _LEXICAL_FACT_ANCHOR_PATTERNS:
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if _NUMERIC_ANCHOR_START.match(text, start, end):
+                # Bounded lookbehind keeps repeated numeric anchors linear in
+                # input size and preserves original Unicode character offsets.
+                window = max(0, start - 64)
+                prefix = _QUANTITY_PREFIX.search(text[window:start])
+                if prefix is not None:
+                    start = window + prefix.start()
+                suffix = _QUANTITY_COMPARISON_SUFFIX.match(text, end)
+                if suffix is not None:
+                    end = suffix.end()
+            candidates.add((start, end))
     candidates.update(
         match.span()
         for match in _ASCII_IDENTIFIER_CANDIDATE_PATTERN.finditer(text)
         if _ascii_identifier_is_high_confidence(match.group(0))
     )
     selected: list[tuple[int, int]] = []
-    for start, end in sorted(
-        candidates,
-        key=lambda span: (-(span[1] - span[0]), span[0], span[1]),
-    ):
-        if any(
-            _ranges_overlap(start, end, selected_start, selected_end)
-            for selected_start, selected_end in selected
-        ):
-            continue
-        selected.append((start, end))
-    return tuple(sorted(selected))
+    for start, end in sorted(candidates):
+        if selected and start < selected[-1][1]:
+            # Two quantities may share the same comparison operator, as in
+            # "10 < 20". Keep their union rather than discarding one number.
+            selected[-1] = (selected[-1][0], max(selected[-1][1], end))
+        else:
+            selected.append((start, end))
+    return tuple(selected)
 
 
 def _protected_prose_ranges(
@@ -271,6 +293,7 @@ def _protected_prose_ranges(
     reference_labels: frozenset[str] = frozenset(),
 ) -> tuple[tuple[int, int], ...]:
     spans = set(_pattern_spans(text, _PROTECTED_BLOCK_PATTERNS))
+    spans.update(_closed_frontmatter_ranges(text))
     spans.update(_closed_fenced_code_ranges(text))
     spans.update(_inline_code_ranges(text))
     spans.update(
@@ -287,6 +310,48 @@ def _protected_prose_ranges(
         else:
             merged.append((start, end))
     return tuple(merged)
+
+
+def _closed_frontmatter_ranges(text: str) -> tuple[tuple[int, int], ...]:
+    """Protect a closed, leading metadata mapping without parsing YAML.
+
+    A plain horizontal rule followed by prose is not metadata. Require the
+    root content to resemble a metadata mapping, or an empty block. Reject
+    unindented prose anywhere in the block; scalar-only YAML is deliberately
+    not inferred from ambiguous prose.
+    """
+    opener = re.match(r"\A\ufeff?---[ \t]*(?:\r\n|\r|\n)", text)
+    if opener is None:
+        return ()
+    closer = re.search(r"(?<![^\r\n])(?:---|\.\.\.)[ \t]*(?:\r\n|\r|\n|$)",
+                       text[opener.end():])
+    if closer is None:
+        return ()
+    boundary = opener.end() + closer.start()
+    key = re.compile(r'''^(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s#'"][^:]*):(?:[ \t]|$)''')
+    mapping_seen = False
+    allow_root_sequence = False
+    for line in text[opener.end():boundary].splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0].isspace():
+            if not mapping_seen:
+                return ()
+            continue
+        # YAML allows an unindented sequence as the value of an empty key.
+        # Requiring that key avoids interpreting an ordinary prose list as
+        # metadata merely because the document starts with a horizontal rule.
+        if re.match(r"^-(?:[ \t]|$)", line):
+            if not allow_root_sequence:
+                return ()
+            continue
+        match = key.match(line)
+        if match is None:
+            return ()
+        mapping_seen = True
+        value = line[match.end():].strip()
+        allow_root_sequence = not value or value.startswith("#")
+    return ((0, opener.end() + closer.end()),)
 
 
 def _markdown_character_is_escaped(text: str, index: int) -> bool:

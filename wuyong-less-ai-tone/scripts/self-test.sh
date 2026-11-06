@@ -25,7 +25,7 @@ import sys
 root = Path(sys.argv[1])
 checks = []
 skipped = []
-for name in ("selftest.py", "lieflat_selftest.py"):
+for name in ("selftest.py", "lieflat_selftest.py", "english_selftest.py", "guide_sources_selftest.py"):
     try:
         result = subprocess.run(
             [sys.executable, "-X", "utf8", "-B", str(root / name), *sys.argv[2:]],
@@ -34,8 +34,11 @@ for name in ("selftest.py", "lieflat_selftest.py"):
         output = result.stdout + result.stderr
         if output:
             print(output, file=sys.stderr, end="" if output.endswith("\n") else "\n")
-        match = re.search(r"OK \(skipped=(\d+)\)", output)
-        skip_count = int(match.group(1)) if match else 0
+        summaries = re.findall(
+            r"^(?:OK|FAILED)[ \t]+\([^()\r\n]*\bskipped=(\d+)[^()\r\n]*\)[ \t]*$",
+            output, re.MULTILINE,
+        )
+        skip_count = int(summaries[-1]) if summaries else 0
         if skip_count:
             skipped.append(f"{name}:unittest-skipped={skip_count}")
         checks.append({"name": name, "returncode": result.returncode,
@@ -46,7 +49,7 @@ for name in ("selftest.py", "lieflat_selftest.py"):
         checks.append({"name": name, "returncode": 1, "status": "FAIL",
                        "skipped_count": 0, "detail": str(exc)})
 failed = any(check["returncode"] != 0 for check in checks)
-complete = not failed and not skipped and len(checks) == 2
+complete = not failed and not skipped and len(checks) == 4
 print(json.dumps({"status": "FAIL" if failed else ("PARTIAL" if skipped else "PASS"),
                   "coverage_complete": complete,
                   "required_checks_complete": complete,

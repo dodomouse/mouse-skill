@@ -6,14 +6,32 @@
 `scripts/linux/` 和 `scripts/macos/`；仅在用户明确要求安装或升级时运行，不随普通文字输出执行。
 安装完整携带本技能及固定外部材料，不运行上游安装器。实际安装位置和范围以入口参数为准。
 安装器支持 `--scope user|codex-home`、`--copy` 和 `--dry-run`；最后一项只预览目标，不写入安装目录。
-平台自测入口为同目录的 `self-test.ps1`、`self-test.sh`，汇总两套 Python 行为测试并保留失败和跳过状态。
+平台自测入口为同目录的 `self-test.ps1`、`self-test.sh`，汇总本地、Lieflat、英文和来源包四套测试，保留失败和跳过状态。
+
+## 三份补充编辑材料
+
+以下项目按固定版本作为编辑参考，均保留各自 MIT 许可证和署名；只携带本地原创采用说明与许可证，
+没有将上游 Skill、插件、安装器、评测模型或人类语料放入运行包。
+
+| 来源 | 固定身份 | 本地用途 |
+| --- | --- | --- |
+| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua/tree/9b91ed9464b944258c5031993c5e7d5d4e9637a8) | 2.6.1，`9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 承诺、主体、作者评价、归属及操作条件的编辑边界 |
+| [blader/humanizer](https://github.com/blader/humanizer/tree/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0) | 3.1.0，`0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 英文表达规则与有语境限制的只读候选 |
+| [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh/tree/f4518a8eab97b8bfebc66a89d34320a89bef6930) | 修订 2026-09-23，`f4518a8eab97b8bfebc66a89d34320a89bef6930` | 中文动词精简、数值与状态限定、来源归属和作者立场 |
+
+完整来源路径、审阅摘要及本地许可证位置由 `../guides.lock.json` 保存。
+`scripts/guide_sources.py verify` 只核对安装包内的来源记录和许可文件，不联网，不能据此宣称远端仍是最新版本，
+也不能证明语义编辑正确或上游研究收益已经复现。`scripts/guide_sources_selftest.py` 验证该离线合同。
+需要更新时，维护者重新审阅明确提交并同步身份、摘要、采用说明及版权记录；不得隐式追随远端分支。
+
+新增 MIT 材料不改变下述 Lieflat 资源的 CC BY-NC 4.0 许可。各材料分别保留自己的许可范围。
 
 `wuyong-less-ai-tone` 维护从 mouse-writer 提炼的自然表达规则和 Python 标准库工具，
 并通过本地只读适配器按需使用固定的 Lieflat 检查器。两种来源的研究与验证边界分别记录。
 文章生成／润色／去 AI 味任务按 [`natural-prose.md`](natural-prose.md) 使用，
 同名根 Skill 独立安装与版本管理，任务生命周期和完成权限仍属于 Wizard。
 
-`natural_prose.py check` 报告中文表达聚集，`compare` 比较修订前后按顺序出现的保护文本。两者只读，stdout 为
+`natural_prose.py check` 报告中英文表达候选，`compare` 比较修订前后按顺序出现的保护文本。两者只读，stdout 为
 JSON（可选 `--format text`）；文件或 stdin 的单个输入上限 512 KiB，最多显示 100 项发现，`shown/total/truncated`
 明确报告截断。字符位置按原始 Unicode 文本计算，不按 UTF-8 字节；读取保留 CRLF。
 
@@ -22,6 +40,7 @@ JSON（可选 `--format text`）；文件或 stdin 的单个输入上限 512 KiB
 
 默认保护包括 Markdown 代码、块引用（含 lazy continuation）、引用文本、链接／引用定义、裸 URL、
 数字引用标记、数字／日期／版本／单位及高置信度 ASCII 标识符。已知机器验证状态所在行也保留。
+补充编辑材料接入后，有限的数值比较符、字面数量限定、计数单位和闭合文首元数据映射也纳入保护。
 不推断所有中文名称、语义事实或论证关系，不承诺解析任意 HTML。未闭合代码围栏继承来源的保守扫描行为，
 不会把余下全文视为代码；检查报告显式给出格式警告，此时不能按提示自动改写。
 

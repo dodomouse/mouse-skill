@@ -34,6 +34,19 @@ CC BY-NC 4.0。其非商业限制及署名随必要运行材料保留；商用�
 `scripts/update_less_ai_tone_snapshot.py verify` 可离线核验，`sync --source-root <local-checkout>`
 从只读本地 Git 的固定提交同步；不追随远端最新分支。
 
+`wuyong-less-ai-tone` 0.3.0 还吸收以下三份固定编辑材料，均为 MIT 许可。运行包保留原创采用说明、
+审阅来源和各自许可证，不新增公开 Skill，也不运行上游插件、安装器或订阅模型评测。
+
+| 来源 | 固定版本或修订 | 提交 |
+| --- | --- | --- |
+| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua) | 2.6.1 | `9b91ed9464b944258c5031993c5e7d5d4e9637a8` |
+| [blader/humanizer](https://github.com/blader/humanizer) | 3.1.0 | `0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` |
+| [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) | 2026-09-23 | `f4518a8eab97b8bfebc66a89d34320a89bef6930` |
+
+来源清单为 [guides.lock.json](wuyong-less-ai-tone/guides.lock.json)，本地只读核验入口为
+`python3 wuyong-less-ai-tone/scripts/guide_sources.py verify`。它核对安装包的记录与许可，
+不联网确认远端新鲜度，不将许可核验或表达命中作为写作质量门禁。
+
 ## 默认 Diagram Design 资源包
 
 [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 以 MIT 许可提供设计参考、模板与辅助脚本。

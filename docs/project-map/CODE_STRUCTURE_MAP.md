@@ -127,7 +127,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
 | `wuyong-answer-html` | 0.1.3 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
 | `wuyong-simplified-technical-chinese` | 0.1.0 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
-| `wuyong-less-ai-tone` | 0.2.0 | mouse-writer V2 自然表达与修订保护，外加固定 lieflat 诊断源码和语义判据；独立离线安装，外部资源保留 CC BY-NC 4.0 许可 |
+| `wuyong-less-ai-tone` | 0.3.0 | 中英文自然表达、只读诊断与修订保护；保留固定 Lieflat 资源，新增三份 MIT 编辑材料、来源清单和离线核验，支持独立安装 |
 | `wuyong-workflow-runtime` | 3.7.3 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
@@ -191,6 +191,11 @@ Provider 原始输出先转成 Candidate Bundle，不能直接写入 Code Map、
 该技能的 `scripts/vendor/lieflat-less-ai-tone/` 只保存固定提交的检测源码、语义判据和许可证，
 `upstream.lock.json` 记录来源和摘要。原创适配器 `scripts/lieflat_check.py` 提供有界单篇诊断与候选，
 `scripts/update_less_ai_tone_snapshot.py` 同步及核验固定依赖；上游 Skill 不进入公开发现或安装清单。
+
+`guides.lock.json` 固定 shuorenhua、humanizer 与 Humanizer-zh 的审阅版本、来源摘要和 MIT 许可证位置；
+`scripts/guide_sources.py verify` 只核对本地记录与许可。`references/editorial-boundaries.md` 和
+`references/english-prose.md` 保存原创采用说明，`scripts/english_prose.py` 为现有检查器提供有界英文候选。
+不携带这三个项目的上游 Skill、插件、安装器或模型评测运行器，不增加公开入口或内部 Module。
 
 `session-store/` 是每次 Wizard 激活都会调用的未注册 package：在工作目录下创建相同 `session_id`
 的 Context/Artifact pair，使用跨进程锁、原子控制文件、不可变 marker、基础 secret scan 与可恢复

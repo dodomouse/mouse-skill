@@ -13,12 +13,14 @@ import sys
 # Keep the documented CLI read-only even when Python is invoked without -B.
 sys.dont_write_bytecode = True
 import naturalness_rules as rules
+import english_prose as english
 
 
 MAX_BYTES = 512 * 1024
 MAX_FINDINGS = 100
 SCENES = ("article", "personal", "engineering")
 ADVICE = {
+    **english.ADVICE,
     "assistant_residue": "文章正文直接进入内容；对话或必要边界说明可以保留。",
     "inflated_promotional_cluster": "说明具体主体、动作与已有结果；没有依据的意义评价可删。",
     "formulaic_structure_cluster": "按段落主旨组织衔接；必要的操作顺序和列表应保留。",
@@ -166,6 +168,7 @@ def check(text: str, *, scene: str = "article", protected_text: tuple[str, ...] 
         for items in groups.values():
             add("repetitive_opening_rhythm", items[rhythm_limit - 1:])
 
+    found.extend(english.observe(view, protected=protected, scene=scene))
     line_starts = [0] + [m.end() for m in re.finditer(r"\r\n?|\n", text)]
     all_findings = sorted(set(found), key=lambda item: (item[1], item[2], item[0]))
     findings = []
@@ -183,7 +186,8 @@ def check(text: str, *, scene: str = "article", protected_text: tuple[str, ...] 
         "protected_characters": sum(end - start for start, end in protected),
         "format_warnings": _format_warnings(text),
         "authorship_detection": False, "writing_quality": "unverified",
-        "limits": ["Chinese wording heuristics; no AI-authorship score or quality proof.",
+        "diagnostic_only": True, "semantic_preservation": "unverified",
+        "limits": ["Finite Chinese and English wording heuristics; no AI-authorship score or quality proof.",
                    "Unannotated semantic facts require source-aware review; no automatic rewrite."],
     }
 

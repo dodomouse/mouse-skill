@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-06T04:26:23Z",
+    "last_synced_at": "2026-11-06T05:25:24Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,27 +40,33 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:bc7170d30e3ad575d012562b646543f2f7d4d175d38a535c43711bd022117d85",
+      "aggregate": "sha256:8c2a6688284bf9e2d689173aba77a9b6cdac7a6f457b42d8e8e258184878b565",
       "algorithm": "sha256",
       "files": {
-        "wuyong-less-ai-tone/SKILL.md": "sha256:1055500bc2a4b645e03e08989112c69a42038c6083004a3436e26e7e7cf26fae",
-        "wuyong-less-ai-tone/VERSION": "sha256:1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
+        "wuyong-less-ai-tone/SKILL.md": "sha256:15fabeaeffbd9af7dfdc902cdfe0397b684047b73df6db51a16c275cbc860af2",
+        "wuyong-less-ai-tone/VERSION": "sha256:d915cc95d6ca8f47ae297713ed46d4e5c5d99ddd29fc3c61e263bdf305f2b5b0",
+        "wuyong-less-ai-tone/references/editorial-boundaries.md": "sha256:476184833f1a5a19b0022416151b103275d55413a0da953611c5c96c355fe614",
+        "wuyong-less-ai-tone/references/english-prose.md": "sha256:fffc006e55b1b427497659388c5623ba277fd4cf94ac4af7ecf2abeeb8c4da63",
         "wuyong-less-ai-tone/references/lieflat-integration.md": "sha256:305eaa26b2027f4fa218f4193df8fecc6fa7c57a17fbf6decafea34861baff2c",
-        "wuyong-less-ai-tone/references/natural-prose.md": "sha256:d1fdde4bdd0043db95a12049067eaf462657030632f5cf39af1a43405d15df79",
-        "wuyong-less-ai-tone/references/upstream.md": "sha256:bae8f49f43fa41f148eadb8303813432fe7baf4fcc8ad83f53e5b05fcd10d19d",
+        "wuyong-less-ai-tone/references/natural-prose.md": "sha256:398b7b7ef639b885216c783c32a0534989280d13f9181c6f7485cec23042d43d",
+        "wuyong-less-ai-tone/references/upstream.md": "sha256:e01e60a7e9cb84728d73e48583acf64083ecbf0236ee9f23893098c8650cac7f",
+        "wuyong-less-ai-tone/scripts/english_prose.py": "sha256:572b8762fba43c6051b22a943a8faca5485544039d530db19c89cafcd1f7a0c7",
+        "wuyong-less-ai-tone/scripts/english_selftest.py": "sha256:6395bd33188c89875b31eca8518914194d1d1632e50ae8857f4e356174bce621",
+        "wuyong-less-ai-tone/scripts/guide_sources.py": "sha256:7f523a2eca0a83cfe58518959055b6371a20525a692c12f1d2066dd950e6ab04",
+        "wuyong-less-ai-tone/scripts/guide_sources_selftest.py": "sha256:ab7195bf2a0646b2eaafcc245848c977d970eddf09557d2090e799862940e367",
         "wuyong-less-ai-tone/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
         "wuyong-less-ai-tone/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
         "wuyong-less-ai-tone/scripts/lieflat_check.py": "sha256:f893e10d042099db48d405e24f8180eab57d63d23ef03ce516c1c8bdacf9fb08",
-        "wuyong-less-ai-tone/scripts/lieflat_selftest.py": "sha256:35d3b9003c656a49469bcb6110bcfc19dad7e301ce52e89150b6286e901afbe2",
+        "wuyong-less-ai-tone/scripts/lieflat_selftest.py": "sha256:d2f046ae38acb656c96d1f7aa57fec5059f4e320049501450cb5f6d3c64f4b37",
         "wuyong-less-ai-tone/scripts/linux/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
         "wuyong-less-ai-tone/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
         "wuyong-less-ai-tone/scripts/macos/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
         "wuyong-less-ai-tone/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
-        "wuyong-less-ai-tone/scripts/natural_prose.py": "sha256:3ada8c62597ebc881a5042d4522d86703c8affd7599f2c9548b59077290147bf",
-        "wuyong-less-ai-tone/scripts/naturalness_rules.py": "sha256:1464d9426c457afa57e242697463fbf740352e10a3153b3f28eab14b524ac0a1",
-        "wuyong-less-ai-tone/scripts/self-test.ps1": "sha256:433080d9e35aa4c71becc2b31decffceb4412809a81298055b35785d7ca6e38e",
-        "wuyong-less-ai-tone/scripts/self-test.sh": "sha256:76d76958e28f7f6b46c3306655319a643e3b81e0c7ddb5ef4a07a91647d404d9",
-        "wuyong-less-ai-tone/scripts/selftest.py": "sha256:3335b6be602885199709dc506542f68bbe5cbe666637eaa7b3123df952a47719",
+        "wuyong-less-ai-tone/scripts/natural_prose.py": "sha256:1d9e18baed860456617af6448e8110e7cd5e47f6a1890d9993e2375059685850",
+        "wuyong-less-ai-tone/scripts/naturalness_rules.py": "sha256:473446e8fe67ccd55a0be60aef1e8d90e32787a5acb423accd002e756f8dd8a3",
+        "wuyong-less-ai-tone/scripts/self-test.ps1": "sha256:df2f654085105a8a8d62aa8463811ea5411c5601ca1220c62e4afee2737e6945",
+        "wuyong-less-ai-tone/scripts/self-test.sh": "sha256:49acfa8a827b9cabec2757013e843f80b7646442fa0cbda9e1e5ad1f755ed461",
+        "wuyong-less-ai-tone/scripts/selftest.py": "sha256:a2c25c8730ef2242a6cd0ce8f7f44753a131966d3f6e566e8396bc2115ffda40",
         "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/LICENSE": "sha256:e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6",
         "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/detect.py": "sha256:0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a",
         "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/semantic-criteria.md": "sha256:bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638",
@@ -71,11 +77,12 @@
     "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
-    "human_summary": "自然表达、修订保真与固定 lieflat 外部诊断材料；外部资源保留 CC BY-NC 4.0 许可。",
+    "human_summary": "中英文自然表达、事实修订保护与固定编辑材料；离线只读诊断及分来源许可核验。",
     "manual_review_required": false,
     "unknowns": [
       "有限模式观察不证明作者身份、文章质量或语义事实正确；真实文风收益与宿主自动触发效果尚未测量。",
-      "lieflat 研究数字为上游自述，未独立复现；CC BY-NC 4.0 外部资源的商用授权未核验。"
+      "lieflat 研究数字为上游自述，未独立复现；CC BY-NC 4.0 外部资源的商用授权未核验。",
+      "三个MIT编辑项目作为固定指导材料；英文候选不证明作者身份或语义正确，主观收益未测量。"
     ]
   },
   "risk": {
@@ -117,6 +124,8 @@
     "public_menu_visible": false,
     "public_modifier": false,
     "references": [
+      "wuyong-less-ai-tone/references/editorial-boundaries.md",
+      "wuyong-less-ai-tone/references/english-prose.md",
       "wuyong-less-ai-tone/references/lieflat-integration.md",
       "wuyong-less-ai-tone/references/natural-prose.md",
       "wuyong-less-ai-tone/references/upstream.md"
@@ -165,18 +174,23 @@
       "version_file": "wuyong-less-ai-tone/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "validation": {
     "commands": [
       "python3 wuyong-less-ai-tone/scripts/selftest.py",
-      "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py"
+      "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/english_selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/guide_sources_selftest.py"
     ],
     "covered_by": [
       "python3 wuyong-less-ai-tone/scripts/selftest.py",
       "python3 scripts/run_less_ai_tone_routing_selftest.py",
       "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py",
-      "python3 scripts/update_less_ai_tone_snapshot.py verify"
+      "python3 scripts/update_less_ai_tone_snapshot.py verify",
+      "python3 wuyong-less-ai-tone/scripts/english_selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/guide_sources_selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/guide_sources.py verify"
     ],
     "required_files": [
       "wuyong-less-ai-tone/SKILL.md",

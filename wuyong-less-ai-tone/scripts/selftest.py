@@ -146,6 +146,74 @@ class NaturalProseTests(unittest.TestCase):
             with self.subTest(old=old):
                 self.assertEqual(prose.compare(f"限值为 {old}。", f"限值为 {new}。")["status"], "blocked")
 
+    def test_numeric_comparison_operators_are_literal_bounds(self):
+        for before, after in (("> 10 ms", "≥ 10 ms"), ("<10", "≤10"),
+                              (">= -12.5%", "> -12.5%"), ("<= 2 kg", "< 2 kg"),
+                              ("约 ≥ 40 人次", "约 > 40 人次"),
+                              ("10 < x", "10 <= x"), ("10 < x", "10 ≤ x"),
+                              ("10 < 20", "10 < 30"), ("10<20", "11<20"),
+                              ("10 ms <= 20 ms", "10 ms <= 21 ms")):
+            with self.subTest(before=before):
+                self.assertEqual(prose.compare(f"限值 {before}。", f"限值 {after}。")["status"], "blocked")
+
+    def test_numeric_qualifiers_and_person_visits_cannot_silently_change(self):
+        for before, after in (("约 30 人", "30 人"), ("至少 40 人次", "至多 40 人次"),
+                              ("不超过 5 个", "超过 5 个"), ("超过 3 MB", "3 MB"),
+                              ("大约 1.5 小时", "1.5 小时"), ("不足 8 次", "至少 8 次"),
+                              ("40 人次", "40 人"), ("40 人次/小时", "40 人/小时")):
+            with self.subTest(before=before):
+                self.assertEqual(prose.compare(f"记录为{before}。", f"记录为{after}。")["status"], "blocked")
+        self.assertEqual(prose.compare("值得注意的是，限值至少 40 人次。", "限值至少 40 人次。")["status"], "pass")
+
+    def test_closed_yaml_frontmatter_is_literal_with_bom_and_line_endings(self):
+        for newline in ("\n", "\r\n", "\r"):
+            for bom in ("", "\ufeff"):
+                with self.subTest(newline=repr(newline), bom=bool(bom)):
+                    header = bom + newline.join(("---", "title: 原题", "enabled: false", "---", ""))
+                    before = header + "值得注意的是，正文需要核对。"
+                    self.assertEqual(prose.compare(before, before.replace("原题", "新题"))["status"], "blocked")
+                    self.assertEqual(prose.compare(before, before.replace("false", "true"))["status"], "blocked")
+                    after = header + "正文需要核对。"
+                    self.assertEqual(prose.compare(before, after)["status"], "pass")
+                    finding = prose.check(header + RESIDUE)["findings"][0]
+                    self.assertEqual(finding["start"], len(header))
+                    self.assertEqual((header + RESIDUE)[finding["start"]:finding["end"]], finding["exact_text"])
+                    self.assertEqual(finding["line"], 5)
+        before = '---\n"page:title": 原题\n...\n正文。'
+        self.assertEqual(prose.compare(before, before.replace("原题", "新题"))["status"], "blocked")
+        for body in ("summary: |\n  第一行。\n  第二行。", "tags:\n- alpha\n- beta", "tags: # preserved\n  - alpha\n  - beta"):
+            before = "---\n# Metadata\n" + body + "\n---\n正文。"
+            after = before.replace("第一行", "改变行").replace("alpha", "gamma")
+            with self.subTest(metadata=body):
+                self.assertEqual(prose.compare(before, after)["status"], "blocked")
+
+    def test_frontmatter_detection_does_not_freeze_horizontal_rules_or_unclosed_blocks(self):
+        cases = (
+            ("正文。\n\n---\n\n值得注意的是，后文需要核对。", "正文。\n\n---\n\n后文需要核对。"),
+            ("---\n\n正文需要核对。\n\n---\n\n结束。", "---\n\n正文需要复核。\n\n---\n\n结束。"),
+            ("---\ntitle: 原题\n正文需要核对。", "---\ntitle: 新题\n正文需要复核。"),
+            ("---\nNote: review this point.\n\nThis paragraph is prose.\n\n---\nDone.",
+             "---\nNote: review this point.\n\nThis paragraph is ordinary prose.\n\n---\nDone."),
+        )
+        for before, after in cases:
+            with self.subTest(before=before):
+                self.assertEqual(prose.compare(before, after)["status"], "pass")
+
+    def test_numeric_guards_preserve_code_quotes_and_allow_normal_punctuation_edits(self):
+        before = '引用“至少 40 人次”，运行 `x >= 10`。\r\n限值至少 40 人次，建议核对。'
+        after = '引用“至少 40 人次”，运行 `x >= 10`。\r\n限值至少 40 人次；请核对。'
+        self.assertEqual(prose.compare(before, after)["status"], "pass")
+        for old, new in (("“至少 40 人次”", "“至少 40 人”"), ("`x >= 10`", "`x > 10`")):
+            with self.subTest(old=old):
+                self.assertEqual(prose.compare(before, before.replace(old, new))["status"], "blocked")
+
+    def test_nonliteral_negation_responsibility_and_commitment_remain_semantically_unverified(self):
+        before = "乙组尚未承诺负责审核，甲组正在测试，完成后才可能发布。"
+        after = "乙组承诺负责审核，甲组已经测试，马上发布。"
+        result = prose.compare(before, after)
+        self.assertEqual(result["semantic_preservation"], "unverified")
+        self.assertEqual(result["oracle_scope"], "ordered_protected_literals_and_lexical_anchors_only")
+
     def test_shortcut_reference_at_eof_cannot_be_deleted_or_retargeted(self):
         before = "[guide]: https://example.test/manual\n\n[guide]"
         self.assertEqual(prose.compare(before, before.replace("\n\n[guide]", "\n\n[other]"))["status"], "blocked")
@@ -202,7 +270,7 @@ class NaturalProseTests(unittest.TestCase):
     def test_copied_runtime_cli_needs_no_original_repository(self):
         with tempfile.TemporaryDirectory(prefix="natural-prose-") as raw:
             directory = Path(raw)
-            for name in ("natural_prose.py", "naturalness_rules.py"):
+            for name in ("natural_prose.py", "naturalness_rules.py", "english_prose.py"):
                 shutil.copyfile(ROOT / name, directory / name)
             tool = directory / "natural_prose.py"
             env = dict(os.environ)
@@ -213,7 +281,7 @@ class NaturalProseTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["style_status"], "review_suggested")
-            self.assertEqual(sorted(path.name for path in directory.iterdir()), ["natural_prose.py", "naturalness_rules.py"])
+            self.assertEqual(sorted(path.name for path in directory.iterdir()), ["english_prose.py", "natural_prose.py", "naturalness_rules.py"])
 
     def test_cli_preserves_crlf_and_enforces_protection_exit_codes(self):
         with tempfile.TemporaryDirectory(prefix="natural-prose-cli-") as raw:

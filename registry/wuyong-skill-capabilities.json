@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-11-06T04:26:24Z",
+  "generated_at": "2026-11-06T05:25:25Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -48,7 +48,7 @@
         "pointer_count": 13
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -76,6 +76,10 @@
             "active_total_tokens_estimate": -1
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -169,7 +173,7 @@
         "pointer_count": 0
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -197,6 +201,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -293,7 +301,7 @@
         "pointer_count": 17
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -321,6 +329,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -415,7 +427,7 @@
         "pointer_count": 8
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -435,6 +447,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -529,7 +545,7 @@
         "pointer_count": 22
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -557,6 +573,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -652,7 +672,7 @@
         "pointer_count": 3
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -680,6 +700,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -794,7 +818,7 @@
         "pointer_count": 3
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -810,6 +834,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -906,7 +934,7 @@
         "pointer_count": 1
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -922,6 +950,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -1007,7 +1039,7 @@
         "pointer_count": 1
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -1019,6 +1051,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },
@@ -1068,58 +1104,62 @@
       "activation_priority": "likely",
       "capability_path": "wuyong-less-ai-tone/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 5204,
+        "activation_bytes": 5845,
         "activation_files": [
           "wuyong-less-ai-tone/SKILL.md"
         ],
-        "activation_skill_md_bytes": 5204,
-        "activation_skill_md_tokens_estimate": 675,
-        "activation_tokens_estimate": 675,
-        "active_total_bytes": 5375,
-        "active_total_tokens_estimate": 690,
-        "always_loaded_bytes": 5375,
+        "activation_skill_md_bytes": 5845,
+        "activation_skill_md_tokens_estimate": 768,
+        "activation_tokens_estimate": 768,
+        "active_total_bytes": 6019,
+        "active_total_tokens_estimate": 783,
+        "always_loaded_bytes": 6019,
         "always_loaded_files": [
           "wuyong-less-ai-tone/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 690,
-        "catalog_description_bytes": 171,
+        "always_loaded_tokens_estimate": 783,
+        "catalog_description_bytes": 174,
         "catalog_description_tokens_estimate": 15,
-        "catalog_resident_bytes": 171,
+        "catalog_resident_bytes": 174,
         "catalog_resident_files": [
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 15,
-        "conditional_bytes": 18028,
-        "conditional_reference_bytes": 18028,
-        "conditional_reference_count": 3,
-        "conditional_reference_tokens_estimate": 2097,
-        "conditional_tokens_estimate": 2097,
+        "conditional_bytes": 29910,
+        "conditional_reference_bytes": 29910,
+        "conditional_reference_count": 5,
+        "conditional_reference_tokens_estimate": 3452,
+        "conditional_tokens_estimate": 3452,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
         "native_capability_overlap_count": 0,
-        "pointer_count": 3
+        "pointer_count": 5
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
-        "active_total_bytes": 36,
-        "active_total_tokens_estimate": 3,
-        "always_loaded_bytes": 36,
-        "always_loaded_tokens_estimate": 3,
+        "accepted_from": "less-ai-tone-three-guides",
+        "active_total_bytes": 0,
+        "active_total_tokens_estimate": 0,
+        "always_loaded_bytes": 0,
+        "always_loaded_tokens_estimate": 0,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "less-ai-tone-integration": {
-            "active_total_bytes": 1235,
-            "active_total_tokens_estimate": 166
+            "active_total_bytes": 1879,
+            "active_total_tokens_estimate": 259
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": 36,
-            "active_total_tokens_estimate": 3
+            "active_total_bytes": 680,
+            "active_total_tokens_estimate": 96
+          },
+          "less-ai-tone-three-guides": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
           }
         },
         "regression": false,
-        "regression_threshold_bytes": 267
+        "regression_threshold_bytes": 301
       },
       "direct_activation_allowed": true,
       "discoverable": true,
@@ -1149,10 +1189,10 @@
       "risk_level": "low",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:bc7170d30e3ad575d012562b646543f2f7d4d175d38a535c43711bd022117d85",
+      "source_hash": "sha256:8c2a6688284bf9e2d689173aba77a9b6cdac7a6f457b42d8e8e258184878b565",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.2.0",
+      "version": "0.3.0",
       "wizard_branches": []
     },
     {
@@ -1193,7 +1233,7 @@
         "pointer_count": 4
       },
       "delta_from_baseline": {
-        "accepted_from": "less-ai-tone-lieflat-integration",
+        "accepted_from": "less-ai-tone-three-guides",
         "active_total_bytes": 0,
         "active_total_tokens_estimate": 0,
         "always_loaded_bytes": 0,
@@ -1221,6 +1261,10 @@
             "active_total_tokens_estimate": 0
           },
           "less-ai-tone-lieflat-integration": {
+            "active_total_bytes": 0,
+            "active_total_tokens_estimate": 0
+          },
+          "less-ai-tone-three-guides": {
             "active_total_bytes": 0,
             "active_total_tokens_estimate": 0
           },

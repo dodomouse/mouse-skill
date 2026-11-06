@@ -44,7 +44,9 @@ python3 <skill-root>/scripts/natural_prose.py compare before.md after.md
 `engineering` 场景不提示操作顺序或正常助手对话。输入仅限用户授权材料；工具只读输入、输出到 stdout，
 不联网、不修改文稿、不建立 SQLite 或 Session，不访问原 mouse-writer 工程。
 
-基础检查只报告五类中文表达及精确字符位置。零命中仅代表没有命中有限规则；有提示时结合上下文决定是否修改，
+基础检查报告五类中文表达和四类英文候选，提供精确字符位置并共用输出预算。
+英文规则与例外见 [英文表达](english-prose.md)，承诺、归属和作者立场见 [编辑边界](editorial-boundaries.md)。
+零命中仅代表没有命中有限规则；有提示时结合上下文决定是否修改，
 不能批量删词或以“清零”为写作目标。查到格式异常或保护覆盖限制时先辨明原文结构，不据此改写代码。
 
 较长中文成稿或明确去 AI 味任务需要补充指标、定位同义换名或句法候选时，按
@@ -54,7 +56,8 @@ python3 <skill-root>/scripts/natural_prose.py compare before.md after.md
 已有改稿授权时直接完成，不额外等待改前确认；仅诊断请求需要交付相应报告，普通输出不附检测流程。
 
 修订已有文章时保留原稿，在提交候选稿前运行 `compare`。引用、代码、链接、数字、单位、版本和部分标识符
-按顺序比较。必须原样保留的事实段、限定条件可放在 UTF-8 JSON 字符串数组中，两条命令都传
+按顺序比较。紧邻数字的比较符、有限数量限定、人次等单位和闭合文首元数据映射也做字面保护；
+它不是完整数学或 YAML 语义解析器。必须原样保留的事实段、限定条件可放在 UTF-8 JSON 字符串数组中，两条命令都传
 `--protect-file facts.json`；保护内容须真实存在于原文。该文件只在本任务已授权的路径中保存。
 
 锚点通过仍需对照来源检查事实归属、因果、否定与限定。比如“仅 Linux 支持”改成“Linux 支持”可能不改变任何
@@ -69,10 +72,11 @@ Verification Gate 决定。交付文章正文；只有用户要求点评或存�
 
 本能力不提供 AI 检测率、不承诺规避检测；真实写作收益须由前后文稿对比评价，正则测试不能替代用户判断。
 
-最低回归命令：
+维护源码时的最低回归命令：
 
 ```bash
 python3 <skill-root>/scripts/selftest.py
+python3 <skill-root>/scripts/english_selftest.py
 python3 <skill-root>/scripts/lieflat_selftest.py
 ```
 
