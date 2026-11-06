@@ -77,9 +77,9 @@ path conflict、failure fingerprint、unknown outcome reconciliation 和 artifac
 
 ## 文章自然表达
 
-文章生成、技术说明与润色默认使用 [自然表达合同](references/natural-prose.md)：按段落含义减少中文套话、
-重复句式和翻译腔，保留事实、引用、代码与必要限定。`internal-runtime/natural-prose/` 提供自包含只读扫描
-和修订字面保护检查，随 Wizard 一起安装，无须 mouse-writer 或额外模型服务。短对话不启动工具，
+文字输出默认使用 [去 AI 味技能](../wuyong-less-ai-tone/SKILL.md)：按段落含义减少中文套话、
+重复句式和翻译腔，保留事实、引用、代码与必要限定。独立技能提供只读扫描和修订字面保护检查，
+从根版本注册表安装，无须 mouse-writer 或额外模型服务。短对话只应用表达约定，不启动工具，
 工程汇报保留验证状态；表达零命中不等于自然、事实正确或通过 AI 检测。
 
 ## 遗留输入

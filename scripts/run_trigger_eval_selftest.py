@@ -12,10 +12,14 @@ from typing import Any
 from skill_capability_lib import ROOT, iter_capabilities, stable_json
 
 
-PUBLIC_SKILLS = {
+PUBLIC_INSTALLABLE_SKILLS = {
+    "wuyong-less-ai-tone",
+    "wuyong-simplified-technical-chinese",
+    "wuyong-answer-html",
     "wuyong-task-wizard",
     "wuyong-task-resume",
     "wuyong-code-map",
+    "wuyong-code-review",
     "wuyong-architecture",
     "wuyong-business-map",
     "wuyong-business-knowledge",
@@ -131,11 +135,7 @@ def check_domain_route_cases(
     trigger_cases: dict[str, Any],
     problems: list[str],
 ) -> None:
-    if name not in {
-        "wuyong-code-map",
-        "wuyong-business-map",
-        "wuyong-business-knowledge",
-    }:
+    if name not in {"wuyong-answer-html", "wuyong-code-map", "wuyong-business-map", "wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"}:
         return
     for expected_match, case_key in ((True, "should_trigger"), (False, "should_not_trigger")):
         values = trigger_cases.get(case_key)
@@ -149,8 +149,11 @@ def check_domain_route_cases(
             if not isinstance(selected, list):
                 problems.append(f"{label}: optional_discoverable_skills must be a list")
                 continue
-            if expected_match and selected != [name]:
-                problems.append(f"{label}: expected exact discoverable set {[name]!r}, got {selected!r}")
+            allowed_sets = [{name}]
+            if name in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
+                allowed_sets.append({name, "wuyong-less-ai-tone"})
+            if expected_match and (set(selected) not in allowed_sets or len(selected) != len(set(selected))):
+                problems.append(f"{label}: expected domain capability with optional prose support, got {selected!r}")
             if not expected_match and name in selected:
                 problems.append(f"{label}: negative case selected {name}")
             if result.get("execution_mode") != "direct-execution":
@@ -174,8 +177,8 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
 
     capabilities = list(iter_capabilities(root))
     actual = {str(item.get("name") or "") for item, _, _ in capabilities}
-    if actual != PUBLIC_SKILLS:
-        problems.append(f"discoverable capability set mismatch: {sorted(actual)}")
+    if actual != PUBLIC_INSTALLABLE_SKILLS:
+        problems.append(f"public/installable capability set mismatch: {sorted(actual)}")
 
     for item, cap_path, capability in capabilities:
         name = str(item.get("name") or "")
@@ -195,13 +198,8 @@ def run_selftest(root: Path = ROOT) -> dict[str, Any]:
             problems.append(f"{name}: expected at least {minimum} should_trigger cases")
         if not isinstance(should_not_trigger, list) or len(should_not_trigger) < minimum:
             problems.append(f"{name}: expected at least {minimum} should_not_trigger cases")
-        invocation = capability.get("invocation", {})
-        if invocation.get("model_discoverable") is True and not natural_cases(should_trigger):
-            problems.append(f"{name}: model-discoverable skill must include natural-language trigger coverage")
-        if invocation.get("model_discoverable") is False:
-            explicit = any(f"$wuyong-{name.removeprefix('wuyong-')}" in case_text(value) for value in should_trigger or [])
-            if not explicit:
-                problems.append(f"{name}: user-only skill must include explicit invocation coverage")
+        if not natural_cases(should_trigger):
+            problems.append(f"{name}: must include natural-language trigger coverage")
         for value in should_not_trigger if isinstance(should_not_trigger, list) else []:
             text = case_text(value)
             if "选择内部 skill" in text or "请选择 wuyong-" in text:

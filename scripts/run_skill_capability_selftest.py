@@ -4,13 +4,30 @@
 from __future__ import annotations
 
 import copy
+import importlib.machinery
+import importlib.util
 import json
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-import skill_capability_lib
+
+def _load_canonical_capability_library():
+    source = Path(__file__).resolve().with_name("skill_capability_lib.py.source")
+    loader = importlib.machinery.SourceFileLoader("skill_capability_lib", str(source))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None:
+        raise RuntimeError(f"cannot load canonical capability library: {source}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[loader.name] = module
+    loader.exec_module(module)
+    return module
+
+
+skill_capability_lib = _load_canonical_capability_library()
 from build_skill_capability_registry import run as run_build_registry
 from run_trigger_eval_selftest import run_selftest as run_trigger_selftest
 from skill_capability_lib import CAPABILITY_FILENAME, stable_json, sync_capabilities, validate_capabilities
@@ -26,17 +43,34 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             "behavior_delta": {"evidence": [], "measurement_status": "not_measured"},
             "deterministic_value": "medium",
             "native_capability_overlap": "unknown",
+            **(
+                {
+                    "knowledge_site_views": {
+                        "fact_model": "shared-normalized-fact-model",
+                        "default_view": "reader",
+                        "entrypoints": {
+                            "reader": "index.html",
+                            "reviewer": "review/index.html",
+                        },
+                        "internal_review_fields": {
+                            "reader": False,
+                            "reviewer": True,
+                        },
+                        "search_indexes": {
+                            "reader": "reader-search-index.json",
+                            "reviewer": "review/search-index.json",
+                            "isolation": "separate-projections",
+                        },
+                    }
+                }
+                if name == "wuyong-business-knowledge"
+                else {}
+            ),
         },
         "invocation": {
             "internal_only": False,
             "model_discoverable": name != "wuyong-task-resume",
-            "user_entry": name in {
-                "wuyong-task-wizard",
-                "wuyong-task-resume",
-                "wuyong-code-map",
-                "wuyong-business-map",
-                "wuyong-business-knowledge",
-            },
+            "user_entry": name in skill_capability_lib.DIRECT_ACTIVATION_ALLOWED,
         },
         "notes": {
             "human_summary": f"Synthetic capability for {name}.",
@@ -61,7 +95,7 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             ],
             "mode": "hybrid",
             "source_hashes": {},
-            "sync_tool": "scripts/sync_skill_capabilities.py",
+            "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source",
         },
         "risk": {
             "forbidden_operations": ["no destructive operation in synthetic fixture"],
@@ -113,7 +147,24 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
                         ],
                         "uncertainty_must_be_explicit": True,
                         "user_goal_boundary": "preserve_requested_outcome_unless_ambiguous_unsafe_or_unauthorized",
-                    }
+                    },
+                    "scope_session_diagnostics": {
+                        "operation": "diagnose-session",
+                        "classifications": [
+                            "active",
+                            "stale",
+                            "closed",
+                            "legacy",
+                            "corrupt",
+                            "foreign-task",
+                            "same-task-resume",
+                        ],
+                        "read_only": True,
+                        "auto_delete": False,
+                        "silent_migration": False,
+                        "legacy_upgrade_trigger": "explicit-load-only",
+                        "new_task_blocking_condition": "live-active-write-lease-only",
+                    },
                 }
                 if name == "wuyong-task-wizard"
                 else {}
@@ -133,7 +184,9 @@ def base_capability(name: str, version: str, path: str, public_entry: bool = Fal
             "version": version,
         },
         "validation": {
-            "commands": ["python3 scripts/validate_skill_capabilities.py"],
+            "commands": [
+                "python3 scripts/validate_skill_capabilities_source_adapter.py.source"
+            ],
             "covered_by": ["synthetic capability selftest"],
             "required_files": ["SKILL.md", "VERSION", CAPABILITY_FILENAME],
             "required_markers": [name],
@@ -368,6 +421,22 @@ def run_builtin_conditional_schema_case() -> tuple[str, bool, str]:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def prepare_business_knowledge_fixture(root: Path) -> Path:
+    write_registry(
+        root,
+        [
+            ("wuyong-task-wizard", "1.0"),
+            ("wuyong-task-resume", "1.0"),
+            ("wuyong-code-map", "1.0"),
+            ("wuyong-business-map", "1.0"),
+            ("wuyong-business-knowledge", "1.0"),
+            ("wuyong-workflow-runtime", "1.0"),
+        ],
+    )
+    write_skill(root, "wuyong-business-knowledge", "1.0", public_entry=False)
+    return root / "wuyong-business-knowledge" / CAPABILITY_FILENAME
+
+
 def prepare_non_wizard_public_entry_fixture(root: Path) -> Path:
     write_registry(
         root,
@@ -489,14 +558,38 @@ def run_generated_skill_metadata_cases() -> list[tuple[str, bool, str]]:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def run_architecture_validation_command_case() -> tuple[str, bool, str]:
+    root = Path(__file__).resolve().parent.parent
+    item = {
+        "name": "wuyong-architecture",
+        "path": "wuyong-architecture",
+    }
+    expected = [
+        "python3 -X utf8 -B "
+        "wuyong-architecture/selftests/platform_validation_selftest.py.source"
+    ]
+    actual = skill_capability_lib.skill_validation_commands(root, item)
+    entry = root / "wuyong-architecture" / "selftests" / "platform_validation_selftest.py.source"
+    ok = actual == expected and entry.is_file()
+    return (
+        "Architecture capability uses one platform-neutral Python validation entry",
+        ok,
+        "PASS" if ok else f"expected={expected!r} actual={actual!r} entry_exists={entry.is_file()!r}",
+    )
+
+
 def run_constant_contract_case() -> tuple[str, bool, str]:
     expected_contracts = {
+        "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
+        "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
+        "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},
         "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
         "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
         "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
         "wuyong-architecture": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=architecture"},
         "wuyong-business-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
         "wuyong-business-knowledge": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
+        "wuyong-code-review": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-review"},
         "wuyong-workflow-runtime": {"model_discoverable": True, "public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
     }
     expected = {
@@ -527,6 +620,45 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         ok,
         "PASS" if ok else f"expected={expected!r} actual={actual!r}",
     )
+
+
+def run_required_user_entry_case() -> tuple[str, bool, str]:
+    root = make_root()
+    try:
+        path = root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        contract = skill_capability_lib.DISCOVERABLE_CONTRACTS[
+            "wuyong-workflow-runtime"
+        ]
+        data["schema_version"] = skill_capability_lib.CURRENT_SCHEMA_VERSION
+        data["skill"]["discoverable"] = contract["model_discoverable"]
+        data["invocation"] = {
+            "internal_only": False,
+            "model_discoverable": contract["model_discoverable"],
+            "user_entry": False,
+        }
+        data["routing"]["public_modifier"] = contract["public_modifier"]
+        data["routing"]["direct_activation"].update(
+            {
+                "allowed": True,
+                "normalization_target": contract["normalization_target"],
+            }
+        )
+        path.write_text(stable_json(data), encoding="utf-8")
+        result = validate_capabilities(root)
+        expected = (
+            "explicitly activatable capability must set "
+            "invocation.user_entry=true"
+        )
+        messages = [problem["message"] for problem in result["problems"]]
+        ok = result["status"] == "FAIL" and expected in messages
+        return (
+            "explicitly activatable capability rejects user_entry=false",
+            ok,
+            "PASS" if ok else f"status={result['status']!r} messages={messages!r}",
+        )
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def run_workflow_identity_reference_contract_case() -> tuple[str, bool, str]:
@@ -569,7 +701,10 @@ def run_registry_projection_case() -> tuple[str, bool, str]:
             "wuyong-task-wizard",
             {
                 "schema_version": skill_capability_lib.CURRENT_SCHEMA_VERSION,
-                "skill.discoverable": True,
+                # The compatibility projection is intentionally contradictory:
+                # schema 1.2 invocation metadata must remain authoritative.
+                "skill.discoverable": False,
+                "invocation.model_discoverable": True,
                 "routing.public_modifier": False,
                 "routing.direct_activation.normalization_target": "task-wizard",
             },
@@ -586,6 +721,7 @@ def run_registry_projection_case() -> tuple[str, bool, str]:
             "schema_version": registry["schema_version"],
             "current": (
                 current_item["discoverable"],
+                current_item["invocation"],
                 current_item["public_modifier"],
                 current_item["direct_activation_allowed"],
                 current_item["normalization_target"],
@@ -599,12 +735,22 @@ def run_registry_projection_case() -> tuple[str, bool, str]:
         }
         expected = {
             "schema_version": skill_capability_lib.CURRENT_SCHEMA_VERSION,
-            "current": (True, False, True, "task-wizard"),
+            "current": (
+                True,
+                {
+                    "internal_only": False,
+                    "model_discoverable": True,
+                    "user_entry": True,
+                },
+                False,
+                True,
+                "task-wizard",
+            ),
             "legacy": (False, False, legacy_allowed, ""),
         }
         ok = actual == expected
         return (
-            "registry emits exact current and legacy discoverability projections",
+            "registry keeps install inventory and invocation axes independent",
             ok,
             "PASS" if ok else f"expected={expected!r} actual={actual!r}",
         )
@@ -729,9 +875,53 @@ def run_sync_case(name: str, mutate: Any, expect_pass: bool, write_first: bool =
         shutil.rmtree(root, ignore_errors=True)
 
 
+def run_verification_runtime_source_adapter_case() -> tuple[str, bool, str]:
+    script = Path(__file__).resolve().with_name(
+        "run_verification_runtime_source_adapter_selftest.py.source"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-X", "utf8", "-B", str(script)],
+        cwd=script.parent.parent,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        timeout=90,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {}
+    ok = (
+        completed.returncode == 0
+        and payload.get("status") == "PASS"
+        and payload.get("problems") == []
+    )
+    detail = "PASS" if ok else (
+        f"rc={completed.returncode} stdout={completed.stdout!r} "
+        f"stderr={completed.stderr!r}"
+    )
+    return "verification runtime keeps capability source adapters read-only", ok, detail
+
+
 def main() -> int:
     cases: list[tuple[str, bool, str]] = []
     cases.append(run_builtin_conditional_schema_case())
+
+    def wizard_missing_scope_diagnostics(root: Path) -> None:
+        path = root / "wuyong-task-wizard" / CAPABILITY_FILENAME
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["scheduling"]["scope_session_diagnostics"]
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "builtin schema requires Wizard Scope Session diagnostics",
+            wizard_missing_scope_diagnostics,
+            False,
+        )
+    )
     cases.append(run_case("valid metadata passes", lambda root: None, True))
     cases.append(run_case("missing capability fails", lambda root: (root / "wuyong-code-map" / CAPABILITY_FILENAME).unlink(), False))
 
@@ -859,6 +1049,22 @@ def main() -> int:
         path = root / "wuyong-workflow-runtime" / CAPABILITY_FILENAME
         data = json.loads(path.read_text(encoding="utf-8"))
         data["scheduling"]["bounded_recovery"] = {
+            "admission_bound_budget": {
+                "binding": "managed-admission",
+                "default_binding_time_authority": "runtime-utc-now",
+                "caller_supplied_host_time_allowed": False,
+                "unbound_caller_envelope_semantics": "downgrade-to-host-safety-default",
+                "replay_semantics": "reuse-materialized-envelope",
+                "direct_execution_materialized": False,
+                "origin_semantics": {
+                    "user_explicit": "hard_stop",
+                    "host_safety_default": "pause_replan",
+                },
+                "exhaustion_status": {
+                    "user_explicit": "budget_exhausted",
+                    "host_safety_default": "replan_required",
+                },
+            },
             "evidence_links_required": True,
             "failure_fingerprint_required": True,
             "hard_stop_conditions": [
@@ -915,6 +1121,80 @@ def main() -> int:
         run_schema_case(
             "schema validation requires bounded recovery semantics",
             bounded_recovery_missing_semantics,
+            False,
+        )
+    )
+
+    def bounded_recovery_missing_budget(root: Path) -> None:
+        path = write_bounded_recovery_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["scheduling"]["bounded_recovery"]["admission_bound_budget"]
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema validation requires admission-bound recovery budget",
+            bounded_recovery_missing_budget,
+            False,
+        )
+    )
+
+    def bounded_recovery_direct_budget(root: Path) -> None:
+        path = write_bounded_recovery_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["scheduling"]["bounded_recovery"]["admission_bound_budget"][
+            "direct_execution_materialized"
+        ] = True
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema validation forbids Direct recovery budget materialization",
+            bounded_recovery_direct_budget,
+            False,
+        )
+    )
+
+    def business_knowledge_missing_views(root: Path) -> None:
+        path = prepare_business_knowledge_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["governance"]["knowledge_site_views"]
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema requires Business Knowledge dual views",
+            business_knowledge_missing_views,
+            False,
+        )
+    )
+
+    def business_knowledge_wrong_default(root: Path) -> None:
+        path = prepare_business_knowledge_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["governance"]["knowledge_site_views"]["default_view"] = "reviewer"
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema keeps Reader as the default knowledge view",
+            business_knowledge_wrong_default,
+            False,
+        )
+    )
+
+    def business_knowledge_shared_index(root: Path) -> None:
+        path = prepare_business_knowledge_fixture(root)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["governance"]["knowledge_site_views"]["search_indexes"][
+            "reviewer"
+        ] = "reader-search-index.json"
+        path.write_text(stable_json(data), encoding="utf-8")
+
+    cases.append(
+        run_schema_case(
+            "schema requires isolated knowledge view indexes",
+            business_knowledge_shared_index,
             False,
         )
     )
@@ -1005,10 +1285,13 @@ def main() -> int:
         cases.append(run_schema_contract_case(name, schema_case))
 
     cases.extend(run_generated_skill_metadata_cases())
+    cases.append(run_architecture_validation_command_case())
     cases.append(run_constant_contract_case())
+    cases.append(run_required_user_entry_case())
     cases.append(run_workflow_identity_reference_contract_case())
     cases.append(run_registry_projection_case())
     cases.append(run_sync_discoverability_ownership_case())
+    cases.append(run_verification_runtime_source_adapter_case())
 
     def skill_md_changed(root: Path) -> None:
         path = root / "wuyong-code-map" / "SKILL.md"

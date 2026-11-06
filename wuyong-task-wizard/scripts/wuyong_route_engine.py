@@ -575,6 +575,57 @@ EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECAS
 EXPLICIT_ANSWER_HTML_RE = re.compile(r"(?<![\w-])\$wuyong-answer-html\b", re.IGNORECASE)
 STC_NAME = r"(?:\$?wuyong-simplified-technical-chinese\b|simplified\s+technical\s+chinese\b|(?<![a-z0-9_])stc(?![a-z0-9_])|简明技术中文|受控中文)"
 EXPLICIT_STC_RE = re.compile(r"(?<![\w-])\$wuyong-simplified-technical-chinese\b", re.IGNORECASE)
+LESS_AI_TONE_NAME = (
+    r"(?:\$?wuyong-less-ai-tone\b|(?:去(?:除|掉)?|消除|减少|降低)\s*AI\s*(?:味|痕迹)|"
+    r"自然表达|remove[- ]aismell|(?:remove|reduce)\s+(?:the\s+)?AI[- ](?:smell|tone|sounding))"
+)
+LESS_AI_TONE_NEGATIVE_RE = re.compile(
+    r"(?:不要|不用|无需|不必|不需要|拒绝|禁止|不使用|跳过|别|without|do\s+not|don['’]?t|skip)"
+    r"\s*(?:用|使用|启用|调用|加载|应用|use|apply|invoke)?\s*" + LESS_AI_TONE_NAME,
+    re.IGNORECASE,
+)
+EXPLICIT_LESS_AI_TONE_RE = re.compile(r"(?<![\w-])\$wuyong-less-ai-tone\b", re.IGNORECASE)
+LESS_AI_TONE_INTENT_RE = re.compile(
+    r"(?:去(?:除)?|消除|减少|降低|淡化)\s*AI\s*(?:味|痕迹)|"
+    r"(?:去掉|减少|消除).{0,10}(?:机器味|模板腔|机械感)|"
+    r"\b(?:remove|reduce)\s+(?:the\s+)?AI[- ](?:smell|tone|sounding)|"
+    r"\b(?:de[- ]?AI|humanize)\s+(?:this\s+)?(?:prose|text|article|draft)\b",
+    re.IGNORECASE,
+)
+PROSE_WRITING_RE = re.compile(
+    r"撰写|编写|写(?:一份|一段|一篇|个|封|一封|一条)?|改写|重写|润色|整理|"
+    r"\b(?:write|draft|rewrite|polish|revise|compose)\b",
+    re.IGNORECASE,
+)
+PROSE_DOCUMENT_RE = re.compile(
+    r"文章|文字|文稿|文案|正文|段落|这段话|这份说明|这段说明|介绍|邮件|通知|公告|"
+    r"报告|总结|说明|手册|指南|步骤|教程|博客|日记|演讲|致辞|故事|小说|"
+    r"\b(?:article|prose|text|paragraph|copy|email|announcement|report|summary|"
+    r"documentation|manual|guide|instructions?|tutorial|blog|story|speech)\b",
+    re.IGNORECASE,
+)
+PROSE_NONWRITING_RE = re.compile(
+    r"(?:如何|怎么|怎样|是否|为什么).{0,16}(?:写|改写|润色)|"
+    r"^(?:请|帮我)?\s*(?:解释|讲解).{0,24}(?:编写|撰写|改写|润色)|"
+    r"(?:修复|重构|调试|整理).{0,36}(?:代码|函数|脚本|解析器|检查器|生成器|单元测试)|"
+    r"(?:编写|实现|修改|更新|创建|移植|迁移|开发|维护).{0,48}(?:解析器|检查器|生成器|"
+    r"单元测试|测试脚本|路由|算法|技能|\bskill\b|wuyong-less-ai-tone)|"
+    r"\b(?:fix|debug|refactor|implement|create|migrate|write)\s+"
+    r"(?:(?:a|an|the|this|new|python|javascript|typescript|unit|text|prose|ai[- ]smell|ai[- ]sounding|naturalness)\s+){0,5}"
+    r"(?:code|function|"
+    r"script|checker|detector|generator|tests?|skill|algorithm|router)\b|"
+    r"(?:不要|不用|无需|不需要)\s*(?:撰写|编写|写|改写|重写|润色)|"
+    r"错别字|拼写|触发词|(?:修改|更新).{0,12}版本号|"
+    r"\b(?:Source\s+Card|Claim\s+Map|Adoption\s+Matrix)\b",
+    re.IGNORECASE,
+)
+PROSE_LITERAL_OUTPUT_RE = re.compile(
+    r"(?:只|仅|严格|strict(?:ly)?|only).{0,12}(?:JSON|YAML|XML|代码|code)|"
+    r"(?:全文|全部|输出|内容|文本|原文).{0,8}(?:保持原样|原样保留|逐字|一字不改)|"
+    r"(?:逐字(?:引用|输出|复制|保留)|原样(?:输出|复制))|"
+    r"\b(?:verbatim|exact(?:ly)?\s+as[- ]is|read[- ]only)\b",
+    re.IGNORECASE,
+)
 STC_NEGATIVE_RE = re.compile(
     r"(?:不要|不用|无需|不需要|拒绝|禁止|不采用|不使用|跳过|别|不|without|do\s+not|don['’]?t|skip)"
     r"\s*(?:用|使用|采用|应用|启用|按|调用|加载|检查|use|apply|invoke)?\s*" + STC_NAME,
@@ -1214,6 +1265,32 @@ def _simplified_technical_chinese_requested(text: str, task_intent: str | None) 
     return False
 
 
+def _less_ai_tone_requested(text: str, task_intent: str | None) -> bool:
+    # Declining this writing support takes precedence even over explicit intent.
+    if LESS_AI_TONE_NEGATIVE_RE.search(text):
+        return False
+    editable_request = "，".join(
+        part for part in re.split(r"[，,。；;!?！？\r\n]+", text)
+        if not STC_PRESERVED_ORIGINAL_RE.fullmatch(part.strip())
+    )
+    if PROSE_LITERAL_OUTPUT_RE.search(editable_request):
+        return False
+    if (task_intent or "").strip().casefold() == "less-ai-tone" or EXPLICIT_LESS_AI_TONE_RE.search(text):
+        return True
+    for clause in re.split(r"[，,。；;!?！？\r\n]+", text):
+        # Local exclusions describe only their own clause: retaining a quotation or
+        # discussing how to write does not cancel a separate positive prose request.
+        if STC_PRESERVED_ORIGINAL_RE.fullmatch(clause.strip()):
+            continue
+        if PROSE_NONWRITING_RE.search(clause):
+            continue
+        if LESS_AI_TONE_INTENT_RE.search(clause):
+            return True
+        if PROSE_WRITING_RE.search(clause) and PROSE_DOCUMENT_RE.search(clause):
+            return True
+    return False
+
+
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
     joined = " ".join(part for part in (text, task_intent or "") if part)
     selected: list[str] = []
@@ -1294,6 +1371,8 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
         selected.append("wuyong-business-knowledge")
     if _code_review_route(joined, task_intent):
         selected.append("wuyong-code-review")
+    if _less_ai_tone_requested(text, task_intent):
+        selected.append("wuyong-less-ai-tone")
     return selected
 
 

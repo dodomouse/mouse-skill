@@ -1,0 +1,28 @@
+{
+  "schema_version": "wuyong-less-ai-tone-upstream/v1",
+  "upstream": {
+    "name": "lieflat-less-ai-tone",
+    "url": "https://github.com/larashero3-dotcom/lieflat-less-ai-tone",
+    "commit": "53160078a04926d98de57a233549612d1b89bdc9",
+    "license": "CC-BY-NC-4.0",
+    "copyright": "Copyright (c) 2026 shiujan"
+  },
+  "digest_policy": "lf-normalized-utf8",
+  "files": [
+    {
+      "source": "scripts/detect.py",
+      "path": "scripts/vendor/lieflat-less-ai-tone/detect.py",
+      "sha256": "0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a"
+    },
+    {
+      "source": "references/semantic-criteria.md",
+      "path": "scripts/vendor/lieflat-less-ai-tone/semantic-criteria.md",
+      "sha256": "bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638"
+    },
+    {
+      "source": "LICENSE",
+      "path": "scripts/vendor/lieflat-less-ai-tone/LICENSE",
+      "sha256": "e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6"
+    }
+  ]
+}

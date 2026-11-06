@@ -2,6 +2,11 @@
   "owner": "scripts/context_governance.py",
   "schema_version": "1.0",
   "skills": {
+    "wuyong-less-ai-tone": [
+      {"path": "wuyong-less-ai-tone/references/lieflat-integration.md", "load_when": "reviewing or revising a substantial Chinese manuscript, examining semantic candidates, or inspecting the adopted external lieflat rules", "role": "external semantic criteria, contextual exceptions and local adaptation boundaries"},
+      {"path": "wuyong-less-ai-tone/references/natural-prose.md", "load_when": "generating or polishing prose, or explicitly removing formulaic AI-sounding wording; short dialogue applies the entrypoint preferences without document tooling", "role": "natural expression, document diagnostics and wording-revision preservation"},
+      {"path": "wuyong-less-ai-tone/references/upstream.md", "load_when": "checking mouse-writer provenance, porting decisions, rule coverage or maintenance", "role": "source identity and offline adaptation boundaries"}
+    ],
     "wuyong-simplified-technical-chinese": [
       {"path": "wuyong-simplified-technical-chinese/references/upstream.md", "load_when": "upgrading the fixed simplified-technical-chinese snapshot, inspecting provenance/license, or diagnosing installation", "role": "upstream provenance and maintenance contract"}
     ],
@@ -73,7 +78,6 @@
     ],
     "wuyong-task-resume": [],
     "wuyong-task-wizard": [
-      {"path": "wuyong-task-wizard/references/natural-prose.md", "load_when": "generating or polishing an article, technical explanation or introduction, or an explicit request to reduce formulaic AI-sounding prose; not ordinary short dialogue or verbatim/structured output", "role": "default article naturalness, read-only observations and bounded wording-revision protection"},
       {"path": "wuyong-task-wizard/references/legacy-input-normalization.md", "load_when": "an input contains a retired invocation name", "role": "legacy name normalization"},
       {"path": "wuyong-task-wizard/references/diagram-activation.md", "load_when": "a request has an affirmative diagram generation, validation, comparison or precise diagram-editing intent", "role": "diagram activation and verified Archify runtime boundary"},
       {"path": "wuyong-task-wizard/references/managed-workflow-trigger.md", "load_when": "Managed Workflow admission is considered for persistence, recovery or formal ownership", "role": "managed admission contract"},

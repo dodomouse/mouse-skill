@@ -132,8 +132,16 @@ def main() -> int:
 
     selftests = (
         (
-            "Natural Prose",
-            WIZARD / "internal-runtime" / "natural-prose" / "selftest.py",
+            "Lieflat offline diagnostics",
+            ROOT / "wuyong-less-ai-tone" / "scripts" / "lieflat_selftest.py",
+        ),
+        (
+            "Less AI tone routing",
+            ROOT / "scripts" / "run_less_ai_tone_routing_selftest.py",
+        ),
+        (
+            "Less AI tone",
+            ROOT / "wuyong-less-ai-tone" / "scripts" / "selftest.py",
         ),
         (
             "Agent Map Context",

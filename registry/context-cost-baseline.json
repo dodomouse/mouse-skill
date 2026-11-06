@@ -1,5 +1,5 @@
 {
-  "accepted_from": "stc-integration",
+  "accepted_from": "less-ai-tone-lieflat-integration",
   "baseline_kind": "accepted_regression",
   "metric_version": "2.0",
   "note": "Explicitly advanced accepted architecture baseline. LF-normalized UTF-8 bytes and ceil(Unicode codepoints/4); estimates are not a tokenizer oracle.",
@@ -62,8 +62,8 @@
       "always_loaded_tokens_estimate": 1367,
       "catalog_resident_bytes": 144,
       "catalog_resident_tokens_estimate": 12,
-      "conditional_reference_bytes": 49734,
-      "conditional_reference_tokens_estimate": 7415
+      "conditional_reference_bytes": 50930,
+      "conditional_reference_tokens_estimate": 7592
     },
     "wuyong-code-review": {
       "activation_bytes": 6080,
@@ -77,6 +77,18 @@
       "conditional_reference_bytes": 4619,
       "conditional_reference_tokens_estimate": 582
     },
+    "wuyong-less-ai-tone": {
+      "activation_bytes": 5168,
+      "activation_tokens_estimate": 672,
+      "active_total_bytes": 5339,
+      "active_total_tokens_estimate": 687,
+      "always_loaded_bytes": 5339,
+      "always_loaded_tokens_estimate": 687,
+      "catalog_resident_bytes": 171,
+      "catalog_resident_tokens_estimate": 15,
+      "conditional_reference_bytes": 17375,
+      "conditional_reference_tokens_estimate": 2011
+    },
     "wuyong-simplified-technical-chinese": {
       "activation_bytes": 4633,
       "activation_tokens_estimate": 567,
@@ -86,8 +98,8 @@
       "always_loaded_tokens_estimate": 579,
       "catalog_resident_bytes": 138,
       "catalog_resident_tokens_estimate": 12,
-      "conditional_reference_bytes": 2677,
-      "conditional_reference_tokens_estimate": 422
+      "conditional_reference_bytes": 2928,
+      "conditional_reference_tokens_estimate": 448
     },
     "wuyong-task-resume": {
       "activation_bytes": 10964,
@@ -102,16 +114,16 @@
       "conditional_reference_tokens_estimate": 0
     },
     "wuyong-task-wizard": {
-      "activation_bytes": 9995,
-      "activation_tokens_estimate": 1625,
-      "active_total_bytes": 10188,
-      "active_total_tokens_estimate": 1643,
-      "always_loaded_bytes": 10188,
-      "always_loaded_tokens_estimate": 1643,
+      "activation_bytes": 10740,
+      "activation_tokens_estimate": 1716,
+      "active_total_bytes": 10933,
+      "active_total_tokens_estimate": 1734,
+      "always_loaded_bytes": 10933,
+      "always_loaded_tokens_estimate": 1734,
       "catalog_resident_bytes": 193,
       "catalog_resident_tokens_estimate": 18,
-      "conditional_reference_bytes": 34263,
-      "conditional_reference_tokens_estimate": 5252
+      "conditional_reference_bytes": 32144,
+      "conditional_reference_tokens_estimate": 5092
     },
     "wuyong-workflow-runtime": {
       "activation_bytes": 5399,

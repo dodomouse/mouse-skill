@@ -1,0 +1,204 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-11-06T04:26:23Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:bc7170d30e3ad575d012562b646543f2f7d4d175d38a535c43711bd022117d85",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-less-ai-tone/SKILL.md": "sha256:1055500bc2a4b645e03e08989112c69a42038c6083004a3436e26e7e7cf26fae",
+        "wuyong-less-ai-tone/VERSION": "sha256:1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
+        "wuyong-less-ai-tone/references/lieflat-integration.md": "sha256:305eaa26b2027f4fa218f4193df8fecc6fa7c57a17fbf6decafea34861baff2c",
+        "wuyong-less-ai-tone/references/natural-prose.md": "sha256:d1fdde4bdd0043db95a12049067eaf462657030632f5cf39af1a43405d15df79",
+        "wuyong-less-ai-tone/references/upstream.md": "sha256:bae8f49f43fa41f148eadb8303813432fe7baf4fcc8ad83f53e5b05fcd10d19d",
+        "wuyong-less-ai-tone/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-less-ai-tone/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-less-ai-tone/scripts/lieflat_check.py": "sha256:f893e10d042099db48d405e24f8180eab57d63d23ef03ce516c1c8bdacf9fb08",
+        "wuyong-less-ai-tone/scripts/lieflat_selftest.py": "sha256:35d3b9003c656a49469bcb6110bcfc19dad7e301ce52e89150b6286e901afbe2",
+        "wuyong-less-ai-tone/scripts/linux/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-less-ai-tone/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-less-ai-tone/scripts/macos/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-less-ai-tone/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-less-ai-tone/scripts/natural_prose.py": "sha256:3ada8c62597ebc881a5042d4522d86703c8affd7599f2c9548b59077290147bf",
+        "wuyong-less-ai-tone/scripts/naturalness_rules.py": "sha256:1464d9426c457afa57e242697463fbf740352e10a3153b3f28eab14b524ac0a1",
+        "wuyong-less-ai-tone/scripts/self-test.ps1": "sha256:433080d9e35aa4c71becc2b31decffceb4412809a81298055b35785d7ca6e38e",
+        "wuyong-less-ai-tone/scripts/self-test.sh": "sha256:76d76958e28f7f6b46c3306655319a643e3b81e0c7ddb5ef4a07a91647d404d9",
+        "wuyong-less-ai-tone/scripts/selftest.py": "sha256:3335b6be602885199709dc506542f68bbe5cbe666637eaa7b3123df952a47719",
+        "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/LICENSE": "sha256:e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6",
+        "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/detect.py": "sha256:0f5c4fede3c11a574c2394f7a8470ef6cb70777ea32eb407bb1c837dd0d9ec6a",
+        "wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/semantic-criteria.md": "sha256:bdb00c7452c407853968e8ecbf7fdc7d7529971cf0656beb552f4c1167b79638",
+        "wuyong-less-ai-tone/scripts/windows/install.ps1": "sha256:823adfcb4cad6d5bf9d52336575c22fc03a42c86984ab3ec19e3caa58834e9bf",
+        "wuyong-less-ai-tone/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "自然表达、修订保真与固定 lieflat 外部诊断材料；外部资源保留 CC BY-NC 4.0 许可。",
+    "manual_review_required": false,
+    "unknowns": [
+      "有限模式观察不证明作者身份、文章质量或语义事实正确；真实文风收益与宿主自动触发效果尚未测量。",
+      "lieflat 研究数字为上游自述，未独立复现；CC BY-NC 4.0 外部资源的商用授权未核验。"
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "silently alter facts, conditions, numbers, quotations, code or evidence to silence findings",
+      "treat prose observations or a zero-findings result as a quality or task acceptance gate",
+      "invent author experience, factual evidence, authorship detection rates or semantic preservation",
+      "invoke mouse-writer, an external model or a paid service implicitly",
+      "commit, push, publish or create a branch without explicit current authorization"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": false,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "offline-only",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "user-authorized text, local expression rules and explicit protected fact passages"
+    ],
+    "requires_user_confirmation": [],
+    "risk_level": "low",
+    "runs_commands": true,
+    "uses_git": false,
+    "writes": [
+      "task-authorized prose edits; check and compare tools are read-only"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-less-ai-tone",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=less-ai-tone",
+      "reason": "Reuse the Wizard lifecycle and add offline prose observations and bounded revision protection.",
+      "syntax": [
+        "$wuyong-less-ai-tone <instruction>",
+        "$wuyong-task-wizard $wuyong-less-ai-tone <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [
+      "wuyong-less-ai-tone/references/lieflat-integration.md",
+      "wuyong-less-ai-tone/references/natural-prose.md",
+      "wuyong-less-ai-tone/references/upstream.md"
+    ],
+    "selftests": [
+      "wuyong-less-ai-tone/scripts/linux/self-test.sh",
+      "wuyong-less-ai-tone/scripts/macos/self-test.sh",
+      "wuyong-less-ai-tone/scripts/self-test.ps1",
+      "wuyong-less-ai-tone/scripts/self-test.sh",
+      "wuyong-less-ai-tone/scripts/windows/self-test.ps1"
+    ],
+    "templates": [],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-simplified-technical-chinese",
+      "wuyong-answer-html"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-less-ai-tone",
+      "去 AI 味",
+      "自然表达",
+      "润色文章"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "纯代码、严格 JSON、逐字引用、用户要求保持原样或明确拒绝去 AI 味的材料；普通短对话不启动文稿检查工具。"
+    ],
+    "when_to_use": [
+      "生成或润色文章、技术说明、介绍文案及明确去 AI 味的改写；Wizard 文字输出阶段按需应用表达规则。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-less-ai-tone",
+    "path": "wuyong-less-ai-tone",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-less-ai-tone/SKILL.md",
+      "version_file": "wuyong-less-ai-tone/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.2.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-less-ai-tone/scripts/selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-less-ai-tone/scripts/selftest.py",
+      "python3 scripts/run_less_ai_tone_routing_selftest.py",
+      "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py",
+      "python3 scripts/update_less_ai_tone_snapshot.py verify"
+    ],
+    "required_files": [
+      "wuyong-less-ai-tone/SKILL.md",
+      "wuyong-less-ai-tone/VERSION",
+      "wuyong-less-ai-tone/skill.capability.json"
+    ],
+    "required_markers": [
+      "task-wizard+route_modifier=less-ai-tone",
+      "Verification Gate",
+      "compare"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "修复 Python 函数",
+        "只输出严格 JSON",
+        "逐字保留原文，不要润色"
+      ],
+      "should_trigger": [
+        "$wuyong-less-ai-tone 改写这段话",
+        "给这篇文章去 AI 味",
+        "润色这篇文章，使表达自然"
+      ]
+    }
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Behavior tests, runnable unchanged from a copied Wizard installation."""
+"""Behavior tests, runnable unchanged from an independent skill installation."""
 from __future__ import annotations
 
 import json
@@ -208,8 +208,8 @@ class NaturalProseTests(unittest.TestCase):
             env = dict(os.environ)
             env.pop("PYTHONDONTWRITEBYTECODE", None)
             env.pop("PYTHONPATH", None)
-            completed = subprocess.run([sys.executable, str(tool), "check", "-"],
-                                       input=RESIDUE, text=True, capture_output=True, cwd=directory, env=env)
+            completed = subprocess.run([sys.executable, "-X", "utf8", str(tool), "check", "-"],
+                                       input=RESIDUE, encoding="utf-8", capture_output=True, cwd=directory, env=env)
             self.assertEqual(completed.returncode, 0, completed.stderr)
             result = json.loads(completed.stdout)
             self.assertEqual(result["style_status"], "review_suggested")
@@ -220,17 +220,38 @@ class NaturalProseTests(unittest.TestCase):
             directory = Path(raw)
             before, after, protected = (directory / name for name in ("before.md", "after.md", "facts.json"))
             before.write_bytes(("正文\r\n" + RESIDUE).encode())
-            scanned = subprocess.run([sys.executable, "-B", str(ROOT / "natural_prose.py"), "check", str(before)], capture_output=True, text=True)
+            scanned = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ROOT / "natural_prose.py"), "check", str(before)], capture_output=True, encoding="utf-8")
             self.assertEqual(json.loads(scanned.stdout)["findings"][0]["start"], len("正文\r\n"))
             before.write_text("仅 Linux 支持导出。", encoding="utf-8")
             after.write_text("Linux 支持导出。", encoding="utf-8")
             protected.write_text(json.dumps(["仅 Linux 支持导出。"]), encoding="utf-8")
-            argv = [sys.executable, "-B", str(ROOT / "natural_prose.py"), "compare", str(before), str(after), "--protect-file", str(protected)]
-            result = subprocess.run(argv, capture_output=True, text=True)
+            argv = [sys.executable, "-X", "utf8", "-B", str(ROOT / "natural_prose.py"), "compare", str(before), str(after), "--protect-file", str(protected)]
+            result = subprocess.run(argv, capture_output=True, encoding="utf-8")
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertEqual(json.loads(result.stdout)["status"], "blocked")
             protected.write_text('{"not":"an array"}', encoding="utf-8")
             self.assertEqual(subprocess.run(argv, capture_output=True).returncode, 2)
+
+    def test_copied_skill_scans_and_compares_without_mutating_documents(self):
+        with tempfile.TemporaryDirectory(prefix="less-ai-tone-skill-") as raw:
+            directory = Path(raw)
+            installed = directory / "wuyong-less-ai-tone"
+            shutil.copytree(ROOT.parent, installed, ignore=shutil.ignore_patterns("__pycache__"))
+            before, after = directory / "before.md", directory / "after.md"
+            original = "值得注意的是，接口超时为 10 ms，版本 v2.1.3。\r\n"
+            candidate = "接口超时为 10 ms，版本 v2.1.3。\r\n"
+            before.write_bytes(original.encode("utf-8"))
+            after.write_bytes(candidate.encode("utf-8"))
+            tool = installed / "scripts" / "natural_prose.py"
+            env = dict(os.environ)
+            env.pop("PYTHONPATH", None)
+            for args in (("check", str(before)), ("compare", str(before), str(after))):
+                result = subprocess.run([sys.executable, "-X", "utf8", str(tool), *args],
+                                        cwd=directory, env=env, capture_output=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "ok" if args[0] == "check" else "pass")
+            self.assertEqual(before.read_bytes(), original.encode("utf-8"))
+            self.assertEqual(after.read_bytes(), candidate.encode("utf-8"))
 
 
 if __name__ == "__main__":

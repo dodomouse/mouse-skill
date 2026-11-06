@@ -100,11 +100,15 @@ system clock，并把带 UTC offset 的 `系统时间：YYYY-MM-DD HH:MM:SS ±HH
 
 ### 文章与技术说明的自然表达
 
-用户让 Wizard 写文章或润色时默认采用从 mouse-writer 提炼的自然表达规则：减少密集套话、模板化衔接、
+用户让 Wizard 输出文字时默认通过 `wuyong-less-ai-tone` 采用从 mouse-writer 提炼的自然表达规则：减少密集套话、模板化衔接、
 重复句式、助手口吻和翻译腔，按读者与文体保留必要编号、术语和限定。无需另选 Skill 或配置模型服务。
 只读检查指出需复核的原文片段并给出表达建议，字面保护帮助发现数字、常见中英文单位、版本、引用、代码和明确事实段的变化。
 零提示不证明文章质量；事实语义与真实文风收益仍需复核，不提供 AI 检测率或规避检测承诺。
-普通短对话没有额外写作运行时，工程汇报不会为了自然表达隐藏验证结果、风险与系统时间。
+普通短对话只应用表达约定，不启动文稿工具；纯代码、严格 JSON、逐字引用和保持原样的内容不改写，
+明确拒绝时不启用。工程汇报保留验证结果、风险与系统时间。新技能可独立安装，显式调用仍归一化回 Wizard。
+
+较长中文成稿还可使用固定 lieflat 外部检测材料，检查同概念反复换名、衔接关系、冒号用途和连续同构句。
+短对话保持轻量，诊断不增加用户确认或质量门禁；上游研究结论未在本项目独立复现，外部材料遵循 CC BY-NC 4.0。
 
 ### 方案讨论
 
@@ -246,7 +250,7 @@ Business Map 支持从空目录建立、增量维护、候选晋升、冲突保�
 
 Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
 先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph 和 Archify，再安装版本
-注册表中的 10 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
+注册表中的 11 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
 用户可通过 Windows 的 `install.bat`、`uninstall.bat`，或 macOS/Linux 的 `install.sh`、

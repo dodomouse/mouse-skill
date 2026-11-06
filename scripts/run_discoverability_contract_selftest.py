@@ -10,13 +10,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
-    "wuyong-task-wizard": (True, True, True, False, False, "task-wizard"),
-    "wuyong-task-resume": (False, False, True, False, False, "task-wizard+route_modifier=project-resume"),
-    "wuyong-code-map": (False, True, True, False, False, "task-wizard+route_modifier=code-map"),
-    "wuyong-architecture": (False, True, True, False, False, "task-wizard+route_modifier=architecture"),
-    "wuyong-business-map": (False, True, True, False, False, "task-wizard+route_modifier=business-map"),
-    "wuyong-business-knowledge": (False, True, True, False, False, "task-wizard+route_modifier=business-knowledge"),
-    "wuyong-workflow-runtime": (False, True, True, False, True, "task-wizard+route_modifier=workflow-runtime"),
+    "wuyong-less-ai-tone": (False, True, True, False, True, False, "task-wizard+route_modifier=less-ai-tone"),
+    "wuyong-simplified-technical-chinese": (False, True, True, False, True, False, "task-wizard+route_modifier=simplified-technical-chinese"),
+    "wuyong-task-wizard": (True, True, True, False, True, False, "task-wizard"),
+    "wuyong-task-resume": (False, False, True, False, True, False, "task-wizard+route_modifier=project-resume"),
+    "wuyong-code-map": (False, True, True, False, True, False, "task-wizard+route_modifier=code-map"),
+    "wuyong-architecture": (False, True, True, False, True, False, "task-wizard+route_modifier=architecture"),
+    "wuyong-business-map": (False, True, True, False, True, False, "task-wizard+route_modifier=business-map"),
+    "wuyong-business-knowledge": (False, True, True, False, True, False, "task-wizard+route_modifier=business-knowledge"),
+    "wuyong-code-review": (False, True, True, False, True, False, "task-wizard+route_modifier=code-review"),
+    "wuyong-answer-html": (False, True, True, False, True, False, "task-wizard+route_modifier=answer-html"),
+    "wuyong-workflow-runtime": (False, True, True, False, True, True, "task-wizard+route_modifier=workflow-runtime"),
 }
 
 
@@ -41,6 +45,7 @@ def main() -> int:
             invocation.get("model_discoverable"),
             invocation.get("user_entry"),
             invocation.get("internal_only"),
+            direct.get("allowed"),
             routing.get("public_modifier"),
             direct.get("normalization_target"),
         )
@@ -48,8 +53,6 @@ def main() -> int:
             failures.append(f"{name}: expected={expected!r} actual={actual!r}")
         if skill.get("discoverable") is not invocation.get("model_discoverable"):
             failures.append(f"{name}: legacy discoverable field differs from model_discoverable")
-        if direct.get("allowed") is not invocation.get("user_entry"):
-            failures.append(f"{name}: direct activation differs from user_entry")
         if skill.get("public_entry") is True:
             public_entries.append(name)
     if public_entries != ["wuyong-task-wizard"]:
@@ -58,7 +61,7 @@ def main() -> int:
         for failure in failures:
             print(f"FAIL: {failure}")
         return 1
-    print("PASS: seven public skills, invocation axes and one Wizard lifecycle are exact")
+    print("PASS: public skills, invocation axes and one Wizard lifecycle are exact")
     return 0
 
 

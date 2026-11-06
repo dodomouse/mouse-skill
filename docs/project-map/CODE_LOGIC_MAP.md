@@ -113,13 +113,19 @@ commit/push 以及 Session Store `finish` 全部结束后才读取 Host OS local
 
 ## 文章自然表达
 
-文章生成、技术说明、介绍文案和明确去 AI 味任务按条件加载 `references/natural-prose.md`；当前模型负责
-写作，未注册 `natural-prose` 工具只读文稿，报告五类中文表达聚集与精确位置。常用单词不直接构成错误，
+文字输出默认应用 `wuyong-less-ai-tone` 的表达约定；文章生成、技术说明、介绍文案和明确去 AI 味任务
+由确定性路由按需发现该独立技能，可与简明技术中文组合，沿用同一 Wizard 生命周期。当前模型负责写作，
+技能内 `scripts/natural_prose.py` 只读文稿，报告五类中文表达聚集与精确位置。常用单词不直接构成错误，
 引用、代码及显式事实段不作为表达改写目标；普通短对话不启动文稿工具，工程报告保留验收状态和风险。
 
 `check` 的退出码 0 仅代表扫描完成，提示不构成诊断门禁；`compare` 按顺序核对字面保护，变化返回 1，
 输入错误返回 2。修订保护通过仍保持 `semantic_preservation: unverified`，由模型对照来源复核否定、因果及
 事实归属。工具不自动改文、不检测作者身份、不联网、不建立另一个 Session，最终完成权威仍为 Verification Gate。
+
+较长中文成稿可按需调用 `wuyong-less-ai-tone/scripts/lieflat_check.py check|candidates`：
+先核对固定上游检测源码身份，再对单篇严格 UTF-8 文稿执行有界只读诊断，代码、引文及事实锚点沿用本地保护。
+脚本统计与语义候选分开；语义需当前模型对照判据复核，不能由候选数量推断作者身份或文稿质量。
+上游的强制改前确认、命中清零和按固定衔接长度制造断裂均不进入当前执行链。
 
 ## Diagram Designer
 
@@ -619,13 +625,13 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 
 ```text
 provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
-wuyong-skill-versions.md -> 10 个 public/installable Skill installer inputs
+wuyong-skill-versions.md -> 11 个 public/installable Skill installer inputs
 internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、五个 Provider
-暂存与逐个握手、Provider 原子认领、10 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
+暂存与逐个握手、Provider 原子认领、11 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。

@@ -864,57 +864,83 @@
       "source_test_mappings": [
         {
           "source_file": "external-projects/validate_registry.py",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py --selftest && python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/validate_registry.py.source",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py --selftest && python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/registry.json",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/README.md",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/taco-observational-context-compression.md",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/understand-anything-business-knowledge-manager.md",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "external-projects/wuyong-external-capabilities.json",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "wuyong-skill-versions.md",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "wuyong-task-wizard/internal-modules/registry.json",
-          "test_files": ["external-projects/validate_registry.py"],
+          "test_files": [
+            "external-projects/validate_registry.py"
+          ],
           "verification_command": "python3 external-projects/validate_registry.py"
         },
         {
           "source_file": "scripts/run_all_checks.py",
-          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py", "scripts/run_protected_healthcheck_plan_selftest.py", "scripts/run_healthcheck_canonical_entry_selftest.py"],
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
+          ],
           "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py"
         },
         {
           "source_file": "scripts/run_all_checks.py.source",
-          "test_files": ["scripts/run_healthcheck_checkspec_selftest.py", "scripts/run_protected_healthcheck_plan_selftest.py", "scripts/run_healthcheck_canonical_entry_selftest.py"],
+          "test_files": [
+            "scripts/run_healthcheck_checkspec_selftest.py",
+            "scripts/run_protected_healthcheck_plan_selftest.py",
+            "scripts/run_healthcheck_canonical_entry_selftest.py"
+          ],
           "verification_command": "python3 scripts/run_healthcheck_checkspec_selftest.py && python3 scripts/run_protected_healthcheck_plan_selftest.py && python3 scripts/run_healthcheck_canonical_entry_selftest.py"
         }
       ],
@@ -1106,7 +1132,7 @@
       "updated_at": "2026-09-05"
     },
     {
-      "case_id": "wizard-natural-prose-001",
+      "case_id": "less-ai-tone-natural-prose-001",
       "type": "behavior",
       "acceptance": [
         "Article prose reports grounded wording clusters without treating ordinary words as bans.",
@@ -1114,15 +1140,32 @@
         "The copied stdlib-only runtime executes without mouse-writer and never claims authorship detection or semantic verification."
       ],
       "source_change": [
-        "wuyong-task-wizard/internal-runtime/natural-prose/natural_prose.py",
-        "wuyong-task-wizard/internal-runtime/natural-prose/naturalness_rules.py",
-        "wuyong-task-wizard/references/natural-prose.md"
+        "wuyong-less-ai-tone/scripts/natural_prose.py",
+        "wuyong-less-ai-tone/scripts/naturalness_rules.py",
+        "wuyong-less-ai-tone/references/natural-prose.md"
       ],
       "test_files": [
-        "wuyong-task-wizard/internal-runtime/natural-prose/selftest.py",
+        "wuyong-less-ai-tone/scripts/selftest.py",
         "test/test_natural_prose.py"
       ],
-      "command": "python3 -B wuyong-task-wizard/internal-runtime/natural-prose/selftest.py"
+      "command": "python3 -B wuyong-less-ai-tone/scripts/selftest.py"
+    },
+    {
+      "case_id": "less-ai-tone-routing-001",
+      "type": "behavior",
+      "acceptance": [
+        "Writing and explicit less-ai-tone requests discover the skill in the existing Wizard lifecycle.",
+        "Refusal, code-only, structured output, verbatim material and checker development do not activate document tooling.",
+        "Chinese technical writing can select both STC and natural expression support."
+      ],
+      "command": "python3 scripts/run_less_ai_tone_routing_selftest.py",
+      "test_files": [
+        "scripts/run_less_ai_tone_routing_selftest.py"
+      ],
+      "source_change": [
+        "scripts/wuyong_route_engine.py.source",
+        "wuyong-task-wizard/scripts/parse_task_wizard_activation.py"
+      ]
     },
     {
       "case_id": "answer-html-adapter-001",
@@ -1159,7 +1202,26 @@
       "source_change": [
         "wuyong-simplified-technical-chinese/scripts/check.py",
         "scripts/update_stc_snapshot.py",
-        "wuyong-task-wizard/references/natural-prose.md"
+        "wuyong-less-ai-tone/references/natural-prose.md"
+      ]
+    },
+    {
+      "case_id": "less-ai-tone-lieflat-external-001",
+      "type": "behavior",
+      "acceptance": [
+        "Pinned external diagnostics run offline from an installed copy without the original repository.",
+        "File and stdin inputs are bounded, strict UTF-8, protected, and never modified; changed vendor source is rejected.",
+        "Raw counts, masked observations and semantic candidates remain diagnostic and explicitly unverified for prose quality."
+      ],
+      "command": "python3 wuyong-less-ai-tone/scripts/lieflat_selftest.py",
+      "test_files": [
+        "wuyong-less-ai-tone/scripts/lieflat_selftest.py",
+        "test/test_less_ai_tone_external.py"
+      ],
+      "source_change": [
+        "wuyong-less-ai-tone/scripts/lieflat_check.py",
+        "wuyong-less-ai-tone/upstream.lock.json",
+        "scripts/update_less_ai_tone_snapshot.py"
       ]
     }
   ],

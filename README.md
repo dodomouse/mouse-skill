@@ -37,7 +37,7 @@ $wuyong-code-review <instruction>
 <!-- BEGIN GENERATED: public-capabilities -->
 <!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可安装 Skill 共 10 个；invocation 三轴由 capability metadata 决定：
+公开可安装 Skill 共 11 个；invocation 三轴由 capability metadata 决定：
 
 | Skill | Invocation | 角色 |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ $wuyong-code-review <instruction>
 | `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` | 在唯一 Wizard 生命周期内维护 DELTA、FULL、TARGETED 代码审查运行、覆盖率与 Finding 状态合同 |
 | `wuyong-answer-html` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定上游 HTML 渲染器 |
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级 |
+| `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` | 自然表达、修订保真与固定 lieflat 外部诊断材料 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：

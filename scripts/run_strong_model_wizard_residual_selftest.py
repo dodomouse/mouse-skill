@@ -46,10 +46,14 @@ RETIRED_MODULES = {
     "wuyong-vertical-slice-planner",
 }
 EXPECTED_PUBLIC = {
+    "wuyong-less-ai-tone",
+    "wuyong-simplified-technical-chinese",
+    "wuyong-answer-html",
     "wuyong-architecture",
-    "wuyong-business-map",
     "wuyong-business-knowledge",
+    "wuyong-business-map",
     "wuyong-code-map",
+    "wuyong-code-review",
     "wuyong-task-resume",
     "wuyong-task-wizard",
     "wuyong-workflow-runtime",

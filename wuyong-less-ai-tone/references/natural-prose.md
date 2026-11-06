@@ -1,8 +1,9 @@
 # 文章自然表达
 
-生成或润色文章、技术说明、介绍文案，以及用户明确要求去 AI 味时默认应用。它是 Wizard 的输出约定，
-不建立另一套任务或写作工作台；规则来自 mouse-writer 的 V2 自然表达合同，工具来源见
-[`natural-prose/README.md`](../internal-runtime/natural-prose/README.md)。
+较长文稿生成、润色或明确去 AI 味任务读取本合同；短回复只应用 Skill 入口的表达规则。
+本能力沿用 Wizard 生命周期，不建立写作工作台；基础规则来自 mouse-writer 的 V2 自然表达合同，补充
+中文成稿规则见 [Lieflat 适配](lieflat-integration.md)，工具来源见
+[`upstream.md`](upstream.md)。
 
 ## 表达偏好与适用边界
 
@@ -10,6 +11,9 @@
   比较、限定与反例保留。用已有事实中的主体、动作和结果写清含义，缺少材料时不要补造细节。
 - 按段落主旨重写机械表达。重点处理密集的“首先／其次／最后”、反复的“值得注意的是”、
   “不是……而是……”和生硬翻译腔；不用同义词轮换制造新的模板。不全局禁用连接词、破折号、标题或列表。
+- 同一实体的名称保持稳定，正式别名、真实概念区别和有意修辞保留。检查连接词是否表达实际关系，
+  不因段落连续承接就打断论证；冒号用于定义、引语、版式或引出列表时不按套话处理。
+  普通语义并列不等于句法机械重复；改写对比句时保留反面事实与限定，不能只删去半句。
 - 文章正文通常无需“以下是为你生成的”“如果你愿意我还可以”等对话外壳。读者确实需要的出处、
   证据、限制和不确定性不属于应删套话，尤其不能隐藏工程验证失败、风险或安全边界。
   直接给出判断，不给自己的语气贴“客观”“克制”或“不夸张”等标签。
@@ -32,16 +36,22 @@ STC 的 `--strict` 仅使“必须”级命中返回非零，不等于强制改�
 聊天中交付的长文可从 stdin 检查，不为运行检查引入外部模型、付费服务或工作台状态。
 
 ```bash
-python3 <wizard-root>/internal-runtime/natural-prose/natural_prose.py check article.md --scene article
-python3 <wizard-root>/internal-runtime/natural-prose/natural_prose.py compare before.md after.md
+python3 <skill-root>/scripts/natural_prose.py check article.md --scene article
+python3 <skill-root>/scripts/natural_prose.py compare before.md after.md
 ```
 
-`<wizard-root>` 是实际加载的本 Skill 目录。`check -` 从 stdin 读文稿。`personal` 场景对刻意的口语重复更宽松；
+`<skill-root>` 是实际加载的本 Skill 目录。`check -` 从 stdin 读文稿。`personal` 场景对刻意的口语重复更宽松；
 `engineering` 场景不提示操作顺序或正常助手对话。输入仅限用户授权材料；工具只读输入、输出到 stdout，
 不联网、不修改文稿、不建立 SQLite 或 Session，不访问原 mouse-writer 工程。
 
-检查只报告五类中文表达及精确字符位置。零命中仅代表没有命中有限规则；有提示时结合上下文决定是否修改，
+基础检查只报告五类中文表达及精确字符位置。零命中仅代表没有命中有限规则；有提示时结合上下文决定是否修改，
 不能批量删词或以“清零”为写作目标。查到格式异常或保护覆盖限制时先辨明原文结构，不据此改写代码。
+
+较长中文成稿或明确去 AI 味任务需要补充指标、定位同义换名或句法候选时，按
+[Lieflat 适配](lieflat-integration.md) 使用 `scripts/lieflat_check.py check`／`candidates`。
+它们只读单篇、输入上限 512 KiB，支持 `-` 从 stdin 读取；语义候选未核验，中文字符不足 500 时
+不据此形成密度或指纹结论。不得把研究语料中的差异转写成本篇显著性、作者身份或改写质量证明。
+已有改稿授权时直接完成，不额外等待改前确认；仅诊断请求需要交付相应报告，普通输出不附检测流程。
 
 修订已有文章时保留原稿，在提交候选稿前运行 `compare`。引用、代码、链接、数字、单位、版本和部分标识符
 按顺序比较。必须原样保留的事实段、限定条件可放在 UTF-8 JSON 字符串数组中，两条命令都传
@@ -62,7 +72,8 @@ Verification Gate 决定。交付文章正文；只有用户要求点评或存�
 最低回归命令：
 
 ```bash
-python3 <wizard-root>/internal-runtime/natural-prose/selftest.py
+python3 <skill-root>/scripts/selftest.py
+python3 <skill-root>/scripts/lieflat_selftest.py
 ```
 
 覆盖聚集阈值、文体差异、精确位置、Markdown/代码/引用保护、修改数字和单位的拒绝、事实限定保护与安装副本运行。

@@ -21,6 +21,19 @@
 
 两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
 
+## Less AI Tone 的外部检测材料
+
+[`larashero3-dotcom/lieflat-less-ai-tone`](https://github.com/larashero3-dotcom/lieflat-less-ai-tone)
+以固定提交 `53160078a04926d98de57a233549612d1b89bdc9` 为来源，作者署名为 shiujan，许可证为
+CC BY-NC 4.0。其非商业限制及署名随必要运行材料保留；商用授权未核验。
+
+`wuyong-less-ai-tone/scripts/vendor/lieflat-less-ai-tone/` 仅携带检测源码、语义判据和许可证，
+不复制上游 Skill 为公开入口，不安装研究语料、报告工具或模型服务。
+来源与摘要见 [固定依赖清单](wuyong-less-ai-tone/upstream.lock.json)，使用边界见
+[本地适配说明](wuyong-less-ai-tone/references/lieflat-integration.md)。
+`scripts/update_less_ai_tone_snapshot.py verify` 可离线核验，`sync --source-root <local-checkout>`
+从只读本地 Git 的固定提交同步；不追随远端最新分支。
+
 ## 默认 Diagram Design 资源包
 
 [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 以 MIT 许可提供设计参考、模板与辅助脚本。
@@ -66,7 +79,7 @@ Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.s
 3. 核对官方来源、版本、完整性、冻结依赖、包身份、运行时身份和兼容矩阵。
 4. 把候选 Provider 准备到 mouse-skill 管理的 `.wuyong-third-party/` 隔离目录结构中。
 5. 使用受管入口绝对路径逐个执行版本、doctor（健康诊断）和 adapter handshake（适配器握手，即确认请求、运行身份与输出合同一致），并在提交前运行固定小型能力夹具：Graphify 离线代码提取、code-review-graph 只读建图、CodeGraph 索引与查询、Archify 校验与交付。XERJ 在安装时核对版本、帮助和 `autoindex` 命令合同，真实索引与查询由独立端到端验收检查。每步都限制时间和输出，禁止残留后台进程，结果写入 Provider 安装回执。
-6. 五个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 10 个公开 Skills。
+6. 五个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 11 个公开 Skills。
 7. 从最终安装后的 Wizard 执行 Provider 与 Skills 交叉核对，确认适配器、Diagram Designer、能力元数据和运行清单一致。
 8. 写入 `provider-runtime.json` 与完整安装回执，并在所有检查成功后清理事务临时目录。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only prose observations and bounded revision checks; Python stdlib only."""
+"""Offline skill prose observations and bounded revision checks; stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -223,6 +223,10 @@ def compare(before: str, after: str, *, protected_text: tuple[str, ...] = ()) ->
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Keep CLI JSON/text usable through Windows pipes with a legacy code page.
+    # Configure only command execution, never a caller importing these helpers.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="strict")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("check", help="read-only wording observations; '-' reads stdin")

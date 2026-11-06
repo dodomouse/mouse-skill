@@ -243,32 +243,32 @@ def main() -> int:
         (
             "explicit simplified technical Chinese activation",
             "$wuyong-simplified-technical-chinese 改写这段话。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "simplified technical Chinese named method",
             "用简明技术中文改写这份说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC abbreviation without whitespace",
             "请用STC改写这段操作说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "controlled Chinese explicit method",
             "使用受控中文整理这段说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "Chinese technical prose writing",
             "请用中文撰写缓存失效的技术说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "Chinese technical prose polish",
             "润色这段中文技术文稿。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC technical wording inspection",
@@ -288,17 +288,17 @@ def main() -> int:
         (
             "installation and deployment instructions",
             "写一份安装部署步骤，供运维使用。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "API documentation writing",
             "编写这个服务的 API 接口说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "Chinese technical documentation English request",
             "Rewrite this Chinese technical documentation for operators.",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC ordinary explanation exclusion",
@@ -323,7 +323,7 @@ def main() -> int:
         (
             "STC prose about documentation tools remains eligible",
             "为接口文档生成器撰写中文技术说明。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC tool implementation exclusion",
@@ -333,7 +333,7 @@ def main() -> int:
         (
             "STC marketing exclusion",
             "用简明技术中文改写这段营销文案。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC legal quotation exclusion",
@@ -343,37 +343,37 @@ def main() -> int:
         (
             "STC technical writing with protected legal quotation",
             "请用中文撰写安装手册，法律原文保持原样。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC protected legal quotation before technical writing",
             "原样保留法律原文，请用中文撰写安装手册。",
-            ["wuyong-simplified-technical-chinese"],
+            ["wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"],
         ),
         (
             "STC preserved quotation retains cross-clause language constraint",
             "请用英文，撰写安装手册，法律原文保持原样。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC explicit refusal suppresses prose discovery",
             "写一份中文技术说明，不要用STC。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC named skill refusal",
             "不要使用 $wuyong-simplified-technical-chinese，润色这段接口说明。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC refusal to enable suppresses prose discovery",
             "不要启用 STC，写一份中文技术说明。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC English refusal",
             "Rewrite this Chinese API documentation without STC.",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC code path mention exclusion",
@@ -383,12 +383,12 @@ def main() -> int:
         (
             "STC English documentation language exclusion",
             "Write English technical documentation for this API.",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "STC Chinese request for English documentation exclusion",
             "请用英语编写 API 接口说明。",
-            [],
+            ["wuyong-less-ai-tone"],
         ),
         (
             "explicit answer-html activation",

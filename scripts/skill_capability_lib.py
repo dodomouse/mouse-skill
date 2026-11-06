@@ -50,12 +50,16 @@ SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 PUBLIC_ENTRY = "wuyong-task-wizard"
 
 DISCOVERABLE_CONTRACTS = {
+    "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
+    "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
+    "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},
     "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
     "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
     "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},
     "wuyong-architecture": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=architecture"},
     "wuyong-business-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-map"},
     "wuyong-business-knowledge": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=business-knowledge"},
+    "wuyong-code-review": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-review"},
     "wuyong-workflow-runtime": {"model_discoverable": True, "public_modifier": True, "normalization_target": "task-wizard+route_modifier=workflow-runtime"},
 }
 
@@ -244,7 +248,7 @@ METADATA_SYNC_GENERATED_FIELDS = (
 
 )
 
-METADATA_SYNC_TOOL = "scripts/sync_skill_capabilities.py"
+METADATA_SYNC_TOOL = "scripts/sync_skill_capabilities_source_adapter.py.source"
 
 NON_SKILL_WUYONG_TOKENS = {
 
@@ -840,6 +844,17 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
     path_value = str(item.get("path") or "")
 
+    if str(item.get("name") or "") == "wuyong-less-ai-tone":
+        return [f"python3 {path_value}/scripts/selftest.py", f"python3 {path_value}/scripts/lieflat_selftest.py"]
+
+    if str(item.get("name") or "") in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
+        return [f"python3 {path_value}/scripts/selftest.py"]
+
+    if str(item.get("name") or "") == "wuyong-architecture":
+        return [
+            f"python3 -X utf8 -B {path_value}/selftests/platform_validation_selftest.py.source"
+        ]
+
     if str(item.get("name") or "") == "wuyong-task-wizard":
         return [
             f"bash {path_value}/scripts/self-test.sh",
@@ -868,8 +883,8 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
             "python3 scripts/run_chrome_access_selftest.py",
             "python3 scripts/validate_skills.py",
             "python3 scripts/wuyong_skill_versions.py verify",
-            "python3 scripts/validate_skill_capabilities.py",
-            "python3 scripts/build_skill_capability_registry.py --check",
+            "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
+            "python3 scripts/build_skill_capability_registry_source_adapter.py.source --check",
         ]
 
     if (skill_path / "scripts" / "self-test.sh").exists():
@@ -884,7 +899,7 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
 
         return [f"powershell -ExecutionPolicy Bypass -File .\\{path_value}\\scripts\\self-test.ps1"]
 
-    return ["python3 scripts/validate_skill_capabilities.py"]
+    return ["python3 scripts/validate_skill_capabilities_source_adapter.py.source"]
 
 
 
@@ -1630,9 +1645,9 @@ def validate_capabilities(root: Path = ROOT, use_schema: bool = False, use_sync:
 
                 add_problem(problems, "error", rel(root, cap_path), "public skills must set invocation.internal_only=false")
 
-            if name in {"wuyong-task-wizard", "wuyong-task-resume", "wuyong-code-map", "wuyong-business-map", "wuyong-business-knowledge"} and invocation.get("user_entry") is not True:
+            if name in DIRECT_ACTIVATION_ALLOWED and invocation.get("user_entry") is not True:
 
-                add_problem(problems, "error", rel(root, cap_path), "required USER_ENTRY capability must set invocation.user_entry=true")
+                add_problem(problems, "error", rel(root, cap_path), "explicitly activatable capability must set invocation.user_entry=true")
 
             if skill.get("discoverable") is not invocation.get("model_discoverable"):
 
@@ -2260,6 +2275,32 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
 
         skill = capability.get("skill", {}) if isinstance(capability.get("skill"), dict) else {}
 
+        schema_version = capability.get("schema_version")
+
+        invocation = (
+
+            capability.get("invocation", {})
+
+            if schema_version == CURRENT_SCHEMA_VERSION and isinstance(capability.get("invocation"), dict)
+
+            else {}
+
+        )
+
+        registry_invocation = (
+
+            invocation
+
+            if schema_version == CURRENT_SCHEMA_VERSION
+
+            else context_by_skill.get(str(item.get("name") or ""), {}).get(
+
+                "invocation", capability.get("invocation", {})
+
+            )
+
+        )
+
         scheduling = capability.get("scheduling", {}) if isinstance(capability.get("scheduling"), dict) else {}
 
         routing = capability.get("routing", {}) if isinstance(capability.get("routing"), dict) else {}
@@ -2288,9 +2329,17 @@ def build_registry_data(root: Path = ROOT, generated_at: str | None = None) -> d
                 "capability_path": rel(root, cap_path),
                 "direct_activation_allowed": bool(direct_activation.get("allowed", False)),
 
-                "discoverable": bool(skill.get("discoverable", False)),
+                "discoverable": bool(
 
-                "invocation": context_row.get("invocation", capability.get("invocation", {})),
+                    invocation.get("model_discoverable", False)
+
+                    if schema_version == CURRENT_SCHEMA_VERSION
+
+                    else skill.get("discoverable", False)
+
+                ),
+
+                "invocation": registry_invocation,
 
                 "governance": capability.get("governance", {}),
 
