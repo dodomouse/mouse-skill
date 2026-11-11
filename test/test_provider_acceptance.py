@@ -51,7 +51,7 @@ class RequiredResultTests(unittest.TestCase):
         for provider, row in self.lock.items():
             self.providers[provider] = {"id": provider, "active_version": row["version"], "provider_source_revision": row["git_commit"],
                                        "adapter_version": row["adapter_version"], "execution_protocol": "real-fixture-report-only",
-                                       "executable_sha256": "0" * 64, "interpreter_sha256": "" if provider == "xerj" else "1" * 64,
+                                       "executable_sha256": "0" * 64, "interpreter_sha256": "" if provider in {"xerj", "moli"} else "1" * 64,
                                        **({key: "2" * 64 for key in ("library_entry_sha256", "library_interpreter_sha256", "platform_package_manifest_sha256", "platform_launcher_sha256", "platform_cli_entry_sha256", "platform_kernel_sha256")} if provider == "codegraph" else {}), "resolution": "managed", "installation_id": self.installation_id}
             self.put(f"installation/provider-{provider}-receipt.json", {"installation_id": self.installation_id,
                      "provider_id": provider, "lock_digest": self.lock_digest, "provider_version": row["version"],
@@ -172,9 +172,25 @@ class RequiredResultTests(unittest.TestCase):
         persisted = [self.put(f"durable/summary-{i}.json", {"fixture": i}) for i in range(6)]
         xerj = self.make_xerj("durable")
         persisted.extend(xerj.pop("persisted_artifacts"))
+        moli = self.make_moli("durable")
+        persisted.extend(moli.pop("persisted_artifacts"))
         summary = self.put("durable/provider-e2e-summary.json", {"status": "PASS"})
         self.put("provider-e2e.json", {"status": "PASS", "installation_id": self.installation_id, "source_provenance_sha256": self.provenance_hash,
-                 "checks": checks, "persisted_artifacts": persisted, "persisted_summary": summary, "raw_provider_artifacts": str(raw_root), **xerj})
+                 "checks": checks, "persisted_artifacts": persisted, "persisted_summary": summary, "raw_provider_artifacts": str(raw_root), **xerj, **moli})
+
+    def make_moli(self, relative):
+        source, output = self.artifacts / relative / "moli-fixture.html", self.artifacts / relative / "moli-output.md"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text('<p>not-rendered</p><script>["MOLI","JS","READY"].join("-")</script>')
+        output.write_text("MOLI-JS-READY\n")
+        def reference(path):
+            return {"path": path.relative_to(self.artifacts).as_posix(), "bytes": path.stat().st_size, "sha256": acceptance.digest(path.read_bytes())}
+        locked = self.lock["moli"]
+        result = {"schema_version": "wuyong-moli-browser-smoke/v1", "provider": "moli", "status": "PASS", "cleanup": "complete",
+                  "installation_id": self.installation_id, "provider_version": locked["version"], "provider_source_revision": locked["git_commit"],
+                  "adapter_version": locked["adapter_version"], "lock_digest": self.lock_digest, "exit_code": 0,
+                  "background_processes_started": False, "javascript_marker": "MOLI-JS-READY", "source": reference(source), "output": reference(output)}
+        return {"moli_fetch": result, "persisted_artifacts": [self.put(f"{relative}/moli-browser-summary.json", result)]}
 
     def make_xerj(self, relative):
         source = self.artifacts / relative / "source/service.py"
@@ -206,8 +222,10 @@ class RequiredResultTests(unittest.TestCase):
             self.put(f"recovery/runtime/{provider}-{capability}/provider-receipt.json", receipt)
             smoke_checks.append({"provider": provider, "capability": capability, "receipt": receipt, "status": "PASS", "matched_symbol": "execute",
                                  "relative_file": "service.js", "start_line": 1, "checks_passed": 1, "composition_status": "pass"})
+        xerj, moli = self.make_xerj("recovery"), self.make_moli("recovery")
+        persisted = xerj.pop("persisted_artifacts") + moli.pop("persisted_artifacts")
         smoke = self.put("recovery/smoke.json", {"status": "PASS", "installation_id": self.installation_id,
-                         "checks": smoke_checks, **self.make_xerj("recovery")})
+                         "checks": smoke_checks, "persisted_artifacts": persisted, **xerj, **moli})
         identity = self.put("recovery/identity.json", {"installation_id": self.installation_id, "lock_digest": self.lock_digest,
                             "providers": list(self.providers.values()),
                             "skills": {name: {"payload": payload, "root_identity": [1, 2], "root_mode": 0o755, "marker_sha256": "1" * 64} for name, payload in self.payloads.items()},
@@ -265,6 +283,32 @@ class RequiredResultTests(unittest.TestCase):
 
     def test_complete_synthetic_report_is_accepted(self):
         self.assertEqual(self.validate()["status"], "PASS")
+
+    def test_moli_browser_identity_cleanup_and_rendered_evidence_are_required(self):
+        report = self.get("provider-e2e.json")
+        evidence = acceptance.Evidence(self.artifacts, self.provenance)
+        acceptance._moli_browser(report, evidence, self.lock, self.lock_digest)
+        for field, value in (("status", "SKIP"), ("exit_code", 1), ("cleanup", "unknown"),
+                             ("provider_version", "0.0.0"), ("background_processes_started", True)):
+            damaged = copy.deepcopy(report)
+            damaged["moli_fetch"][field] = value
+            with self.subTest(field=field), self.assertRaises(acceptance.AcceptanceError):
+                acceptance._moli_browser(damaged, evidence, self.lock, self.lock_digest)
+        damaged = copy.deepcopy(report)
+        damaged.pop("moli_fetch")
+        with self.assertRaises(acceptance.AcceptanceError):
+            acceptance._moli_browser(damaged, evidence, self.lock, self.lock_digest)
+
+    def test_moli_static_or_forged_output_is_rejected(self):
+        report = self.get("provider-e2e.json")
+        result = report["moli_fetch"]
+        output = self.artifacts / result["output"]["path"]
+        output.write_text("not-rendered\n")
+        result["output"].update({"bytes": output.stat().st_size, "sha256": acceptance.digest(output.read_bytes())})
+        report["persisted_artifacts"] = [row for row in report["persisted_artifacts"] if not row["path"].endswith("moli-browser-summary.json")]
+        report["persisted_artifacts"].append(self.put("durable/moli-browser-summary.json", result))
+        with self.assertRaisesRegex(acceptance.AcceptanceError, "rendered JavaScript"):
+            acceptance._moli_browser(report, acceptance.Evidence(self.artifacts, self.provenance), self.lock, self.lock_digest)
 
     def test_xerj_query_identity_cleanup_and_evidence_are_required(self):
         report = self.get("provider-e2e.json")

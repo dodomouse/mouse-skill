@@ -6,6 +6,8 @@
 必要时至多增加一个结构交叉检查 Provider，不无条件建立三套完整索引。
 
 Provider Hub 是内部运行库，不创建 session、范围、恢复或完成状态。普通任务不联网安装或升级。
+网页读取和 CDP 交互优先 Moli；明确浏览器或现有登录态优先宿主。缺失、失败或不支持时按
+[browser](browser.md) 报告并回退已授权宿主。
 Provider 缺失时保留 Code Map 内建扫描和模型读代码能力，并报告缺失能力；新图缺少 Archify 时直接
 报告不可用，不以其他 renderer 冒充成功。
 
@@ -25,3 +27,5 @@ Diagram Designer，不创建 Provider 品牌 Skill，也不建立第二套任务
 | 定位缺陷 | `REVIEW_TARGETED` / `BUG_HUNT` | Business Map + CodeGraph + Code Map + 运行证据 |
 | 画图 | `DRAW_ARCHITECTURE` / `DRAW_BEHAVIOR` | Architecture/Maps + Diagram Designer + Archify |
 | 架构差异 | `DRAW_ARCHITECTURE_DELTA` | Architecture snapshots + Archify compare |
+
+| 网页读取 / 浏览器交互 | `browser_plan` | 受管 Moli fetch / serve-CDP |

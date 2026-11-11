@@ -56,7 +56,8 @@ CODEGRAPH_INDEX_BRIDGE = (
 CONTRACT_TRANSACTION_ROOT = ROOT / "external-projects"
 
 LEGACY_PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify")
-PROVIDER_IDS = (*LEGACY_PROVIDER_IDS, "xerj")
+PREVIOUS_PROVIDER_IDS = (*LEGACY_PROVIDER_IDS, "xerj")
+PROVIDER_IDS = (*PREVIOUS_PROVIDER_IDS, "moli")
 PROVIDER_GROUP = "code-intelligence"
 MANAGED_DIRECTORY = ".wuyong-third-party"
 RUNTIME_MANIFEST = "provider-runtime.json"
@@ -133,6 +134,13 @@ PROVIDER_SOURCE_CONTRACTS = {
         "ecosystem": "github-archive",
         "package": "archify",
         "artifact_host": "codeload.github.com",
+    },
+    "moli": {
+        "repository": "https://github.com/lexmount/moli",
+        "source_kind": "github-release-archive",
+        "ecosystem": "github-release",
+        "package": "moli",
+        "artifact_host": "github.com",
     },
     "xerj": {
         "repository": "https://github.com/xerj-org/xerj",
@@ -340,6 +348,7 @@ class ProviderSpec:
             "codegraph": "c",
             "archify": "a",
             "xerj": "x",
+            "moli": "m",
         }.get(self.provider_id, self.provider_id[:8])
 
 
@@ -2014,6 +2023,53 @@ def _validate_xerj_artifacts(row: dict[str, Any]) -> None:
         raise ProviderError("xerj: release matrix/default artifact identity is inconsistent")
 
 
+def _validate_moli_artifacts(row: dict[str, Any]) -> None:
+    """Bind every supported Moli binary to its reviewed GitHub release asset."""
+    variants = row.get("platform_artifacts")
+    targets = {
+        ("macos", "arm64"): "aarch64-apple-darwin",
+        ("macos", "x86_64"): "x86_64-apple-darwin",
+        ("linux", "arm64"): "aarch64-unknown-linux-gnu",
+        ("linux", "x86_64"): "x86_64-unknown-linux-gnu",
+        ("windows", "arm64"): "aarch64-pc-windows-msvc",
+        ("windows", "x86_64"): "x86_64-pc-windows-msvc",
+    }
+    if not isinstance(variants, list) or len(variants) != len(targets):
+        raise ProviderError("moli: a complete six-platform release artifact matrix is required")
+    version = str(row.get("version") or "")
+    if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version)
+            or row.get("git_ref") != "v" + version
+            or not re.fullmatch(r"[0-9a-f]{40}", str(row.get("git_commit") or ""))):
+        raise ProviderError("moli: release version/tag and committed source identity are required")
+    seen: set[tuple[str, str]] = set()
+    identity_keys = ("artifact_filename", "artifact_url_or_registry_identity", "artifact_sha256_or_registry_integrity", "artifact_size_bytes")
+    default_matches = False
+    for variant in variants:
+        if not isinstance(variant, dict):
+            raise ProviderError("moli: platform artifact row is malformed")
+        key = (str(variant.get("platform") or ""), str(variant.get("architecture") or ""))
+        target = targets.get(key)
+        extension = ".zip" if key[0] == "windows" else ".tar.gz"
+        filename = f"moli-{target}{extension}"
+        executable = "moli.exe" if key[0] == "windows" else "moli"
+        relative = str(variant.get("executable_relative_path") or "")
+        if (target is None or key in seen or variant.get("target") != target
+                or variant.get("artifact_filename") != filename
+                or variant.get("artifact_url_or_registry_identity") != f"https://github.com/lexmount/moli/releases/download/v{version}/{filename}"
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(variant.get("artifact_sha256_or_registry_integrity") or ""))
+                or type(variant.get("artifact_size_bytes")) is not int
+                or not 0 < variant["artifact_size_bytes"] <= MAX_DOWNLOAD_BYTES
+                or relative not in {executable, f"moli-v{version}-{target}/{executable}"}
+                or not re.fullmatch(r"[0-9a-f]{64}", str(variant.get("executable_sha256") or ""))
+                or type(variant.get("executable_size_bytes")) is not int
+                or not 0 < variant["executable_size_bytes"] <= MAX_ARCHIVE_BYTES):
+            raise ProviderError(f"moli: invalid locked release artifact for {key[0]}/{key[1]}")
+        seen.add(key)
+        default_matches |= all(row.get(field) == variant.get(field) for field in identity_keys)
+    if seen != set(targets) or not default_matches:
+        raise ProviderError("moli: release matrix/default artifact identity is inconsistent")
+
+
 def validate_contracts(
     catalog: dict[str, Any], lock: dict[str, Any], compatibility: dict[str, Any],
     *, required_provider_ids: tuple[str, ...] = PROVIDER_IDS,
@@ -2102,6 +2158,8 @@ def validate_contracts(
             raise ProviderError(f"{provider_id}: Lock source/artifact identity mismatch")
         if provider_id == "xerj":
             _validate_xerj_artifacts(lock_row)
+        elif provider_id == "moli":
+            _validate_moli_artifacts(lock_row)
         if str(compatible.get("status") or "") not in {"supported", "active", "pass"}:
             raise ProviderError(f"{provider_id}: active lock is not supported by Compatibility Matrix")
         locked_version = str(lock_row.get("version") or "")
@@ -2660,6 +2718,9 @@ def _run_bounded(
                 thread.join(timeout=1)
         if any(thread.is_alive() for thread in threads):
             raise ProviderError("contained Provider output pipes remained open after tree termination")
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
     result = CommandResult(
         returncode,
         bytes(buffers["stdout"]).decode("utf-8", errors="replace"),
@@ -2941,6 +3002,7 @@ def _windows_relative_path_budget(
         "codegraph": len("node_modules/@colbymchenry/codegraph-win32-x64/lib/kernel/codegraph-kernel.node"),
         "archify": len("benchmarks/ordinary-model-floor/results/2026-07-26-pi-three-models-quality-first.json"),
         "xerj": len("bin/xerj.exe"),
+        "moli": len("licenses/Chromium-BSD-3-Clause.txt"),
     }
     if prepared_root is not None:
         for spec in specs:
@@ -3169,6 +3231,33 @@ def _archive_provider(
     extracted = work_root / "extracted"
     files, total = _extract_archive(artifact, extracted)
     package_root = _single_package_root(extracted)
+    if spec.provider_id == "moli":
+        locked = _artifact_identity(spec)
+        binary = _assert_within(extracted / str(locked["executable_relative_path"]), extracted, "Moli release executable")
+        if (not binary.is_file() or _is_indirect(binary)
+                or binary.stat().st_size != locked["executable_size_bytes"]
+                or _file_sha256(binary) != locked["executable_sha256"]):
+            raise ProviderError("moli: locked release executable identity mismatch")
+        # Preserve the complete reviewed distribution, including adjacent
+        # resources and third-party notices, rather than selecting one binary.
+        for name in ("LICENSE-APACHE", "LICENSE-MIT", "README.md", "license-metadata.json", "RELEASING.md"):
+            required = binary.parent / name
+            if not required.is_file() or _is_indirect(required):
+                raise ProviderError(f"moli: release must retain {name}")
+        if not (binary.parent / "licenses").is_dir() or _is_indirect(binary.parent / "licenses"):
+            raise ProviderError("moli: release must retain third-party license notices")
+        _safe_copy_tree(binary.parent, payload)
+        executable = payload / binary.name
+        if os.name != "nt":
+            executable.chmod(0o755)
+        return executable, None, {
+            "archive_files": files, "archive_bytes": total,
+            "release_target": locked["target"],
+            "executable_sha256": locked["executable_sha256"],
+            "executable_size_bytes": locked["executable_size_bytes"],
+            "artifact_sha256": _file_sha256(artifact),
+            "distribution_resources": "complete-reviewed-release-tree",
+        }
     if spec.provider_id == "xerj":
         locked = _artifact_identity(spec)
         binary = _assert_within(extracted / str(locked["executable_relative_path"]), extracted, "XERJ release executable")
@@ -3532,7 +3621,7 @@ def _provider_argv(staged: StagedProvider, action: str) -> list[str]:
     fixture = staged.payload_root / "provider-package.json"
     if fixture.is_file():
         return [*prefix, action, staged.spec.provider_id]
-    if staged.spec.provider_id in {"graphify", "code-review-graph", "codegraph", "xerj"}:
+    if staged.spec.provider_id in {"graphify", "code-review-graph", "codegraph", "xerj", "moli"}:
         return [*prefix, "--version"] if action == "version" else [*prefix, "--help"]
     # Archify has no public --version flag.  Its exact version is
     # already verified from the locked package.json during staging; both
@@ -3945,6 +4034,19 @@ def _verify_capability_fixture(
             process_started=process_started,
             process_closed=process_closed,
         )
+
+    if staged.spec.provider_id == "moli":
+        source = workspace / "browser-fixture.html"
+        source.write_text(
+            '<!doctype html><title>Moli install fixture</title><p id="ready">pending</p>'
+            '<script>document.getElementById("ready").textContent="moli-js-ready"</script>',
+            encoding="utf-8",
+        )
+        result = invoke("fixture-js-fetch", [*prefix, "fetch", "--dump", "markdown", "--wait-until", "done", "data:text/html," + urllib.parse.quote(source.read_text(encoding="utf-8"), safe="")])
+        if not prepared_fixture and "moli-js-ready" not in result.stdout:
+            raise ProviderError("moli: browser fixture did not execute JavaScript")
+        return {"capabilities": ["browser-fetch"], "javascript_execution_verified": not prepared_fixture,
+                "prepared_fixture": prepared_fixture, "persistent_service": False}
 
     if staged.spec.provider_id == "xerj":
         result = invoke("fixture-autoindex-cli-contract", [*prefix, "autoindex", "--help", "--disable-feedback"])
@@ -4782,7 +4884,7 @@ def _generation_provider_ids(runtime: dict[str, Any]) -> tuple[str, ...]:
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ProviderError("managed generation Provider inventory is malformed")
     ids = tuple(str(row.get("id") or "") for row in rows)
-    if ids not in {PROVIDER_IDS, LEGACY_PROVIDER_IDS}:
+    if ids not in {PROVIDER_IDS, PREVIOUS_PROVIDER_IDS, LEGACY_PROVIDER_IDS}:
         raise ProviderError("managed generation does not contain a recognized complete Provider group")
     return ids
 
@@ -5053,7 +5155,7 @@ def _previous_snapshot_recovery_identity(
     if (
         not isinstance(providers, list)
         or any(not isinstance(row, dict) for row in providers)
-        or tuple(row.get("id") for row in providers) not in {PROVIDER_IDS, LEGACY_PROVIDER_IDS}
+        or tuple(row.get("id") for row in providers) not in {PROVIDER_IDS, PREVIOUS_PROVIDER_IDS, LEGACY_PROVIDER_IDS}
     ):
         raise ProviderError("previous snapshot recovery Provider claims are malformed")
     for row in providers:
@@ -6782,7 +6884,7 @@ class InstallTransaction(_LegacyCoordinatorMethods):
                 "public Skill set must match the canonical version registry without duplicates "
                 f"and include wuyong-code-review: {sorted(installed_names)}"
             )
-        forbidden = {"wuyong-graphify", "wuyong-codegraph", "wuyong-code-review-graph", "wuyong-archify", "wuyong-xerj"}
+        forbidden = {"wuyong-graphify", "wuyong-codegraph", "wuyong-code-review-graph", "wuyong-archify", "wuyong-xerj", "wuyong-moli"}
         if installed_names & forbidden:
             raise ProviderError("Provider brands leaked into the public Skill Registry")
         for name in installed_names:
@@ -12767,8 +12869,8 @@ def historical_rollback(args: argparse.Namespace) -> dict[str, Any]:
     )
     if tuple(row["id"] for row in previous["providers"]) != tuple(row["id"] for row in active["providers"]):
         raise ProviderError(
-            "unsupported_provider_set_migration: historical rollback across the four-to-five "
-            "Provider migration is unsupported; the current installation and retained snapshot are unchanged"
+            "unsupported_provider_set_migration: historical rollback across Provider sets "
+            "is unsupported; the current installation and retained snapshot are unchanged"
         )
     preserved_retained = _retained_restore_abandoned_directories(
         target_root / MANAGED_DIRECTORY
@@ -12877,15 +12979,16 @@ def lifecycle_action(args: argparse.Namespace) -> dict[str, Any]:
                     raise ProviderError("codegraph: upstream metadata exceeds the response limit")
                 latest = str(json.loads(raw.decode("utf-8"))["dist-tags"]["latest"])
                 identity = latest
-            elif spec.provider_id == "xerj":
-                url = "https://api.github.com/repos/xerj-org/xerj/releases/latest"
+            elif spec.provider_id in {"xerj", "moli"}:
+                repository = "xerj-org/xerj" if spec.provider_id == "xerj" else "lexmount/moli"
+                url = f"https://api.github.com/repos/{repository}/releases/latest"
                 with urllib.request.urlopen(
                     urllib.request.Request(url, headers={"User-Agent": "mouse-skill-provider-manager/1"}),
                     timeout=30,
                 ) as response:
                     raw = response.read(4 * 1024 * 1024 + 1)
                 if len(raw) > 4 * 1024 * 1024:
-                    raise ProviderError("xerj: upstream metadata exceeds the response limit")
+                    raise ProviderError(f"{spec.provider_id}: upstream metadata exceeds the response limit")
                 latest = str(json.loads(raw.decode("utf-8"))["tag_name"])
                 identity = latest.removeprefix("v")
             else:

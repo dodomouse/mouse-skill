@@ -93,7 +93,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
-仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。五个 Provider 全部成功后，才从公开版本注册表安装 10 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 12 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
 
@@ -106,12 +106,15 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 | CodeGraph | `1.6.2` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
 | Archify | `3.2.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
 | xerj | `1.0.0-rc.100` | [xerj-org/xerj](https://github.com/xerj-org/xerj) | 按系统和架构安装固定原生二进制，无需 Rust 工具链 |
+| Moli | `1.1.23` | [lexmount/moli](https://github.com/lexmount/moli) | 固定原生无头浏览器；网页读取和 CDP 服务，无需 Rust 工具链 |
 
 运行时统一位于 `<SkillInstallRoot>/.wuyong-third-party/`：Graphify、code-review-graph 和 CodeGraph 使用内容身份派生的短物理目录名，完整版本与来源身份保存在运行清单和回执中；Archify 继续兼容已有 `.wuyong-third-party/archify` 位置。Windows 深路径实装的前置预算记录为 286 字符，提交后的受管树实测最长路径为 266 字符；安装器采用 288 字符的互操作上限，并在写入目标前核算最终目录和事务目录，超出时要求改用更短的 Skill 安装根。安装不会写入全局 Python、Node.js 或 npm 环境，也不会修改 `PATH`、Shell 配置、上游 Skill、MCP 配置、Hook 或后台进程。
 
 xerj 随标准安装交付。Wizard 在工程分析、实现、故障定位和审查需要本地检索时按需调用它。运行限定在当前工作区与任务产物目录，使用短生命周期的本地服务。缺失或失败时报告原因并回退原生搜索；普通任务不会联网补装。来源与限制见 [xerj 接入说明](external-projects/providers/xerj.md)。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述五个固定版本的配套软件、必需的 CLI-Anything 和 10 个公开技能。
+Moli 随标准安装交付，Wizard 需要浏览器时优先使用其 `fetch` 或 `serve`/CDP。明确指定的浏览器和已有登录态优先；缺失、失败或协议不支持时报告原因，再回退已授权的宿主浏览器。普通任务不联网补装。见 [Moli 接入说明](external-projects/providers/moli.md)。
+
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述六个固定版本的配套软件、必需的 CLI-Anything 和 12 个公开技能。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 

@@ -1,0 +1,16 @@
+{
+  "schema_version": "wuyong-provider-fixture-set/v1",
+  "provider_id": "moli",
+  "provider_version": "1.1.23",
+  "adapter_version": "1.0.0",
+  "network_policy": "offline",
+  "scenarios": [
+    "version-handshake",
+    "release-artifact-identity",
+    "archive-integrity-and-traversal",
+    "native-version-and-help",
+    "javascript-data-url-fetch",
+    "owned-cdp-process-cleanup"
+  ],
+  "source_fixture": "external-projects/fixtures/moli/v1/browser-fixture.html"
+}

@@ -35,6 +35,7 @@ REQUIRED_PROVIDER_IDS = {
     "codegraph",
     "archify",
     "xerj",
+    "moli",
 }
 FORBIDDEN_COMMAND_KEYS = {
     "install_command",
@@ -516,7 +517,7 @@ def validate_payloads(
         problems.append(f"catalog is missing required providers: {missing_required}")
     profile_ids = catalog.get("required_profiles", {}).get("code-intelligence")
     if not isinstance(profile_ids, list) or set(profile_ids) != REQUIRED_PROVIDER_IDS:
-        problems.append("code-intelligence profile must contain exactly the five required providers")
+        problems.append("code-intelligence profile must contain exactly the required providers")
 
     if catalog_items.keys() != lock_items.keys():
         problems.append("catalog and active lock provider ids differ")
@@ -537,6 +538,13 @@ def validate_payloads(
                 problems.append(f"{location}.{field} must be a non-empty unique array")
         if item.get("default_background_policy") != "forbidden":
             problems.append(f"{location} must forbid background processes by default")
+        if provider_id == "moli" and (
+            item.get("runtime_kind") != "verified-native-binary"
+            or item.get("language_runtime") != "native"
+            or item.get("default_network_policy") != "task-authorized-urls"
+            or item.get("capabilities") != ["browser-fetch", "browser-cdp"]
+        ):
+            problems.append(f"{location} must use the task-authorized native browser contract")
         if provider_id == "xerj" and (
             item.get("runtime_kind") != "verified-native-binary"
             or item.get("language_runtime") != "native"
@@ -594,6 +602,12 @@ def validate_payloads(
                 problems.append(
                     f"{location}.dependency_lock must use the audited upstream package lock"
                 )
+            if provider_id == "moli" and (
+                dependency_kind != "upstream-cargo-lock"
+                or dependency_lock.get("runtime_dependency_installation") is not False
+                or dependency_lock.get("upstream_repository_path") != "Cargo.lock"
+            ):
+                problems.append(f"{location}.dependency_lock must retain the audited Cargo lock without runtime dependency installation")
             if provider_id == "xerj" and (
                 dependency_kind != "upstream-cargo-lock"
                 or dependency_lock.get("runtime_dependency_installation") is not False
@@ -806,7 +820,7 @@ def validate_payloads(
             problems.append(f"{location} does not match the active locked version")
         if item.get("adapter_version") != locked.get("adapter_version"):
             problems.append(f"{location} does not match the active adapter version")
-        if provider_id == "xerj" and item.get("runtime") != {"native": "platform-binary"}:
+        if provider_id in {"xerj", "moli"} and item.get("runtime") != {"native": "platform-binary"}:
             problems.append(f"{location} must use the native platform-binary runtime")
         catalog_capabilities = set(catalog_item.get("capabilities", []))
         matrix_capabilities = set(item.get("supported_capabilities", []))
@@ -855,6 +869,16 @@ def validate_payloads(
 
     if "xerj" in catalog_items and "xerj" in lock_items and "xerj" in matrix_items:
         validate_xerj_metadata(catalog, lock, matrix, problems)
+    if "moli" in catalog_items and "moli" in lock_items and "moli" in matrix_items:
+        original_path = list(sys.path)
+        try:
+            sys.path.insert(0, str(ROOT / "scripts"))
+            import provider_manager
+            provider_manager.validate_contracts(catalog, lock, matrix, required_provider_ids=("moli",))
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            problems.append(f"moli canonical installation contract is invalid: {exc}")
+        finally:
+            sys.path[:] = original_path
     if check_paths:
         validate_graphify_document_fixture(problems)
 
@@ -1103,6 +1127,22 @@ def run_selftest() -> int:
         if not any("xerj canonical installation contract is invalid" in problem for problem in problems):
             failures.append(f"xerj-{name}: malformed release artifact was not rejected: {problems}")
 
+    moli_mutations = (
+        ("missing-platform", lambda row: row["platform_artifacts"].pop()),
+        ("duplicate-platform", lambda row: row["platform_artifacts"].__setitem__(1, copy.deepcopy(row["platform_artifacts"][0]))),
+        ("untrusted-release-host", lambda row: row["platform_artifacts"][0].__setitem__("artifact_url_or_registry_identity", "https://example.invalid/moli.tar.gz")),
+        ("missing-executable-digest", lambda row: row["platform_artifacts"][0].pop("executable_sha256")),
+        ("escaping-executable", lambda row: row["platform_artifacts"][0].__setitem__("executable_relative_path", "../moli")),
+        ("unbound-default", lambda row: row.__setitem__("artifact_sha256_or_registry_integrity", "sha256:" + "0" * 64)),
+    )
+    for name, mutate in moli_mutations:
+        candidate_lock = copy.deepcopy(lock)
+        mutate(next(row for row in candidate_lock["providers"] if row["id"] == "moli"))
+        problems = []
+        validate_payloads(copy.deepcopy(catalog), candidate_lock, copy.deepcopy(matrix), problems, check_paths=False)
+        if not any("moli canonical installation contract is invalid" in problem for problem in problems):
+            failures.append(f"moli-{name}: malformed release artifact was not rejected: {problems}")
+
     crg_build_mutations = (
         ("missing-contract", lambda row: row.pop("build_dependencies")),
         ("empty-contract", lambda row: row["build_dependencies"].clear()),
@@ -1180,7 +1220,7 @@ def run_selftest() -> int:
 
     result = {
         "status": "PASS" if not failures else "FAIL",
-        "cases": len(cases) + len(xerj_mutations) + len(crg_build_mutations) + 5,
+        "cases": len(cases) + len(xerj_mutations) + len(moli_mutations) + len(crg_build_mutations) + 5,
         "problems": failures,
     }
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

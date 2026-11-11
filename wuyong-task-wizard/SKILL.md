@@ -114,6 +114,7 @@ Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-ac
 工程分析、实现、故障定位或审查需要本地代码检索时，按路由的 `local_search_plan` 自动使用
 [`本地检索`](./references/local-search.md)；只调用安装时核对的 xerj，限制索引范围和运行预算。
 检索失败或工具缺失时报告缺口并回退原生搜索，不联网补装，不把候选结果当作地图事实或验收证据。
+需要浏览器时优先使用安装时核对的 Moli 无头 fetch/CDP，按需读[浏览器](./references/browser.md)并执行真实任务；明确浏览器和已有登录态优先，缺失、失败或不支持时报告并回退已授权宿主。普通任务不补装，握手、错误页和空壳不算成功。
 
 Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；通用 Wizard Session Store 不构成 admission。见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 

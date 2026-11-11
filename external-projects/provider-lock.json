@@ -1,6 +1,6 @@
 {
-  "activated_at": "2026-11-05T11:49:25+08:00",
-  "lock_revision": "2026-11-05.2",
+  "activated_at": "2026-11-11T11:33:51+08:00",
+  "lock_revision": "2026-11-11.1",
   "providers": [
     {
       "activated_at": "2026-11-05T10:32:23+08:00",
@@ -311,6 +311,120 @@
       },
       "activated_at": "2026-11-05T10:31:43+08:00",
       "audit_reference": "external-projects/providers/xerj.md"
+    },
+    {
+      "id": "moli",
+      "version": "1.1.23",
+      "source_repository": "https://github.com/lexmount/moli",
+      "git_ref": "v1.1.23",
+      "git_commit": "ee0652d2abd269415858ee56a8f36344c6c90c4c",
+      "git_tree": "a86d7b52925a9de686298cea762b74af86579ecc",
+      "artifact_kind": "github-release-archive",
+      "artifact_filename": "moli-aarch64-apple-darwin.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-apple-darwin.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:74b4076f62db49e9a10b77b46b67e3c360f0408476acac4def29e679b1838fe8",
+      "artifact_size_bytes": 41558744,
+      "platform_artifacts": [
+        {
+          "platform": "macos",
+          "architecture": "arm64",
+          "target": "aarch64-apple-darwin",
+          "artifact_filename": "moli-aarch64-apple-darwin.tar.gz",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-apple-darwin.tar.gz",
+          "artifact_sha256_or_registry_integrity": "sha256:74b4076f62db49e9a10b77b46b67e3c360f0408476acac4def29e679b1838fe8",
+          "artifact_size_bytes": 41558744,
+          "executable_relative_path": "moli-v1.1.23-aarch64-apple-darwin/moli",
+          "executable_sha256": "8eb6b67db9f7394e5fb218a3a9e174a93f35fe28f72ae1d42e685c1a375dcf08",
+          "executable_size_bytes": 99171536
+        },
+        {
+          "platform": "windows",
+          "architecture": "arm64",
+          "target": "aarch64-pc-windows-msvc",
+          "artifact_filename": "moli-aarch64-pc-windows-msvc.zip",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-pc-windows-msvc.zip",
+          "artifact_sha256_or_registry_integrity": "sha256:04d6f74d6290313b052923d6f20b2c2f7cd431bb7b138f174216c2ba8301e4bb",
+          "artifact_size_bytes": 42805364,
+          "executable_relative_path": "moli-v1.1.23-aarch64-pc-windows-msvc/moli.exe",
+          "executable_sha256": "225da08ca4177445cb184d3964f4e06f9a348d6dcc1d15fffebacff9400bb2b8",
+          "executable_size_bytes": 97320960
+        },
+        {
+          "platform": "linux",
+          "architecture": "arm64",
+          "target": "aarch64-unknown-linux-gnu",
+          "artifact_filename": "moli-aarch64-unknown-linux-gnu.tar.gz",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-unknown-linux-gnu.tar.gz",
+          "artifact_sha256_or_registry_integrity": "sha256:4239cc212bbf553d34779384748c2b03a8702cc3a5010b49e20f2edd377fc4c7",
+          "artifact_size_bytes": 44378156,
+          "executable_relative_path": "moli-v1.1.23-aarch64-unknown-linux-gnu/moli",
+          "executable_sha256": "6c6106e11d7ebe35e5d6170daf925fe7020250bba390acf63ad6038b5b5a312e",
+          "executable_size_bytes": 109442544
+        },
+        {
+          "platform": "macos",
+          "architecture": "x86_64",
+          "target": "x86_64-apple-darwin",
+          "artifact_filename": "moli-x86_64-apple-darwin.tar.gz",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-apple-darwin.tar.gz",
+          "artifact_sha256_or_registry_integrity": "sha256:90264a027e56474038adf3339e4721e28ef240fc30a99b86ad84598f60a729d7",
+          "artifact_size_bytes": 45446391,
+          "executable_relative_path": "moli-v1.1.23-x86_64-apple-darwin/moli",
+          "executable_sha256": "a4aaa31ec1c33fbecac247d7fb5e52173ccca5494a8c986417a4c4b6b0b6d920",
+          "executable_size_bytes": 110049712
+        },
+        {
+          "platform": "windows",
+          "architecture": "x86_64",
+          "target": "x86_64-pc-windows-msvc",
+          "artifact_filename": "moli-x86_64-pc-windows-msvc.zip",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-pc-windows-msvc.zip",
+          "artifact_sha256_or_registry_integrity": "sha256:674652caf89c217c28d988e8eac6e63b4b3991a8dc829124618ead374da11c26",
+          "artifact_size_bytes": 44979157,
+          "executable_relative_path": "moli-v1.1.23-x86_64-pc-windows-msvc/moli.exe",
+          "executable_sha256": "a63c1e4cc39e26ee34aea1a4fdc03a4b916f6c41cb5fefdddac50072d94dd970",
+          "executable_size_bytes": 110021120
+        },
+        {
+          "platform": "linux",
+          "architecture": "x86_64",
+          "target": "x86_64-unknown-linux-gnu",
+          "artifact_filename": "moli-x86_64-unknown-linux-gnu.tar.gz",
+          "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-unknown-linux-gnu.tar.gz",
+          "artifact_sha256_or_registry_integrity": "sha256:df360c04e567ce2e56a8391a03dc677d794465848b5821f944d2de10f3f1f430",
+          "artifact_size_bytes": 45237445,
+          "executable_relative_path": "moli-v1.1.23-x86_64-unknown-linux-gnu/moli",
+          "executable_sha256": "109bf352cd1ec2683cbe5a35995d571f111f9578956c853d784e69557e0d7726",
+          "executable_size_bytes": 111579728
+        }
+      ],
+      "dependency_lock": {
+        "kind": "upstream-cargo-lock",
+        "repository_path": "external-projects/locks/moli/Cargo.lock",
+        "sha256": "dd2343ec845773c7984adb245df06a3c07de3e639761c1a26c83e6a04b2b750c",
+        "git_blob": "30ac628b8f561821e36e8b32dc8899d67f5eedc8",
+        "upstream_repository_path": "Cargo.lock",
+        "frozen_mode_required": true,
+        "runtime_dependency_installation": false
+      },
+      "adapter_version": "1.0.0",
+      "supported_platforms": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "supported_architectures": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime_constraints": {
+        "native": "platform-binary",
+        "global_install": false,
+        "managed_binary": true,
+        "source_build": false
+      },
+      "activated_at": "2026-11-11T11:33:51+08:00",
+      "audit_reference": "external-projects/providers/moli.md"
     }
   ],
   "schema_version": "wuyong-provider-lock/v1"

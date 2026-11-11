@@ -200,8 +200,38 @@
       ],
       "fixture_set": "external-projects/fixtures/xerj/v1/fixture-set.json",
       "status": "supported"
+    },
+    {
+      "provider_id": "moli",
+      "provider_version_or_range": "1.1.23",
+      "adapter_version": "1.0.0",
+      "mouse_skill_version_or_range": ">=4.35.0 <5.0.0",
+      "platform": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "architecture": [
+        "x86_64",
+        "arm64"
+      ],
+      "runtime": {
+        "native": "platform-binary"
+      },
+      "supported_capabilities": [
+        "browser-fetch",
+        "browser-cdp"
+      ],
+      "known_limitations": [
+        "GNU Linux binaries require a compatible glibc host; musl-only platforms are unsupported",
+        "Moli does not provide a GUI or all Chrome rendering, media and CDP paths",
+        "all six archive identities are audited; binary execution is verified separately on each host",
+        "browser traffic and session state remain subject to current task authorization"
+      ],
+      "fixture_set": "external-projects/fixtures/moli/v1/fixture-set.json",
+      "status": "supported"
     }
   ],
-  "matrix_revision": "2026-11-05.1",
+  "matrix_revision": "2026-11-11.1",
   "schema_version": "wuyong-provider-compatibility-matrix/v1"
 }

@@ -5,7 +5,7 @@
   "required": ["schema_version", "provider_id", "capability", "workspace_root", "scope", "limits", "network_policy", "background_policy", "artifact_root"],
   "properties": {
     "schema_version": {"const": "wuyong-provider-request/v1"},
-    "provider_id": {"enum": ["graphify", "code-review-graph", "codegraph", "archify", "xerj"]},
+    "provider_id": {"enum": ["graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli"]},
     "capability": {"type": "string", "minLength": 1},
     "workspace_root": {"type": "string", "minLength": 1},
     "revision": {"type": "object", "properties": {"base": {"type": "string"}, "head": {"type": "string"}}, "additionalProperties": false},

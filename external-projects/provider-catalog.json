@@ -1,13 +1,14 @@
 {
   "schema_version": "wuyong-provider-catalog/v1",
-  "catalog_revision": "2026-10-18.1",
+  "catalog_revision": "2026-11-11.1",
   "required_profiles": {
     "code-intelligence": [
       "graphify",
       "code-review-graph",
       "codegraph",
       "archify",
-      "xerj"
+      "xerj",
+      "moli"
     ]
   },
   "providers": [
@@ -248,6 +249,43 @@
       "telemetry_policy": "adapter selects lexical mode with no model download, inherited credentials or remote endpoint; upstream feedback, sharing and corpus download commands are not invoked",
       "update_check_policy": "fixed release only; manual upstream review is separate from installation and runtime",
       "adapter_id": "xerj"
+    },
+    {
+      "id": "moli",
+      "display_name": "Moli",
+      "category": "headless-browser-provider",
+      "official_urls": [
+        "https://github.com/lexmount/moli"
+      ],
+      "source_kind": "github-release-archive",
+      "package_identity": {
+        "ecosystem": "github-release",
+        "name": "moli",
+        "manifest_path": "Cargo.toml"
+      },
+      "license": "Apache-2.0 OR MIT",
+      "capabilities": [
+        "browser-fetch",
+        "browser-cdp"
+      ],
+      "required_profiles": [
+        "code-intelligence"
+      ],
+      "runtime_kind": "verified-native-binary",
+      "executable_identity": {
+        "kind": "native-binary",
+        "name": "moli",
+        "relative_entry": "moli",
+        "windows_relative_entry": "moli.exe"
+      },
+      "language_runtime": "native",
+      "minimum_runtime_version": "platform-binary",
+      "default_network_policy": "task-authorized-urls",
+      "default_background_policy": "forbidden",
+      "state_path_policy": "task-owned profile, cache and outputs under the current workspace artifact root; CDP binds loopback and the task closes owned processes",
+      "telemetry_policy": "fixed release; no upstream installer, skill bootstrap, update or feedback command is invoked; page traffic remains subject to task authorization",
+      "update_check_policy": "fixed release only; check-upstream reports candidates without activation",
+      "adapter_id": "moli"
     }
   ]
 }

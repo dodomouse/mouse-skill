@@ -26,7 +26,7 @@ import provider_e2e as e2e
 import provider_manager as manager
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
+PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli")
 OUTPUT_LIMIT = 8 * 1024 * 1024
 
 
@@ -248,7 +248,7 @@ def _restoration_inode_changes(before: dict[str, Any], after: dict[str, Any], *,
 
 
 def _smoke(install_root: Path, root: Path, relative: str) -> dict[str, Any]:
-    """Real installed runtimes: CodeGraph, Archify and bounded XERJ retrieval."""
+    """Real installed CodeGraph, Archify, XERJ and Moli browser execution."""
     require(os.environ.get("WUYONG_PROVIDER_TEST_MODE") != "1", "recovery smoke refuses fixture test mode")
     hub = e2e._installed_hub(install_root)
     resolver = e2e._load(hub, "provider_resolver.py", "_real_recovery_resolver")
@@ -295,8 +295,11 @@ def _smoke(install_root: Path, root: Path, relative: str) -> dict[str, Any]:
                     and row.get("authority") == "retrieval-candidate" for row in xerj.get("passages", [])),
             "recovered XERJ search or owned process cleanup failed")
     persisted = _write(root, f"{relative}/xerj-search-summary.json", xerj)
+    moli = e2e._moli_fetch_smoke(install_root, resolver, workspace, artifacts)
+    moli_persisted = _write(root, f"{relative}/moli-browser-summary.json", moli)
     return {"status": "PASS", "installation_id": installation_id, "installed_hub": str(hub), "checks": checks,
-            "xerj_search": xerj, "xerj_source_root": str(workspace), "persisted_artifacts": [persisted]}
+            "xerj_search": xerj, "xerj_source_root": str(workspace), "moli_fetch": moli,
+            "persisted_artifacts": [persisted, moli_persisted]}
 
 
 def _usable(install_root: Path, root: Path, name: str, environment: dict[str, str]) -> dict[str, Any]:

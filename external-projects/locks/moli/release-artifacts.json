@@ -1,0 +1,353 @@
+{
+  "schema_version": "wuyong-moli-release-artifacts/v1",
+  "provider_id": "moli",
+  "version": "1.1.23",
+  "source_repository": "https://github.com/lexmount/moli",
+  "git_ref": "v1.1.23",
+  "git_commit": "ee0652d2abd269415858ee56a8f36344c6c90c4c",
+  "git_tree": "a86d7b52925a9de686298cea762b74af86579ecc",
+  "release_published_at": "2026-11-09T17:24:47Z",
+  "audited_at": "2026-11-11T11:33:51+08:00",
+  "platform_artifacts": [
+    {
+      "platform": "macos",
+      "architecture": "arm64",
+      "target": "aarch64-apple-darwin",
+      "artifact_filename": "moli-aarch64-apple-darwin.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-apple-darwin.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:74b4076f62db49e9a10b77b46b67e3c360f0408476acac4def29e679b1838fe8",
+      "artifact_size_bytes": 41558744,
+      "executable_relative_path": "moli-v1.1.23-aarch64-apple-darwin/moli",
+      "executable_sha256": "8eb6b67db9f7394e5fb218a3a9e174a93f35fe28f72ae1d42e685c1a375dcf08",
+      "executable_size_bytes": 99171536,
+      "archive_file_count": 9,
+      "expanded_bytes": 99207138,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "b5cdae7da53284a73a5b2c76591c9d272ad236dcb6e1330d0f70f97bafa0b948",
+          "bytes": 1074
+        },
+        {
+          "path": "README.md",
+          "sha256": "c159f5830374b5bde9bc615c700f08f7fe1ce39983c35aedb6a9d4e1bed54436",
+          "bytes": 17799
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "4ae46f6966d385c7ab0ffd09b3bc0e19a6f999382ee7014512204c6f72051320",
+          "bytes": 3640
+        },
+        {
+          "path": "VERSION",
+          "sha256": "b07bb892d144e091a2e472e8c6b03b9635543840bbc61f8ababda8ee9cee2627",
+          "bytes": 7
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "ca028237546876bd4ca633f1f8d71f12629e80ee95787cba465ef7ab15f6e2ba",
+          "bytes": 100
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+          "bytes": 1536
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "0967977ac7278caa64ddd9369e831f4edc7baaca60b35efdfa9edb1e328455d2",
+          "bytes": 89
+        }
+      ]
+    },
+    {
+      "platform": "windows",
+      "architecture": "arm64",
+      "target": "aarch64-pc-windows-msvc",
+      "artifact_filename": "moli-aarch64-pc-windows-msvc.zip",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-pc-windows-msvc.zip",
+      "artifact_sha256_or_registry_integrity": "sha256:04d6f74d6290313b052923d6f20b2c2f7cd431bb7b138f174216c2ba8301e4bb",
+      "artifact_size_bytes": 42805364,
+      "executable_relative_path": "moli-v1.1.23-aarch64-pc-windows-msvc/moli.exe",
+      "executable_sha256": "225da08ca4177445cb184d3964f4e06f9a348d6dcc1d15fffebacff9400bb2b8",
+      "executable_size_bytes": 97320960,
+      "archive_file_count": 9,
+      "expanded_bytes": 97357313,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "bytes": 11558
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "a32ff5f8331c4ae1b635c4b9269c6f992e0680fbbf91a7b132b2d69dda18b8b8",
+          "bytes": 1095
+        },
+        {
+          "path": "README.md",
+          "sha256": "87f905e532d65b9a427012bfdc85f77b9d59f0cb00422b3cee20f0cdc0e40b5f",
+          "bytes": 18216
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "6078b8afc9b79ee62af552b45d8808c154211ea8773729e11db4148c7414dd6c",
+          "bytes": 3715
+        },
+        {
+          "path": "VERSION",
+          "sha256": "300d63cb09787b98923c671a7640ecb36d9b051b7b14b3716087368f7ddc7a15",
+          "bytes": 8
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "55d716b2ba00ad771499cfbed0af022316d51618f54a828de0f93cada0fb1574",
+          "bytes": 107
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "1037e762690435cfb9889a3b424cfc3333249ecad9dd398ebeb4da760825a6ad",
+          "bytes": 1563
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "4b3e3eecc65b89d4580942e0651a8415949d610214cd409d6f53ee6667fd991e",
+          "bytes": 91
+        }
+      ]
+    },
+    {
+      "platform": "linux",
+      "architecture": "arm64",
+      "target": "aarch64-unknown-linux-gnu",
+      "artifact_filename": "moli-aarch64-unknown-linux-gnu.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-aarch64-unknown-linux-gnu.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:4239cc212bbf553d34779384748c2b03a8702cc3a5010b49e20f2edd377fc4c7",
+      "artifact_size_bytes": 44378156,
+      "executable_relative_path": "moli-v1.1.23-aarch64-unknown-linux-gnu/moli",
+      "executable_sha256": "6c6106e11d7ebe35e5d6170daf925fe7020250bba390acf63ad6038b5b5a312e",
+      "executable_size_bytes": 109442544,
+      "archive_file_count": 9,
+      "expanded_bytes": 109478146,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "b5cdae7da53284a73a5b2c76591c9d272ad236dcb6e1330d0f70f97bafa0b948",
+          "bytes": 1074
+        },
+        {
+          "path": "README.md",
+          "sha256": "c159f5830374b5bde9bc615c700f08f7fe1ce39983c35aedb6a9d4e1bed54436",
+          "bytes": 17799
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "4ae46f6966d385c7ab0ffd09b3bc0e19a6f999382ee7014512204c6f72051320",
+          "bytes": 3640
+        },
+        {
+          "path": "VERSION",
+          "sha256": "b07bb892d144e091a2e472e8c6b03b9635543840bbc61f8ababda8ee9cee2627",
+          "bytes": 7
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "ca028237546876bd4ca633f1f8d71f12629e80ee95787cba465ef7ab15f6e2ba",
+          "bytes": 100
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+          "bytes": 1536
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "0967977ac7278caa64ddd9369e831f4edc7baaca60b35efdfa9edb1e328455d2",
+          "bytes": 89
+        }
+      ]
+    },
+    {
+      "platform": "macos",
+      "architecture": "x86_64",
+      "target": "x86_64-apple-darwin",
+      "artifact_filename": "moli-x86_64-apple-darwin.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-apple-darwin.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:90264a027e56474038adf3339e4721e28ef240fc30a99b86ad84598f60a729d7",
+      "artifact_size_bytes": 45446391,
+      "executable_relative_path": "moli-v1.1.23-x86_64-apple-darwin/moli",
+      "executable_sha256": "a4aaa31ec1c33fbecac247d7fb5e52173ccca5494a8c986417a4c4b6b0b6d920",
+      "executable_size_bytes": 110049712,
+      "archive_file_count": 9,
+      "expanded_bytes": 110085314,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "b5cdae7da53284a73a5b2c76591c9d272ad236dcb6e1330d0f70f97bafa0b948",
+          "bytes": 1074
+        },
+        {
+          "path": "README.md",
+          "sha256": "c159f5830374b5bde9bc615c700f08f7fe1ce39983c35aedb6a9d4e1bed54436",
+          "bytes": 17799
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "4ae46f6966d385c7ab0ffd09b3bc0e19a6f999382ee7014512204c6f72051320",
+          "bytes": 3640
+        },
+        {
+          "path": "VERSION",
+          "sha256": "b07bb892d144e091a2e472e8c6b03b9635543840bbc61f8ababda8ee9cee2627",
+          "bytes": 7
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "ca028237546876bd4ca633f1f8d71f12629e80ee95787cba465ef7ab15f6e2ba",
+          "bytes": 100
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+          "bytes": 1536
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "0967977ac7278caa64ddd9369e831f4edc7baaca60b35efdfa9edb1e328455d2",
+          "bytes": 89
+        }
+      ]
+    },
+    {
+      "platform": "windows",
+      "architecture": "x86_64",
+      "target": "x86_64-pc-windows-msvc",
+      "artifact_filename": "moli-x86_64-pc-windows-msvc.zip",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-pc-windows-msvc.zip",
+      "artifact_sha256_or_registry_integrity": "sha256:674652caf89c217c28d988e8eac6e63b4b3991a8dc829124618ead374da11c26",
+      "artifact_size_bytes": 44979157,
+      "executable_relative_path": "moli-v1.1.23-x86_64-pc-windows-msvc/moli.exe",
+      "executable_sha256": "a63c1e4cc39e26ee34aea1a4fdc03a4b916f6c41cb5fefdddac50072d94dd970",
+      "executable_size_bytes": 110021120,
+      "archive_file_count": 9,
+      "expanded_bytes": 110057473,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "bytes": 11558
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "a32ff5f8331c4ae1b635c4b9269c6f992e0680fbbf91a7b132b2d69dda18b8b8",
+          "bytes": 1095
+        },
+        {
+          "path": "README.md",
+          "sha256": "87f905e532d65b9a427012bfdc85f77b9d59f0cb00422b3cee20f0cdc0e40b5f",
+          "bytes": 18216
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "6078b8afc9b79ee62af552b45d8808c154211ea8773729e11db4148c7414dd6c",
+          "bytes": 3715
+        },
+        {
+          "path": "VERSION",
+          "sha256": "300d63cb09787b98923c671a7640ecb36d9b051b7b14b3716087368f7ddc7a15",
+          "bytes": 8
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "55d716b2ba00ad771499cfbed0af022316d51618f54a828de0f93cada0fb1574",
+          "bytes": 107
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "1037e762690435cfb9889a3b424cfc3333249ecad9dd398ebeb4da760825a6ad",
+          "bytes": 1563
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "4b3e3eecc65b89d4580942e0651a8415949d610214cd409d6f53ee6667fd991e",
+          "bytes": 91
+        }
+      ]
+    },
+    {
+      "platform": "linux",
+      "architecture": "x86_64",
+      "target": "x86_64-unknown-linux-gnu",
+      "artifact_filename": "moli-x86_64-unknown-linux-gnu.tar.gz",
+      "artifact_url_or_registry_identity": "https://github.com/lexmount/moli/releases/download/v1.1.23/moli-x86_64-unknown-linux-gnu.tar.gz",
+      "artifact_sha256_or_registry_integrity": "sha256:df360c04e567ce2e56a8391a03dc677d794465848b5821f944d2de10f3f1f430",
+      "artifact_size_bytes": 45237445,
+      "executable_relative_path": "moli-v1.1.23-x86_64-unknown-linux-gnu/moli",
+      "executable_sha256": "109bf352cd1ec2683cbe5a35995d571f111f9578956c853d784e69557e0d7726",
+      "executable_size_bytes": 111579728,
+      "archive_file_count": 9,
+      "expanded_bytes": 111615330,
+      "retained_release_materials": [
+        {
+          "path": "LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357
+        },
+        {
+          "path": "LICENSE-MIT",
+          "sha256": "b5cdae7da53284a73a5b2c76591c9d272ad236dcb6e1330d0f70f97bafa0b948",
+          "bytes": 1074
+        },
+        {
+          "path": "README.md",
+          "sha256": "c159f5830374b5bde9bc615c700f08f7fe1ce39983c35aedb6a9d4e1bed54436",
+          "bytes": 17799
+        },
+        {
+          "path": "RELEASING.md",
+          "sha256": "4ae46f6966d385c7ab0ffd09b3bc0e19a6f999382ee7014512204c6f72051320",
+          "bytes": 3640
+        },
+        {
+          "path": "VERSION",
+          "sha256": "b07bb892d144e091a2e472e8c6b03b9635543840bbc61f8ababda8ee9cee2627",
+          "bytes": 7
+        },
+        {
+          "path": "license-metadata.json",
+          "sha256": "ca028237546876bd4ca633f1f8d71f12629e80ee95787cba465ef7ab15f6e2ba",
+          "bytes": 100
+        },
+        {
+          "path": "licenses/Chromium-BSD-3-Clause.txt",
+          "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+          "bytes": 1536
+        },
+        {
+          "path": "licenses/Selenium-NOTICE.txt",
+          "sha256": "0967977ac7278caa64ddd9369e831f4edc7baaca60b35efdfa9edb1e328455d2",
+          "bytes": 89
+        }
+      ]
+    }
+  ],
+  "binary_execution": {
+    "macos/arm64": "verified-version-help-and-page-authored-javascript",
+    "other_platforms": "unverified"
+  }
+}

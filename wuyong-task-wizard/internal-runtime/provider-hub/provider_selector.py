@@ -7,6 +7,8 @@ from typing import Any, Mapping
 
 
 SELECTIONS = {
+    "browser-fetch": ("moli", None),
+    "browser-cdp": ("moli", None),
     "multi-source-graph": ("graphify", "codegraph"),
     "code-extraction": ("graphify", "codegraph"),
     "document-extraction": ("graphify", None),

@@ -21,7 +21,7 @@ class ResolutionError(ValueError):
     pass
 
 
-PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
+PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli")
 _SHA256 = re.compile(r"(?:sha256:)?[0-9a-f]{64}")
 _NEW_MANAGED_MARKERS = (
     "provider-install-receipt.json",
@@ -478,7 +478,7 @@ def _local_adapter_version(provider_id: str) -> str:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return str(module.ADAPTER_VERSION)
-    names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py"}
+    names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py", "moli": "moli_adapter.py"}
     path = Path(__file__).resolve().parent / "adapters" / names[provider_id]
     adapter_dir = str(path.parent)
     if adapter_dir not in sys.path:
@@ -752,11 +752,11 @@ def _checked_native_artifact(executable: Path, lock: Mapping[str, Any]) -> None:
     variants = lock.get("platform_artifacts")
     selected = [item for item in variants if isinstance(item, Mapping) and item.get("platform") == current_platform and item.get("architecture") == current_arch] if isinstance(variants, list) else []
     if len(selected) != 1:
-        raise ResolutionError("XERJ has no unique locked native artifact for this host")
+        raise ResolutionError("native Provider has no unique locked native artifact for this host")
     identity = selected[0]
     expected = str(identity.get("executable_sha256") or "")
     if not _SHA256.fullmatch(expected) or executable.stat().st_size != identity.get("executable_size_bytes") or hashlib.sha256(executable.read_bytes()).hexdigest() != expected:
-        raise ResolutionError("XERJ executable does not match the locked release artifact")
+        raise ResolutionError("native Provider executable does not match the locked release artifact")
 
 
 def _check_host_compatibility(row: Mapping[str, Any], interpreter: str, provider_id: str) -> None:
@@ -765,9 +765,9 @@ def _check_host_compatibility(row: Mapping[str, Any], interpreter: str, provider
     if current_platform not in row.get("platform", []) or current_arch not in row.get("architecture", []):
         raise ResolutionError(f"provider host platform/architecture is incompatible: {provider_id}")
     constraints = row.get("runtime")
-    if provider_id == "xerj":
+    if provider_id in {"xerj", "moli"}:
         if constraints != {"native": "platform-binary"} or interpreter:
-            raise ResolutionError("XERJ requires an interpreter-free native runtime")
+            raise ResolutionError("native Provider requires an interpreter-free native runtime")
         return
     if not isinstance(constraints, Mapping) or len(constraints) != 1 or not interpreter:
         raise ResolutionError(f"provider runtime constraint is incomplete: {provider_id}")
@@ -884,20 +884,20 @@ def _resolve_provider(
         if receipt_payload.get("installation_id") != runtime.get("installation_id") or receipt_payload.get("catalog_digest") != runtime.get("catalog_digest") or receipt_payload.get("lock_digest") != runtime.get("lock_digest"):
             raise ResolutionError(f"provider receipt is not bound to the active installation: {provider_id}")
         interpreter = _checked_interpreter(entry, receipt_payload, provider_id)
-        native_fixture = _checked_prepared_fixture(runtime_root, executable, provider_id, str(entry["active_version"]), str(entry["provider_source_revision"]), receipt_payload) if provider_id == "xerj" else None
+        native_fixture = _checked_prepared_fixture(runtime_root, executable, provider_id, str(entry["active_version"]), str(entry["provider_source_revision"]), receipt_payload) if provider_id in {"xerj", "moli"} else None
         if native_fixture:
             _check_host_compatibility({**compatible[0], "runtime": {"python": ">=3.10"}}, interpreter, "graphify")
             entry.update(native_fixture)
         else:
             _check_host_compatibility(compatible[0], interpreter, provider_id)
-        if provider_id == "xerj" and not native_fixture:
+        if provider_id in {"xerj", "moli"} and not native_fixture:
             _checked_native_artifact(executable, locked[0])
             try:
                 executable.relative_to(runtime_root)
             except ValueError as exc:
-                raise ResolutionError("XERJ executable escapes its runtime root") from exc
+                raise ResolutionError("native Provider executable escapes its runtime root") from exc
             if os.name != "nt" and not os.access(executable, os.X_OK):
-                raise ResolutionError("XERJ native executable is not executable")
+                raise ResolutionError("native Provider executable is not executable")
         if provider_id in {"graphify", "code-review-graph"}:
             prepared_fixture = _checked_prepared_fixture(
                 runtime_root,
@@ -1083,7 +1083,7 @@ def _resolve_provider(
         raise ResolutionError("development override executable digest mismatch")
     interpreter = _checked_interpreter(audit, audit, provider_id)
     _check_host_compatibility(compatible[0], interpreter, provider_id)
-    if provider_id == "xerj":
+    if provider_id in {"xerj", "moli"}:
         _checked_native_artifact(executable, locked[0])
     resolved = {**dict(development_override), "id": provider_id, "active_version": audit["provider_version"], "provider_source_revision": locked_source, "source_revision": locked_source, "adapter_version": local_adapter_version, "runtime_root": str(root), "executable": str(executable), "interpreter": interpreter, "installation_id": str(audit.get("audit_id") or "development-audit"), "catalog_digest": _canonical_digest(catalog), "lock_digest": _canonical_digest(lock), "compatibility_digest": _canonical_digest(compatibility), "supported_capabilities": list(compatible[0].get("supported_capabilities") or []), "install_receipt": str(audit_path), "health_status": "healthy", "resolution": "explicit-development-override", "install_root": str(install_root)}
     if provider_id == "codegraph":

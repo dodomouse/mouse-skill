@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
+PROVIDERS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli")
 CAPABILITIES = {
     ("graphify", "code-extraction"), ("graphify", "document-extraction"),
     ("code-review-graph", "build"), ("code-review-graph", "diff-impact"),
@@ -457,9 +457,32 @@ def _xerj_search(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any
                 "XERJ passage lacks candidate boundary or source text")
 
 
+def _moli_browser(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], lock_digest: str) -> None:
+    """Require actual rendered output, retained bytes and managed identity."""
+    result = report.get("moli_fetch")
+    require(isinstance(result, dict), "Moli browser fetch result missing")
+    expected = {"schema_version": "wuyong-moli-browser-smoke/v1", "provider": "moli", "status": "PASS",
+                "cleanup": "complete", "installation_id": report.get("installation_id"),
+                "provider_version": lock["moli"]["version"], "provider_source_revision": lock["moli"]["git_commit"],
+                "adapter_version": lock["moli"]["adapter_version"], "lock_digest": lock_digest,
+                "exit_code": 0, "background_processes_started": False, "javascript_marker": "MOLI-JS-READY"}
+    require(all(result.get(key) == value for key, value in expected.items()), "Moli identity, browser execution or cleanup incomplete")
+    persisted = report.get("persisted_artifacts", [])
+    summaries = [row for row in persisted if isinstance(row, dict)
+                 and str(row.get("path", "")).replace("\\", "/").endswith("/moli-browser-summary.json")]
+    require(len(summaries) == 1 and evidence.json(summaries[0]) == result, "Moli persisted summary missing or mismatched")
+    source, output = evidence.ref(result.get("source")), evidence.ref(result.get("output"))
+    source_bytes, output_bytes = source.read_bytes(), output.read_bytes()
+    require(b"MOLI-JS-READY" not in source_bytes and b"not-rendered" in source_bytes
+            and b"<script>" in source_bytes, "Moli fixture does not require JavaScript rendering")
+    require(b"MOLI-JS-READY" in output_bytes and b"not-rendered" not in output_bytes,
+            "Moli retained output lacks the rendered JavaScript result")
+
+
 def _real_e2e(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], lock_digest: str, provenance_hash: str) -> None:
     checks = _capabilities(report, lock, lock_digest)
     _xerj_search(report, evidence, lock, lock_digest)
+    _moli_browser(report, evidence, lock, lock_digest)
     require(report.get("source_provenance_sha256") == provenance_hash, "E2E is not bound to the captured source")
     documents = checks[("graphify", "document-extraction")]
     require(documents.get("source_anchors") is True and documents.get("chinese_text") is True and documents.get("markdown_candidates", 0) > 0 and documents.get("pdf_candidates", 0) > 0 and documents.get("semantic_enrichment") == "not-requested", "Graphify Markdown/PDF or Chinese/location assertions missing")
@@ -556,7 +579,7 @@ def _recovery_identity(value: dict[str, Any], lock: dict[str, Any], lock_digest:
     for provider, row in providers.items():
         _provider_identity(row, lock[provider])
         require(_hex_digest(row.get("executable_sha256")) and
-                (row.get("interpreter_sha256") == "" if provider == "xerj" else _hex_digest(row.get("interpreter_sha256"))),
+                (row.get("interpreter_sha256") == "" if provider in {"xerj", "moli"} else _hex_digest(row.get("interpreter_sha256"))),
                 f"recovery identity lacks actual Provider file digests: {provider}")
         if provider == "codegraph":
             for key in ("library_entry_sha256", "library_interpreter_sha256", "platform_package_manifest_sha256",
@@ -758,6 +781,7 @@ def _recovery(report: dict[str, Any], evidence: Evidence, lock: dict[str, Any], 
         smoke = evidence.json(post.get("capability_e2e"))
         _capabilities(smoke, lock, lock_digest, smoke=True)
         _xerj_search(smoke, evidence, lock, lock_digest)
+        _moli_browser(smoke, evidence, lock, lock_digest)
         _smoke_artifacts(smoke, evidence, lock, lock_digest)
         require(smoke["installation_id"] == row["installation_id_after"], f"post-recovery query ran a different installation: {name}")
 

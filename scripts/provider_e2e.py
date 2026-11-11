@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
 import os
@@ -17,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,8 @@ FORBIDDEN_PUBLIC_PROVIDER_SKILLS = {
     "wuyong-code-review-graph",
     "wuyong-codegraph",
     "wuyong-archify",
+    "wuyong-xerj",
+    "wuyong-moli",
 }
 GRAPHIFY_IDENTITY = {
     "active_version": "0.9.102",
@@ -411,7 +415,7 @@ def _installation_receipt(install_root: Path) -> dict[str, Any]:
         raise RuntimeError("managed Provider installation receipt is not successful")
     if receipt.get("global_side_effects") != []:
         raise RuntimeError("managed Provider installation reports global side effects")
-    expected_order = ["graphify", "code-review-graph", "codegraph", "archify", "xerj"]
+    expected_order = ["graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli"]
     if receipt.get("provider_install_order") != expected_order:
         raise RuntimeError("managed Provider installation order does not match the required group")
     installed = {item.get("id"): item for item in receipt.get("providers") or []}
@@ -868,7 +872,7 @@ def _deterministic_selftest() -> dict[str, Any]:
                     "install_kind": "copy-transaction",
                 }
             )
-        provider_ids = ["graphify", "code-review-graph", "codegraph", "archify", "xerj"]
+        provider_ids = ["graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli"]
         provider_rows = [
             {"id": provider_id, "health_status": "healthy"}
             for provider_id in provider_ids
@@ -1111,6 +1115,76 @@ def _document_fixture_module() -> Any:
     return module
 
 
+def _moli_fetch_smoke(install_root: Path, resolver: Any, workspace: Path, artifacts: Path) -> dict[str, Any]:
+    """Exercise the installed native browser against an owned loopback JS page."""
+    runtime = resolver.resolve_provider(install_root, "moli")
+    if runtime.get("resolution") != "managed" or runtime.get("execution_protocol") == "fixture-json-v1":
+        raise RuntimeError("Moli smoke requires the real managed browser")
+    root = artifacts / "moli-browser"
+    root.mkdir()
+    for name in ("home", "temp"):
+        (root / name).mkdir()
+    source = root / "fixture.html"
+    source.write_text('<!doctype html><title>Moli smoke</title><p id="result">not-rendered</p>'
+                      '<script>document.getElementById("result").textContent=["MOLI","JS","READY"].join("-")</script>', encoding="utf-8")
+    source_bytes = source.read_bytes()
+    containment = _load(install_root / "wuyong-task-wizard/scripts", "wuyong_process_containment.py", "_moli_smoke_containment")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(source_bytes)))
+            self.end_headers()
+            self.wfile.write(source_bytes)
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    environment = {key: value for key, value in os.environ.items() if key in {"PATH", "SYSTEMROOT", "WINDIR", "PATHEXT", "LANG"}}
+    environment.update({"HOME": str(root / "home"), "USERPROFILE": str(root / "home"),
+                        "TMPDIR": str(root / "temp"), "TEMP": str(root / "temp"), "TMP": str(root / "temp"),
+                        "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"})
+    process = None
+    output, errors = root / "stdout.md", root / "stderr.txt"
+    try:
+        with output.open("xb") as stdout, errors.open("xb") as stderr:
+            process = containment.spawn_contained([runtime["executable"], "fetch", "--fail", "--dump", "markdown", "--wait", "done",
+                                                   f"http://127.0.0.1:{server.server_port}/fixture"],
+                                                  cwd=workspace, env=environment, stdout=stdout, stderr=stderr)
+            exit_code = process.wait(timeout=45)
+            background = process.background_processes_started
+            process.terminate_tree()
+        if exit_code != 0 or background or output.stat().st_size > MAX_PERSISTED_JSON_BYTES or errors.stat().st_size > MAX_PERSISTED_JSON_BYTES:
+            raise RuntimeError("Moli real browser fetch failed or exceeded its bounds")
+        rendered = output.read_text(encoding="utf-8")
+        if "MOLI-JS-READY" not in rendered or "not-rendered" in rendered:
+            raise RuntimeError("Moli did not render the JavaScript fixture")
+    finally:
+        try:
+            if process is not None:
+                process.terminate_tree()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+            if thread.is_alive():
+                raise RuntimeError("Moli fixture server did not stop")
+
+    def reference(path):
+        payload = path.read_bytes()
+        return {"path": str(path), "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+
+    return {"schema_version": "wuyong-moli-browser-smoke/v1", "provider": "moli", "status": "PASS", "cleanup": "complete",
+            "installation_id": runtime["installation_id"], "provider_version": runtime["active_version"],
+            "provider_source_revision": runtime["provider_source_revision"], "adapter_version": runtime["adapter_version"],
+            "lock_digest": runtime["lock_digest"], "exit_code": exit_code, "background_processes_started": background,
+            "javascript_marker": "MOLI-JS-READY", "source": reference(source), "output": reference(output)}
+
+
 def main() -> int:
     if sys.argv[1:] == ["--selftest"]:
         print(json.dumps(_deterministic_selftest(), ensure_ascii=True, sort_keys=True))
@@ -1168,6 +1242,8 @@ def main() -> int:
             encoding="utf-8",
         )
         _document_fixture_module().write_document_project(project)
+
+        moli_fetch = _moli_fetch_smoke(install_root, resolver, project, artifacts)
 
         xerj_search = installed_search.retrieve(
             install_root, project, "execute normalize", ["service.py", "helper.py"],
@@ -1502,6 +1578,7 @@ def main() -> int:
             }))
             persisted.append(_copy_bounded_html(durable_root, delivered_html))
             persisted.append(_write_bounded_json(durable_root, "xerj-search-summary.json", xerj_search))
+            persisted.append(_write_bounded_json(durable_root, "moli-browser-summary.json", moli_fetch))
 
     summary = {
         "status": "PASS",
@@ -1512,6 +1589,7 @@ def main() -> int:
         "checks": results,
         "xerj_search": xerj_search,
         "xerj_source_root": str(project),
+        "moli_fetch": moli_fetch,
         "persisted_artifacts": persisted,
     }
     if durable_root is not None:

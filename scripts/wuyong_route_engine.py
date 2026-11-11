@@ -1496,6 +1496,22 @@ def _agent_context_plan(
     }
 
 
+def _browser_plan(text: str, task_intent: str | None, *, permitted: bool = True) -> dict[str, Any]:
+    joined = text + " " + (task_intent or "")
+    browser_negative = bool(re.search(r"(?:不要|不用|禁止|不使用)\s*(?:(?:使用|用)\s*)?(?:任何\s*)?浏览器|(?:do not|don't|without|disable)\s+(?:use\s+)?(?:a\s+|the\s+)?browser", joined, re.I))
+    moli_negative = bool(re.search(r"(?:不要|不用|禁用|禁止|不使用).{0,6}moli|(?:do not|don't|without|disable)\s+(?:use\s+)?moli", joined, re.I))
+    relevant = bool(re.search(r"https?://|浏览器|网页|网站|爬取|截图|browser|playwright|puppeteer|\bcdp\b|web\s*(?:fetch|search|page|site)", joined, re.I))
+    browser_choice = re.sub(r"(?:不要|不用|禁用|禁止|不使用)\s*(?:使用\s*)?(?:Chrome|Chromium|Safari|Firefox|Edge|宿主浏览器)|(?:do not|don't|without|disable)\s+(?:use\s+)?(?:the\s+)?(?:Chrome|Chromium|Safari|Firefox|Edge|host browser)", "", joined, flags=re.I)
+    explicit_host = bool(re.search(r"(?:使用|用|通过|指定|打开|在).{0,8}(?:Chrome|Chromium|Safari|Firefox|Edge|宿主浏览器)|(?:use|using|via|in|open)\s+(?:the\s+)?(?:Chrome|Chromium|Safari|Firefox|Edge|host browser)|登录态|已登录|现有标签|当前标签|existing (?:tab|browser)|logged.in", browser_choice, re.I))
+    status = "not-required" if not relevant or browser_negative else "blocked" if not permitted else "host-browser-requested" if explicit_host or moli_negative else "requested"
+    return {"status": status, "preferred_provider": "moli", "mode": "headless",
+            "entrypoint": "wuyong-task-wizard/internal-runtime/browser/moli_browser.py",
+            "reference": "wuyong-task-wizard/references/browser.md",
+            "resolution": "verified-managed-runtime-only", "runtime_install": "forbidden",
+            "fallback": "authorized-host-browser-on-unavailable-or-unsupported",
+            "explicit_browser_choice_wins": True}
+
+
 def _local_search_plan(primary: str | None, text: str, task_intent: str | None, *, permitted: bool = True) -> dict[str, Any]:
     """Request a bounded installed XERJ lookup without claiming it has run."""
     joined = " ".join((text, task_intent or ""))
@@ -2098,6 +2114,7 @@ def _route_result(
             task_intent,
         ),
         "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=risk_decision == "allow"),
+        "browser_plan": _browser_plan(user_text, task_intent, permitted=risk_decision == "allow"),
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
         "task_persistence_required": managed,
@@ -2314,6 +2331,7 @@ def decide_route(
         legacy_provider = _legacy_provider_requested(user_text)
         return {
             "local_search_plan": _local_search_plan(None, user_text, task_intent, permitted=False),
+            "browser_plan": _browser_plan(user_text, task_intent, permitted=False),
             "status": "needs-instruction-analysis",
             "primary_route_id": "",
             "required_route_skills": [],

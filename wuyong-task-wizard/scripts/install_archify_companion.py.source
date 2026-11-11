@@ -23,7 +23,7 @@ WIZARD_ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY_ROOT = WIZARD_ROOT.parent
 DEFAULT_SOURCE = REPOSITORY_ROOT / "3rd-project" / "archify"
 DEFAULT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
-PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj")
+PROVIDER_IDS = ("graphify", "code-review-graph", "codegraph", "archify", "xerj", "moli")
 RESOLVER_PATH = WIZARD_ROOT / "internal-runtime" / "provider-hub" / "provider_resolver.py"
 
 

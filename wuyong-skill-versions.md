@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.34.0"
+      "version": "4.35.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",

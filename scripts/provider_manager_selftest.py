@@ -284,10 +284,10 @@ def make_prepared(root: Path, specs: list[manager.ProviderSpec] | None = None) -
         uses_node = spec.provider_id in {"codegraph", "archify"}
         executable = provider / "bin" / ("provider.js" if uses_node else "provider.py")
         provider_program = node_program if uses_node else program
-        if spec.provider_id == "xerj":
+        if spec.provider_id in {"xerj", "moli"}:
             provider_program = (
                 "import sys\n"
-                f"if len(sys.argv)>1 and sys.argv[1]=='--version': print('xerj v{spec.version}'); sys.exit(0)\n"
+                f"if len(sys.argv)>1 and sys.argv[1]=='--version': print('{spec.provider_id} {spec.version}'); sys.exit(0)\n"
                 + program
             )
         executable.write_text(provider_program, encoding="utf-8")
@@ -338,7 +338,7 @@ def check_generation_upgrade(root: Path) -> int:
     registry = json.loads(re.search(r"```json\s*(\{.*?\})\s*```", original_registry, re.DOTALL).group(1))
     catalog, old_lock, old_compatibility, _ = manager.load_contracts()
     current_compatibility = copy.deepcopy(old_compatibility)
-    adapter_names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py", "xerj": "xerj_adapter.py"}
+    adapter_names = {"graphify": "graphify_adapter.py", "code-review-graph": "code_review_graph_adapter.py", "codegraph": "codegraph_adapter.py", "archify": "archify_adapter.py", "xerj": "xerj_adapter.py", "moli": "moli_adapter.py"}
     for row in current_skills:
         shutil.copytree(manager.ROOT / row["path"], repository / row["path"], ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", "_artifacts", ".DS_Store"))
     (repository / "scripts").mkdir()
@@ -399,7 +399,7 @@ def check_generation_upgrade(root: Path) -> int:
         direct_metadata_before = manager._tree_identity(direct_managed / "metadata")
         check(
             manager._generation_provider_ids(json.loads(direct_runtime_before)) == manager.PROVIDER_IDS,
-            "direct upgrade fixture does not contain the complete five-Provider generation",
+            "direct upgrade fixture does not contain the complete Provider generation",
         )
         # Evolve only repository sources/contracts. The installed generation
         # stays intact, reproducing the real old-copy/new-source upgrade.
@@ -505,7 +505,7 @@ def check_generation_upgrade(root: Path) -> int:
             raise AssertionError("explicit mismatched contracts silently fell back to installed metadata")
         check(direct_runtime.read_bytes() == direct_runtime_before, "rejected contract capture changed the installed runtime")
         direct_new = manager.install(install_args(direct_target, prepared))
-        check(direct_new["status"] == "success", "ordinary five-Provider source upgrade failed")
+        check(direct_new["status"] == "success", "ordinary complete-Provider source upgrade failed")
         check(direct_new.get("operation") != "same-lock-no-op", "changed repository contracts were treated as a no-op")
         retained = direct_managed / manager.PREVIOUS_INSTALL / "payload"
         for contract_name in (manager.LOCK_PATH.name, manager.COMPATIBILITY_PATH.name):
@@ -2417,6 +2417,8 @@ def main() -> int:
                 ) + "\n"
             elif active_provider == "codegraph" and "query" in command:
                 stdout = json.dumps([{"node": {"name": "execute"}}]) + "\n"
+            elif active_provider == "moli":
+                stdout = "moli-js-ready\n"
             elif active_provider == "xerj":
                 stdout = "--no-semantic --no-graph --state-dir --dry-run --json\n"
             elif active_provider == "archify" and "deliver" in command:
@@ -2672,6 +2674,7 @@ def main() -> int:
             "codegraph": {"fixture-index-query"},
             "archify": {"fixture-validate", "fixture-deliver"},
             "xerj": {"fixture-autoindex-cli-contract"},
+            "moli": {"fixture-js-fetch"},
         }
         for provider_row in receipt["providers"]:
             provider_receipt = json.loads(Path(provider_row["install_receipt"]).read_text(encoding="utf-8"))

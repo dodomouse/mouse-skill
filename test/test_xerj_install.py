@@ -30,7 +30,7 @@ class XerjInstallTests(unittest.TestCase):
         self.spec = next(spec for spec in specs if spec.provider_id == "xerj")
 
     def test_default_install_includes_xerj_after_existing_providers(self) -> None:
-        self.assertEqual(manager.PROVIDER_IDS, (*manager.LEGACY_PROVIDER_IDS, "xerj"))
+        self.assertEqual(manager.PROVIDER_IDS, (*manager.LEGACY_PROVIDER_IDS, "xerj", "moli"))
         self.assertEqual(self.spec.catalog["runtime_kind"], "verified-native-binary")
 
     def test_each_host_selects_exact_locked_archive(self) -> None:
@@ -60,6 +60,8 @@ class XerjInstallTests(unittest.TestCase):
                 payload = {"dist-tags": {"latest": "0.0.0"}}
             elif "xerj-org/xerj" in url:
                 payload = {"tag_name": self.spec.lock["git_ref"]}
+            elif "lexmount/moli" in url:
+                payload = {"tag_name": next(row["git_ref"] for row in self.lock["providers"] if row["id"] == "moli")}
             else:
                 payload = {"sha": "0" * 40}
             return io.BytesIO(json.dumps(payload).encode())
@@ -185,68 +187,70 @@ class XerjInstallTests(unittest.TestCase):
                 self.assertTrue(os.access(executable, os.X_OK))
 
     def test_legacy_complete_generation_is_accepted_but_partial_is_not(self) -> None:
-        for ids in (manager.PROVIDER_IDS, manager.LEGACY_PROVIDER_IDS):
+        for ids in (manager.PROVIDER_IDS, (*manager.LEGACY_PROVIDER_IDS, "xerj"), manager.LEGACY_PROVIDER_IDS):
             self.assertEqual(manager._generation_provider_ids({"providers": [{"id": item} for item in ids]}), ids)
-        for ids in (("xerj",), manager.PROVIDER_IDS[:-2], (*manager.PROVIDER_IDS, "xerj")):
+        for ids in (("xerj",), manager.PROVIDER_IDS[:3], (*manager.PROVIDER_IDS, "xerj")):
             with self.assertRaises(manager.ProviderError):
                 manager._generation_provider_ids({"providers": [{"id": item} for item in ids]})
 
     def test_previous_four_provider_contract_is_explicitly_scoped(self) -> None:
         catalog, lock, compatibility = copy.deepcopy((self.catalog, self.lock, self.compatibility))
-        catalog["providers"] = [row for row in catalog["providers"] if row["id"] != "xerj"]
-        lock["providers"] = [row for row in lock["providers"] if row["id"] != "xerj"]
-        compatibility["entries"] = [row for row in compatibility["entries"] if row["provider_id"] != "xerj"]
+        catalog["providers"] = [row for row in catalog["providers"] if row["id"] in manager.LEGACY_PROVIDER_IDS]
+        lock["providers"] = [row for row in lock["providers"] if row["id"] in manager.LEGACY_PROVIDER_IDS]
+        compatibility["entries"] = [row for row in compatibility["entries"] if row["provider_id"] in manager.LEGACY_PROVIDER_IDS]
         with self.assertRaisesRegex(manager.ProviderError, "required providers missing"):
             manager.validate_contracts(catalog, lock, compatibility)
         specs = manager.validate_contracts(catalog, lock, compatibility, required_provider_ids=manager.LEGACY_PROVIDER_IDS)
         self.assertEqual(tuple(spec.provider_id for spec in specs), manager.LEGACY_PROVIDER_IDS)
 
-    def test_legacy_install_upgrades_and_retains_its_actual_four_provider_snapshot(self) -> None:
-        catalog, lock, compatibility = copy.deepcopy((self.catalog, self.lock, self.compatibility))
-        catalog["providers"] = [row for row in catalog["providers"] if row["id"] != "xerj"]
-        catalog["required_profiles"][manager.PROVIDER_GROUP] = list(manager.LEGACY_PROVIDER_IDS)
-        lock["providers"] = [row for row in lock["providers"] if row["id"] != "xerj"]
-        compatibility["entries"] = [row for row in compatibility["entries"] if row["provider_id"] != "xerj"]
-        old_specs = manager.validate_contracts(catalog, lock, compatibility, required_provider_ids=manager.LEGACY_PROVIDER_IDS)
-        with tempfile.TemporaryDirectory() as directory, fixtures.test_environment():
-            root = Path(directory).resolve()
-            prepared = root / "prepared"
-            fixtures.make_prepared(prepared)
-            target = root / "installed"
-            repository = root / "repository"
-            repository.mkdir()
-            for skill in manager._parse_public_skills():
-                shutil.copytree(ROOT / skill["path"], repository / skill["path"], ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "_artifacts", ".DS_Store"))
-            for relative in ("scripts/migrate_visible_skills.py", "3rd-project/archify/archify/examples/web-app.architecture.json"):
-                destination = repository / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(ROOT / relative, destination)
-            shutil.copytree(ROOT / "external-projects/fixtures", repository / "external-projects/fixtures")
-            cli = repository / "wuyong-task-wizard/scripts/provider_cli.py"
-            current_cli = cli.read_text(encoding="utf-8")
-            cli.write_text(current_cli.replace(', "xerj"):', '):'), encoding="utf-8")
-            with mock.patch.object(manager, "ROOT", repository):
-                with mock.patch.object(manager, "PROVIDER_IDS", manager.LEGACY_PROVIDER_IDS):
-                    original = manager.install(fixtures.install_args(target, prepared), contracts=(catalog, lock, compatibility, old_specs))
-                original_runtime = (target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST).read_bytes()
-                cli.write_text(current_cli, encoding="utf-8")
-                with self.assertRaises(manager.ProviderError) as failure:
-                    manager.install(fixtures.install_args(target, prepared, fail_at="cross"))
-                self.assertEqual(json.loads(str(failure.exception))["status"], "rolled-back")
-                self.assertEqual((target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST).read_bytes(), original_runtime)
-                restored = manager._active_installation(target, manager._parse_public_skills())
-                self.assertEqual(restored["installation_id"], original["installation_id"])
-                self.assertEqual(tuple(row["id"] for row in restored["providers"]), manager.LEGACY_PROVIDER_IDS)
-                upgraded = manager.install(fixtures.install_args(target, prepared))
-                self.assertEqual(upgraded["status"], "success")
-                snapshot = manager._load_previous_snapshot(target / manager.MANAGED_DIRECTORY / manager.PREVIOUS_INSTALL, target, upgraded["installation_id"], manager._parse_public_skills())
-                self.assertEqual(snapshot["previous_installation_id"], original["installation_id"])
-                self.assertEqual(tuple(row["id"] for row in snapshot["providers"]), manager.LEGACY_PROVIDER_IDS)
-                before_unsupported_rollback = manager._tree_identity(target)
-                rollback_args = manager.build_parser().parse_args(["rollback", "--target-root", str(target)])
-                with self.assertRaisesRegex(manager.ProviderError, "unsupported_provider_set_migration"):
-                    manager.historical_rollback(rollback_args)
-                self.assertEqual(manager._tree_identity(target), before_unsupported_rollback)
+    def test_legacy_install_upgrades_and_retains_its_actual_provider_snapshot(self) -> None:
+        for previous_ids in (manager.LEGACY_PROVIDER_IDS, (*manager.LEGACY_PROVIDER_IDS, "xerj")):
+            with self.subTest(previous_ids=previous_ids):
+                catalog, lock, compatibility = copy.deepcopy((self.catalog, self.lock, self.compatibility))
+                catalog["providers"] = [row for row in catalog["providers"] if row["id"] in previous_ids]
+                catalog["required_profiles"][manager.PROVIDER_GROUP] = list(previous_ids)
+                lock["providers"] = [row for row in lock["providers"] if row["id"] in previous_ids]
+                compatibility["entries"] = [row for row in compatibility["entries"] if row["provider_id"] in previous_ids]
+                old_specs = manager.validate_contracts(catalog, lock, compatibility, required_provider_ids=previous_ids)
+                with tempfile.TemporaryDirectory() as directory, fixtures.test_environment():
+                    root = Path(directory).resolve()
+                    prepared = root / "prepared"
+                    fixtures.make_prepared(prepared)
+                    target = root / "installed"
+                    repository = root / "repository"
+                    repository.mkdir()
+                    for skill in manager._parse_public_skills():
+                        shutil.copytree(ROOT / skill["path"], repository / skill["path"], ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "_artifacts", ".DS_Store"))
+                    for relative in ("scripts/migrate_visible_skills.py", "3rd-project/archify/archify/examples/web-app.architecture.json"):
+                        destination = repository / relative
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(ROOT / relative, destination)
+                    shutil.copytree(ROOT / "external-projects/fixtures", repository / "external-projects/fixtures")
+                    cli = repository / "wuyong-task-wizard/scripts/provider_cli.py"
+                    current_cli = cli.read_text(encoding="utf-8")
+                    cli.write_text(current_cli.replace(', \"moli\"):', '):') if 'xerj' in previous_ids else current_cli.replace(', \"xerj\", \"moli\"):', '):'), encoding="utf-8")
+                    with mock.patch.object(manager, "ROOT", repository):
+                        with mock.patch.object(manager, "PROVIDER_IDS", previous_ids):
+                            original = manager.install(fixtures.install_args(target, prepared), contracts=(catalog, lock, compatibility, old_specs))
+                        original_runtime = (target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST).read_bytes()
+                        cli.write_text(current_cli, encoding="utf-8")
+                        with self.assertRaises(manager.ProviderError) as failure:
+                            manager.install(fixtures.install_args(target, prepared, fail_at="cross"))
+                        self.assertEqual(json.loads(str(failure.exception))["status"], "rolled-back")
+                        self.assertEqual((target / manager.MANAGED_DIRECTORY / manager.RUNTIME_MANIFEST).read_bytes(), original_runtime)
+                        restored = manager._active_installation(target, manager._parse_public_skills())
+                        self.assertEqual(restored["installation_id"], original["installation_id"])
+                        self.assertEqual(tuple(row["id"] for row in restored["providers"]), previous_ids)
+                        upgraded = manager.install(fixtures.install_args(target, prepared))
+                        self.assertEqual(upgraded["status"], "success")
+                        snapshot = manager._load_previous_snapshot(target / manager.MANAGED_DIRECTORY / manager.PREVIOUS_INSTALL, target, upgraded["installation_id"], manager._parse_public_skills())
+                        self.assertEqual(snapshot["previous_installation_id"], original["installation_id"])
+                        self.assertEqual(tuple(row["id"] for row in snapshot["providers"]), previous_ids)
+                        before_unsupported_rollback = manager._tree_identity(target)
+                        rollback_args = manager.build_parser().parse_args(["rollback", "--target-root", str(target)])
+                        with self.assertRaisesRegex(manager.ProviderError, "unsupported_provider_set_migration"):
+                            manager.historical_rollback(rollback_args)
+                        self.assertEqual(manager._tree_identity(target), before_unsupported_rollback)
 
     def test_real_host_release_stage_and_native_cli_handshakes(self) -> None:
         if RELEASE_CACHE is None:

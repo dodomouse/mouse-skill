@@ -227,6 +227,26 @@
         "never execute upstream installation, profile, network or export commands automatically",
         "read design references only for affirmative diagram requests"
       ]
+    },
+    {
+      "id": "moli-browser-provider",
+      "integration_scope": "fixed native headless browser releases; disposable fetch/CDP through the Wizard; no upstream Skill or installer vendored",
+      "last_reviewed_at": "2026-11-11",
+      "license": "Apache-2.0 OR MIT",
+      "name": "Moli headless browser Provider",
+      "related_local_skills": [
+        "wuyong-task-wizard"
+      ],
+      "update_policy": [
+        "keep fixed release/source and all platform archive/executable identities; do not run upstream installer",
+        "prefer verified managed Moli for browser tasks; explicit browser choice and existing login state win",
+        "use disposable profiles, bounded fetch and owned loopback CDP processes; report unsupported behavior and authorized host fallback"
+      ],
+      "provenance_provider_id": "moli",
+      "provenance_registry": "external-projects/provider-lock.json",
+      "upstream_repo": "lexmount/moli",
+      "upstream_url": "https://github.com/lexmount/moli",
+      "vendor_policy": "frozen-dependency-lock-only"
     }
   ],
   "schema_version": 1

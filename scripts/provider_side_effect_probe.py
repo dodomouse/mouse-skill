@@ -35,6 +35,7 @@ PROVIDER_PROCESS_TERMS = (
     "codegraph",
     "archify",
     "xerj",
+    "moli",
     "cli-anything",
 )
 HOME_CONFIGURATION_PATHS = (

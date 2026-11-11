@@ -366,6 +366,8 @@ def run_selftest() -> int:
         (["-X", "utf8", "-B", "wuyong-code-review/selftests/code_review_selftest.py"], "code review selftest"),
         (["scripts/provider_routing_selftest.py"], "Provider routing selftest"),
         (["-B", "test/test_xerj_install.py"], "XERJ native installation selftest"),
+        (["-B", "test/test_moli_install.py"], "Moli native installation selftest"),
+        (["-B", "test/test_moli_browser.py"], "Moli browser routing and lifecycle selftest"),
         (["-B", "wuyong-task-wizard/internal-runtime/local-search/selftest.py"], "XERJ local search selftest"),
         (["-B", "scripts/provider_side_effect_probe.py", "selftest"], "Provider side-effect probe selftest"),
         (

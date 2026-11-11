@@ -1,5 +1,11 @@
 # 业务功能地图
 
+## 默认无头浏览器
+
+标准安装同时安装 Moli。用户需要网页读取、页面交互或截图时，Wizard 优先使用 Moli；
+明确指定的浏览器和已有登录态优先。Moli 不可用或不支持目标功能时，报告原因并回退已授权宿主。
+普通任务不自动补装或升级，不导出现有浏览器凭据。取得页面内容或完成诊断不能替代任务验收。
+
 本地图回答 Mouse Skill 当前帮助用户完成什么，以及哪些边界不能被目录缩减削弱。实现细节以
 Registry、源码、schema 和测试为准。
 
@@ -253,8 +259,8 @@ Business Map 支持从空目录建立、增量维护、候选晋升、冲突保�
 页面、覆盖情况与轻量 `CONTEXT.md`；空 Map 不生成投影，人工修改和陈旧投影会被检查出来。
 
 Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
-先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph 和 Archify，再安装版本
-注册表中的 11 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
+先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph、Archify、xerj 和 Moli，再安装版本
+注册表中的 12 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
 用户可通过 Windows 的 `install.bat`、`uninstall.bat`，或 macOS/Linux 的 `install.sh`、
@@ -339,7 +345,7 @@ CodeGraph 负责精确符号、调用关系和影响查询；Archify 负责图�
 `PATH` 或 Shell 配置。普通任务不自动安装或升级；缺失时按实际能力诚实降级。
 
 历史 `external_dependency_bootstrap.py` 调用继续可用，但只转发到 Provider Manager 和静态旧依赖适配器；
-CLI-Anything、四个代码智能 Provider 与公开 Skill 的正式认领和失败恢复属于同一次事务。
+CLI-Anything、六个外部 Provider 与公开 Skill 的正式认领和失败恢复属于同一次事务。
 仓库提供 Windows、Ubuntu、macOS 的 GitHub Actions 端到端执行入口；在托管运行器实际完成前，这项
 能力只表示可以触发跨平台验证，不表示三个系统已经通过。每个平台在安装前后还会用独立只读探针
 比较全局包、PATH、用户配置、Git Hook 和 Provider 相关残留进程，避免只依赖安装器自行填写的无副作用声明。
@@ -356,7 +362,7 @@ CLI-Anything、四个代码智能 Provider 与公开 Skill 的正式认领和失
 | Workflow State | Workflow Runtime | work units、recovery、reconciliation、ownership |
 | 运行产物清单 | 运行产物管理 | 安全路径、anchored identity、hash、size 与 secret scan |
 | DiagramSpec / 图形检查报告 | Diagram Designer | 既有图形规格的节点、边、端口、布局、稳定 ID 与确定性检查结果 |
-| Provider 运行组合 | Provider Manager / Provider Hub | 四个激活版本、隔离运行目录、健康状态和安装回执；普通任务只解析，不自动安装或升级 |
+| Provider 运行组合 | Provider Manager / Provider Hub | 六个激活版本、隔离运行目录、健康状态和安装回执；普通任务只解析，不自动安装或升级 |
 | Archify 运行位置 | Diagram Designer | 受管理运行清单、兼容旧安装位置，或受管理安装完全缺失时的显式开发覆盖；使用前必须通过身份和完整性检查 |
 | 图形产物 | Diagram Designer / Archify | 新图默认由 Archify 交付的 HTML 及引擎实际支持的其他格式；明确兼容既有 DiagramSpec 时才使用旧本地渲染器；产物不拥有业务事实或整个任务的完成状态 |
 | Code Graph | Code Map | 节点、边、证据、置信度、影响/行为查询 |
