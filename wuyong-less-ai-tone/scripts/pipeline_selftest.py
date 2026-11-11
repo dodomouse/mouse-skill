@@ -21,6 +21,14 @@ def fake_owner():
 
 
 class PipelineTests(unittest.TestCase):
+    def test_revision_mode_uses_only_the_ledger_owner(self):
+        request = pipeline.normalize_request({"text": "修订稿原文。", "operation": "revision"})
+        self.assertEqual(request["profiles"], ["shuorenhua"])
+        self.assertTrue(request["revision_mode"])
+        self.assertEqual(request["operation"], "rewrite")
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.normalize_request({"text": "原文。", "revision_mode": True, "profiles": ["shuorenhua", "humanizer-zh"]})
+
     def test_prepare_is_explicitly_incomplete(self):
         with patch.object(pipeline, '_owner', return_value=fake_owner()):
             result = pipeline.build_program({'text': 'Hello', 'profiles': ['humanizer']})

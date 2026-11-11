@@ -40,9 +40,9 @@
         "macos"
       ],
       "provider_id": "graphify",
-      "provider_version_or_range": "0.9.102",
+      "provider_version_or_range": "0.9.106",
       "runtime": {
-        "python": ">=3.10"
+        "python": ">=3.10 <3.15"
       },
       "status": "supported",
       "supported_capabilities": [
@@ -232,6 +232,6 @@
       "status": "supported"
     }
   ],
-  "matrix_revision": "2026-11-11.1",
+  "matrix_revision": "2026-11-11.2",
   "schema_version": "wuyong-provider-compatibility-matrix/v1"
 }

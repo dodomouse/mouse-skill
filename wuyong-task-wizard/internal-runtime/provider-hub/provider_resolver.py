@@ -56,6 +56,7 @@ _PYTHON_DISTRIBUTION_IDENTITIES: dict[tuple[str, str], dict[str, str]] = {('grap
                                   'entry_points_sha256': '1a3c31859619659433d8fb2d0bfd78bfe044520278bab46a0432ba2ab885733d',
                                   'payload_sha256': 'cc8c51024bf13ed8e28f68b5f1f847cb1c81189b0c1730faa31065dad678fe3c'}}
 _PYTHON_DISTRIBUTION_IDENTITIES[('graphify', '0.9.102')] = {'distribution': 'graphifyy', 'package_root': 'graphify', 'metadata_sha256': 'a04f475653abf0cbdea24862448d0af5112300a8a49ea5ba9b8278daabf38ce7', 'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43', 'payload_sha256': 'd5dfcd071d96ff9b18a5138b23292b24818e2a3ceb552c7757a744b1106b4ca9'}
+_PYTHON_DISTRIBUTION_IDENTITIES[('graphify', '0.9.106')] = {'distribution': 'graphifyy', 'package_root': 'graphify', 'metadata_sha256': '497f7ff1958499415278d18671208a2403910c7b963d5d5eaee5a0da1ef13f9c', 'entry_points_sha256': 'ecc8ee5bdee9bd32fa314ef13668ef1484f83df44d44d0ba21a2c063d6a82a43', 'payload_sha256': '8abac3e93c0e22320abab723743b31250a41039737833d83971210ab9e4e51af'}
 _PYTHON_PAYLOAD_MAX_FILES = 4096
 _PYTHON_PAYLOAD_MAX_BYTES = 64 * 1024 * 1024
 _TRANSACTION_MARKERS = (

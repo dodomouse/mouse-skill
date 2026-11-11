@@ -2,6 +2,7 @@
 """Exercise the installed CLI with real rendering, without network or browser launches."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -137,6 +138,16 @@ class AnswerHtmlTests(unittest.TestCase):
         self.assert_page(page)
         self.assertIn("<math", page.read_text(encoding="utf-8"))
         self.assertFalse(any((installed / "scripts/vendor").rglob("SKILL.md")))
+
+    def test_updated_bundle_renders_state_class_and_api_components(self):
+        draft = DRAFT + "\n```state\n[*] -> Idle\nIdle -> Ready: loaded\nReady -> [*]\n```\n\n```class\nUser\n  +id: string\n```\n\n```api\nGET /users\nresponse 200\n  id string required\n```\n"
+        self.run_cli("render", "-", "--out", "contracts.html", draft=draft)
+        html = (self.cwd / "contracts.html").read_text(encoding="utf-8")
+        for marker in ('class="am-diagram am-state"', 'class="am-diagram am-class"', 'class="am-api am-md"'):
+            self.assertIn(marker, html)
+        self.assertIn('GET', html)
+        for svg in re.findall(r'<svg\b.*?</svg>', html, re.S):
+            self.assertNotRegex(svg, r'NaN|Infinity|undefined')
 
     def test_video_defaults_to_captions_and_respects_output_directory(self):
         draft = "---\ntitle: Video test\nlang: en\n---\n## The answer\nA simple explanation.\n> This is the first scene.\n"

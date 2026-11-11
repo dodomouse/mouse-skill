@@ -37,14 +37,14 @@ class LieflatTests(unittest.TestCase):
         self.assertTrue(stdin["observations"])
         self.assertNotIn("advice", json.dumps(stdin))
         with tempfile.TemporaryDirectory(prefix="lieflat-input-") as raw:
-            path = Path(raw) / "article.md"
+            path = Path(raw).resolve() / "article.md"
             path.write_bytes(text.encode("utf-8"))
             before = path.read_bytes()
             code, result = self.run_cli("check", path)
             self.assertEqual(code, 0)
             self.assertEqual(result, stdin)
             self.assertEqual(path.read_bytes(), before)
-            self.assertEqual([entry.name for entry in Path(raw).iterdir()], ["article.md"])
+            self.assertEqual([entry.name for entry in Path(raw).resolve().iterdir()], ["article.md"])
 
     def test_literals_facts_and_machine_evidence_are_masked(self):
         text = (f'“{SAMPLE}”\n\n```text\n{SAMPLE}\n```\n\n'
@@ -98,7 +98,7 @@ class LieflatTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertEqual(result["status"], "error")
         with tempfile.TemporaryDirectory(prefix="lieflat-invalid-") as raw:
-            directory = Path(raw)
+            directory = Path(raw).resolve()
             code, _ = self.run_cli("check", directory)
             self.assertEqual(code, 2)
             target = directory / "input.md"
@@ -113,7 +113,7 @@ class LieflatTests(unittest.TestCase):
 
     def test_installed_copy_digest_and_no_bytecode_or_source_dependency(self):
         with tempfile.TemporaryDirectory(prefix="lieflat-install-") as raw:
-            destination = Path(raw) / "skill"
+            destination = Path(raw).resolve() / "skill"
             (destination / "scripts/vendor/lieflat-less-ai-tone").mkdir(parents=True)
             for name in ("lieflat_check.py", "natural_prose.py", "naturalness_rules.py", "english_prose.py"):
                 shutil.copyfile(ROOT / "scripts" / name, destination / "scripts" / name)

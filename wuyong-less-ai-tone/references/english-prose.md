@@ -1,7 +1,7 @@
 # 英文表达与保真编辑
 
 生成、润色或审阅英文正文时读取。日常短回复沿用 Skill 入口的轻量规则，不为此生成多轮草稿或诊断报告。
-本页是对固定版 [blader/humanizer](https://github.com/blader/humanizer/tree/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0)
+本页是对固定版 [blader/humanizer](https://github.com/blader/humanizer/tree/b48c832f0f809c1b5658edbb838c2521b72f2413)
 的原创采用说明，并与本地保真约定合并；来源身份与 MIT 署名见 `../guides.lock.json`。
 
 ## 把编辑目标落到具体句子

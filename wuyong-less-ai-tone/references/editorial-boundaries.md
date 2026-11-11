@@ -5,9 +5,9 @@
 
 | 固定来源 | 本地采用重点 |
 | --- | --- |
-| [shuorenhua v2.6.1](https://github.com/MrGeDiao/shuorenhua/blob/9b91ed9464b944258c5031993c5e7d5d4e9637a8/skills/shuorenhua/SKILL.md) | 主体、承诺、判断强度、编辑范围；[编辑边界](https://github.com/MrGeDiao/shuorenhua/blob/9b91ed9464b944258c5031993c5e7d5d4e9637a8/skills/shuorenhua/references/editing-guide.md)补充警告顺序与文档场景 |
+| [shuorenhua v2.7.0](https://github.com/MrGeDiao/shuorenhua/blob/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/SKILL.md) | 主体、承诺、判断强度、编辑范围；[编辑边界](https://github.com/MrGeDiao/shuorenhua/blob/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/references/editing-guide.md)补充警告顺序与文档场景 |
 | [Humanizer-zh，修订 2026-09-23](https://github.com/op7418/Humanizer-zh/blob/f4518a8eab97b8bfebc66a89d34320a89bef6930/SKILL.md) | 中文动词精简、未知施事者、归因与不确定性、文件结构 |
-| [humanizer v3.1.0](https://github.com/blader/humanizer/blob/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0/SKILL.md) | 作者声音、真实对比、文体与读者上下文；英文具体规则另按英文材料使用 |
+| [humanizer v4.0.0](https://github.com/blader/humanizer/blob/b48c832f0f809c1b5658edbb838c2521b72f2413/SKILL.md) | 作者声音、真实对比、文体与读者上下文；英文具体规则另按英文材料使用 |
 
 三个来源使用 MIT 许可；固定提交、许可与采用记录由 [来源说明](upstream.md) 维护。
 采用的是具体编辑边界，不能据此宣称作者身份检测、跨文体效果或稳定改写成功率已经验证。

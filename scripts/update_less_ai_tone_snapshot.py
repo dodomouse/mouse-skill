@@ -49,6 +49,36 @@ FILES = (
     ("LICENSE", "scripts/vendor/lieflat-less-ai-tone/LICENSE",
      "e4f5e51b1851ab7ab1146d4285b50ca7065a9797bc58c321bb3d793daa0a99f6"),
 )
+GUIDES = {'shuorenhua': {'repository': 'https://github.com/MrGeDiao/shuorenhua',
+                'commit': '39809cea2d8c006ff590ae7168ba0e9ed4565143',
+                'version': '2.7.0',
+                'copyright': 'Copyright (c) 2026 MrGeDiao',
+                'files': [['LICENSE',
+                           'LICENSE',
+                           'd26eebf6104e9770ca097771022767da18fc07ca73a542469d2748b2e3186878'],
+                          ['skills/shuorenhua/SKILL.md',
+                           'upstream-skill.md',
+                           '77ee3abea23a5ad4a376c38b8ee6137462c3d855e77be41c10f5539313f73615'],
+                          ['skills/shuorenhua/references/editing-guide.md',
+                           'references/editing-guide.md',
+                           'c4ce2a4b43f967fc18f688b486908751563c0503263a28ea7a5b65bfe04d94b6'],
+                          ['skills/shuorenhua/references/examples.md',
+                           'references/examples.md',
+                           '5acdcb3625996727774475b943194fe669a7af18191b0ec956fcbb323975c6c1'],
+                          ['skills/shuorenhua/references/revision.md',
+                           'references/revision.md',
+                           '86527315cbfb0a8ad65f726e78b78cb3fd221a643ed6ea19a78373ed6ffb4b53']]},
+ 'humanizer': {'repository': 'https://github.com/blader/humanizer',
+               'commit': 'b48c832f0f809c1b5658edbb838c2521b72f2413',
+               'version': '4.0.0',
+               'copyright': 'Copyright (c) 2025 Siqi Chen',
+               'files': [['SKILL.md',
+                          'upstream-skill.md',
+                          '804a119e924ac30295b298213e0b71b3e38b2667b8ef4fb7b69e9246369b9045'],
+                         ['LICENSE',
+                          'LICENSE',
+                          '4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96']]}}
+PREVIOUS_GUIDE_BUNDLE_SHA256 = {'shuorenhua': '906212244fa2518ef38118cafa11ae13d518d876d917f849f65ea0776474dd6b', 'humanizer': '01a7c48a37930c02669c9d02dd1ee2e3dee96db8de3a8bdcf221dffaf6508d84'}
 MAX_FILE_BYTES = 1024 * 1024
 
 
@@ -207,15 +237,117 @@ def sync(source_root: Path) -> dict:
     return result
 
 
+def _guide_bundle(identity: str, pin: dict) -> dict:
+    if identity == "shuorenhua":
+        return {"schema_version": "wuyong-native-zh-source-bundle/v1", "source_id": identity,
+                **{k: pin[k] for k in ("repository", "commit", "version", "copyright")},
+                "license": "MIT", "digest_policy": "lf-normalized-utf8", "discoverable": False,
+                "files": [{"source_path": source, "local_path": target, "lf_sha256": sha,
+                           "role": "license" if target == "LICENSE" else "runtime_instruction"}
+                          for source, target, sha in pin["files"]]}
+    return {"schema_version": "wuyong-upstream-source-bundle/v1",
+            "source": {"id": identity, **{k: pin[k] for k in ("repository", "commit", "version")},
+                       "license": "MIT", "copyright": pin["copyright"]},
+            "digest_policy": "lf-normalized-utf8",
+            "files": [{"source": source, "path": target, "sha256": sha,
+                       "commit": pin["commit"], "version": pin["version"], "license": "MIT"}
+                      for source, target, sha in pin["files"]]}
+
+
+def verify_guides() -> dict:
+    directory = SKILL / "scripts"
+    original_path = list(sys.path)
+    try:
+        sys.path.insert(0, str(directory))
+        import guide_sources
+        import en_operations
+        import zh_operations
+        sources = guide_sources.verify(SKILL)
+        en_operations.verify_bundle()
+        zh_operations._load("shuorenhua")
+        for identity, pin in GUIDES.items():
+            packaged = json.loads(read_text(directory / "vendor" / identity / "source.bundle.json"))
+            if packaged != _guide_bundle(identity, pin):
+                raise SnapshotError(f"{identity}: packaged guide differs from the fixed synchronization contract")
+        return {"status": "pass", "sources": sources["sources"], "source_checkout_required": False}
+    finally:
+        sys.path[:] = original_path
+
+
+def sync_guides(source_roots: dict[str, Path]) -> dict:
+    """Synchronize the two fixed editing sources from verified local Git objects."""
+    writes = {}
+    document = json.loads(read_text(SKILL / "guides.lock.json"))
+    for identity, pin in GUIDES.items():
+        vendor = SKILL / "scripts/vendor" / identity
+        old_text = read_text(vendor / "source.bundle.json")
+        current_bundle = json.dumps(_guide_bundle(identity, pin), ensure_ascii=False, indent=2) + "\n"
+        if digest(old_text) not in {PREVIOUS_GUIDE_BUNDLE_SHA256[identity], digest(current_bundle)}:
+            raise SnapshotError(f"{identity}: existing source manifest was modified")
+        old = json.loads(old_text)
+        allowed = {target for _source, target, _sha in pin["files"]}
+        for item in old["files"]:
+            target = item.get("local_path", item.get("path"))
+            sha = item.get("lf_sha256", item.get("sha256"))
+            if target not in allowed or digest(read_text(vendor / target)) != sha:
+                raise SnapshotError(f"{identity}: existing local resource changed; refusing to overwrite")
+        source_root = source_roots[identity].resolve(strict=True)
+        observed = git(source_root, "rev-parse", "--verify", pin["commit"] + "^{commit}").decode().strip()
+        if observed != pin["commit"]:
+            raise SnapshotError(f"{identity}: fixed source commit unavailable")
+        contents = {}
+        for source, target, sha in pin["files"]:
+            raw = git(source_root, "show", pin["commit"] + ":" + source)
+            if len(raw) > MAX_FILE_BYTES:
+                raise SnapshotError(f"{identity}: source resource exceeds its byte budget")
+            text = normalize(raw.decode("utf-8"))
+            if digest(text) != sha:
+                raise SnapshotError(f"{identity}: source resource identity mismatch: {source}")
+            contents[source] = text
+            writes[vendor / target] = text
+        license_text = contents["LICENSE"]
+        if not license_text.startswith("MIT License\n") or pin["copyright"] not in license_text:
+            raise SnapshotError(f"{identity}: audited MIT attribution missing")
+        notice = SKILL / f"assets/licenses/{identity}-MIT.txt"
+        entry = next(row for row in document["sources"] if row["id"] == identity)
+        old_license = next(item for item in old["files"] if item.get("local_path", item.get("path")) == "LICENSE")
+        if digest(read_text(notice)) != old_license.get("lf_sha256", old_license.get("sha256")):
+            raise SnapshotError(f"{identity}: local license notice changed")
+        entry.update({k: pin[k] for k in ("repository", "commit", "version", "copyright")})
+        entry["license_sha256"] = digest(license_text)
+        entry["reviewed_files"] = [{"path": source,
+                                    "url": f"https://raw.githubusercontent.com/{pin['repository'].removeprefix('https://github.com/')}/{pin['commit']}/{source}",
+                                    "sha256": sha} for source, _target, sha in pin["files"]]
+        writes[notice] = license_text
+        writes[vendor / "source.bundle.json"] = json.dumps(_guide_bundle(identity, pin), ensure_ascii=False, indent=2) + "\n"
+    writes[SKILL / "guides.lock.json"] = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    for path in writes:
+        safe_target(path)
+    for path, text in writes.items():
+        _write(path, text)
+    return {**verify_guides(), "operation": "sync-guides"}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("verify", help="verify packaged resources without the source checkout")
+    commands.add_parser("verify-guides", help="verify the fixed Chinese and English editing sources")
+    guides = commands.add_parser("sync-guides", help="sync the fixed editing guides from two local Git object stores")
+    guides.add_argument("--shuorenhua-source-root", required=True, type=Path)
+    guides.add_argument("--humanizer-source-root", required=True, type=Path)
     update = commands.add_parser("sync", help="read only the fixed Git blobs from a local checkout")
     update.add_argument("--source-root", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
-        result = verify() if args.command == "verify" else sync(args.source_root)
+        if args.command == "verify":
+            result = verify()
+        elif args.command == "verify-guides":
+            result = verify_guides()
+        elif args.command == "sync-guides":
+            result = sync_guides({"shuorenhua": args.shuorenhua_source_root, "humanizer": args.humanizer_source_root})
+        else:
+            result = sync(args.source_root)
     except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         print(json.dumps({"status": "blocked", "detail": str(exc)}, ensure_ascii=False))
         return 1

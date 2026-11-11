@@ -3,11 +3,14 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python_cmd=()
 for candidate in python3 python py; do
-    prefix=()
-    if [[ "$candidate" == py ]]; then prefix=(-3); fi
-    if command -v "$candidate" >/dev/null 2>&1 &&
-       "$candidate" "${prefix[@]}" -c 'import sys; raise SystemExit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
-        python_cmd=("$candidate" "${prefix[@]}")
+    if ! command -v "$candidate" >/dev/null 2>&1; then continue; fi
+    if [[ "$candidate" == py ]]; then
+        if "$candidate" -3 -c 'import sys; raise SystemExit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+            python_cmd=("$candidate" -3)
+            break
+        fi
+    elif "$candidate" -c 'import sys; raise SystemExit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+        python_cmd=("$candidate")
         break
     fi
 done

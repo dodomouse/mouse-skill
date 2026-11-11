@@ -9,9 +9,9 @@
   "project": "archify",
   "schema_version": "mouse-skill-third-project-snapshot/v1",
   "snapshot": {
-    "archive_sha256": "7a6ee4f608c47d72c1f406be05fc30d015796f9f5006a7eda0daa79a8d695adc",
-    "directory_count": 149,
-    "file_count": 1170,
+    "archive_sha256": "487046c51af1a0766c1a3816602caeec8c56aa39981da5f3a1dd34f6b9194edd",
+    "directory_count": 150,
+    "file_count": 1189,
     "files": [
       {
         "bytes": 1743,
@@ -206,10 +206,10 @@
         "sha1": "0ddef0a95cc534329322929bec780663bc8a668f"
       },
       {
-        "bytes": 28328,
+        "bytes": 28716,
         "mode": "100644",
         "path": ".github/workflows/ci.yml",
-        "sha1": "c547cfa0543c4165f609df37cc2de9c5f4da75c4"
+        "sha1": "955cd671568bd5eec94ea220dddb07845eceb0d7"
       },
       {
         "bytes": 3852,
@@ -218,10 +218,16 @@
         "sha1": "7497b6b1b24c4171654f90ca0dcfe8a247d902c5"
       },
       {
-        "bytes": 3490,
+        "bytes": 888,
+        "mode": "100644",
+        "path": ".github/workflows/contributors.yml",
+        "sha1": "f09b5cd10761e1ab27cc0af4cac0c54512af7bae"
+      },
+      {
+        "bytes": 5557,
         "mode": "100644",
         "path": ".github/workflows/dsh.yml",
-        "sha1": "cd3f348d19e378a99d5d8cc9cc1465edd24da760"
+        "sha1": "59e14a13ca244d31c452efbfc1d99f988ebc4494"
       },
       {
         "bytes": 7394,
@@ -248,10 +254,10 @@
         "sha1": "562788125a8bd393392eff656a31109e94485833"
       },
       {
-        "bytes": 119837,
+        "bytes": 120753,
         "mode": "100644",
         "path": "CHANGELOG.md",
-        "sha1": "5a2fa1e785f4a228b7b10f1226b911ff831411b5"
+        "sha1": "6e5f786ad8ae8efb5aecf170dd40bc3a2cd2aa45"
       },
       {
         "bytes": 71,
@@ -260,10 +266,10 @@
         "sha1": "1f02e0c93dc814a59ffb633f9d8a50ce859edb99"
       },
       {
-        "bytes": 33458,
+        "bytes": 33731,
         "mode": "100644",
         "path": "CONTRIBUTING.md",
-        "sha1": "bd528be3d5fd4e7b2b3975ad64460607eef00670"
+        "sha1": "58aa469d6a9dc226cf134341da1e94fb6713f1c2"
       },
       {
         "bytes": 12286,
@@ -272,10 +278,22 @@
         "sha1": "eaf1c8bc3dc1deaa529e83a0f627f27192a0674a"
       },
       {
-        "bytes": 1102,
+        "bytes": 11358,
         "mode": "100644",
         "path": "LICENSE",
+        "sha1": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+      },
+      {
+        "bytes": 1102,
+        "mode": "100644",
+        "path": "LICENSE-MIT",
         "sha1": "0f9f9397a0496ef63c7d555d36b40c3f932aff84"
+      },
+      {
+        "bytes": 1340,
+        "mode": "100644",
+        "path": "NOTICE",
+        "sha1": "b63fbccce2291058a9f4abec9d64b57b527e44d7"
       },
       {
         "bytes": 3682,
@@ -284,34 +302,34 @@
         "sha1": "c8f0b9679bc1d3c907c40ae8c44ef983d3a07d32"
       },
       {
-        "bytes": 36520,
+        "bytes": 36826,
         "mode": "100644",
         "path": "README.md",
-        "sha1": "8598b4a900a06dc56648beef6c1a2676945698db"
+        "sha1": "8887e85ec5de0c6233289ddf8d8a09c9a9185b79"
       },
       {
-        "bytes": 36520,
+        "bytes": 36826,
         "mode": "100644",
         "path": "README_EN.md",
-        "sha1": "8598b4a900a06dc56648beef6c1a2676945698db"
+        "sha1": "8887e85ec5de0c6233289ddf8d8a09c9a9185b79"
       },
       {
-        "bytes": 40450,
+        "bytes": 40814,
         "mode": "100644",
         "path": "README_JA.md",
-        "sha1": "4c7e357647ccea3182697f8121a199c854f32ef5"
+        "sha1": "2e6b7f5ab2bcc620fc71ee7774c619c51fc0ca4e"
       },
       {
-        "bytes": 13564,
+        "bytes": 14464,
         "mode": "100644",
         "path": "README_KO.md",
-        "sha1": "a2831681cc324cd149bd634558c7bd9c0a4e35b4"
+        "sha1": "a79d558abfaeb561d40a4473731863db2cc5b229"
       },
       {
-        "bytes": 37023,
+        "bytes": 37239,
         "mode": "100644",
         "path": "README_ZH.md",
-        "sha1": "8ce45e90c86bc2f5d90fae934cd23d580332ee37"
+        "sha1": "20e44931905e3309b1ea7c46ce2fcfa98da2f495"
       },
       {
         "bytes": 5899,
@@ -332,34 +350,46 @@
         "sha1": "d0513681f817593543ece09f21514f47e052515e"
       },
       {
-        "bytes": 5623,
+        "bytes": 5669,
         "mode": "100644",
         "path": "THIRD_PARTY_NOTICES.md",
-        "sha1": "73560acf8fe11bc741ce6af6f7f111a601ecfe03"
+        "sha1": "4060ce3d7ad11ab81a2f3915d970a8f951dcfc28"
       },
       {
-        "bytes": 5271959,
+        "bytes": 5400791,
         "mode": "100644",
         "path": "archify.zip",
-        "sha1": "d4ca3fe2af616f63094ae656f6a9b1e8f7fa3ab6"
+        "sha1": "612828aed2714d01ce5781e8171943d243873d40"
+      },
+      {
+        "bytes": 11358,
+        "mode": "100644",
+        "path": "archify/LICENSE",
+        "sha1": "d645695673349e3947e8e5ae42332d0ac3164cd7"
       },
       {
         "bytes": 1102,
         "mode": "100644",
-        "path": "archify/LICENSE",
+        "path": "archify/LICENSE-MIT",
         "sha1": "0f9f9397a0496ef63c7d555d36b40c3f932aff84"
       },
       {
-        "bytes": 18870,
+        "bytes": 1340,
         "mode": "100644",
-        "path": "archify/SKILL.md",
-        "sha1": "fe0448d8f02ab7ce81903d8ec50ef51cd9582346"
+        "path": "archify/NOTICE",
+        "sha1": "b63fbccce2291058a9f4abec9d64b57b527e44d7"
       },
       {
-        "bytes": 5623,
+        "bytes": 18877,
+        "mode": "100644",
+        "path": "archify/SKILL.md",
+        "sha1": "380de2c1016ee24910d425d74cc0efc91d426be9"
+      },
+      {
+        "bytes": 5669,
         "mode": "100644",
         "path": "archify/THIRD_PARTY_NOTICES.md",
-        "sha1": "73560acf8fe11bc741ce6af6f7f111a601ecfe03"
+        "sha1": "4060ce3d7ad11ab81a2f3915d970a8f951dcfc28"
       },
       {
         "bytes": 4398,
@@ -368,10 +398,10 @@
         "sha1": "675d198b74b6f10b5ca149e6a21cf06dcc46b676"
       },
       {
-        "bytes": 786886,
+        "bytes": 787334,
         "mode": "100644",
         "path": "archify/assets/template.html",
-        "sha1": "52960ed1470f035e9dc072e20fdc64ba8bb7c238"
+        "sha1": "51da6984ee79385535ff137ca56dfd034bcd3418"
       },
       {
         "bytes": 288781,
@@ -398,10 +428,10 @@
         "sha1": "5a042b73919bc59c90dcdf6653317a8d9ee55e03"
       },
       {
-        "bytes": 36566,
+        "bytes": 36668,
         "mode": "100644",
         "path": "archify/bin/preview.mjs",
-        "sha1": "2043a4398d21915763143897a342640d9170bfdc"
+        "sha1": "7ab01ebda311d63683a592899baf6f38a05538a6"
       },
       {
         "bytes": 1367,
@@ -410,10 +440,10 @@
         "sha1": "9b8426136d86bb42f35ae849a0559359cc99f0b9"
       },
       {
-        "bytes": 120435,
+        "bytes": 120537,
         "mode": "100644",
         "path": "archify/bin/visual-check.mjs",
-        "sha1": "da1761c6570ae04087bce90cc6d33c2df0f883a3"
+        "sha1": "ceb5054f51a57674a25bd1a6a97e23c2729d4b42"
       },
       {
         "bytes": 1449,
@@ -428,10 +458,10 @@
         "sha1": "ac5698939b0baba2582e3b65556b1ebdbeea8fe6"
       },
       {
-        "bytes": 78679,
+        "bytes": 79087,
         "mode": "100644",
         "path": "archify/delta/architecture-delta.mjs",
-        "sha1": "dca96ed2ac447d9c0617acddcc4a4d4fe1fae287"
+        "sha1": "6f3180a5e1fac875245cb880464de927218bc7b1"
       },
       {
         "bytes": 3260,
@@ -494,22 +524,22 @@
         "sha1": "d3cb44167b36e4112fa3c1e28f309dca4cd08303"
       },
       {
-        "bytes": 854615,
+        "bytes": 875036,
         "mode": "100644",
         "path": "archify/examples/class-payment-processors-rendered.html",
-        "sha1": "46f711e544bd61d2aa3d0be1bbbcd1dd51a12818"
+        "sha1": "360715f3bfb144080109e5fff439a940628d0e88"
       },
       {
-        "bytes": 820354,
+        "bytes": 840775,
         "mode": "100644",
         "path": "archify/examples/class-payments-rendered.html",
-        "sha1": "d6dd74230afa50c2d6b7a6d77edd320d8a955d3b"
+        "sha1": "6c9ddff4c412bab0fcc48421cdf01d522dea9575"
       },
       {
-        "bytes": 823434,
+        "bytes": 843855,
         "mode": "100644",
         "path": "archify/examples/dataflow-product-analytics.html",
-        "sha1": "68e2a6fdb33ccf8f4092349e795631bb0cb4a52a"
+        "sha1": "28ffcf29e3ad55b6e0b6d9fe76290481b9963b01"
       },
       {
         "bytes": 4570,
@@ -524,10 +554,10 @@
         "sha1": "db659ccf3d458d21f1f075d784f5139e43bb686b"
       },
       {
-        "bytes": 840838,
+        "bytes": 861259,
         "mode": "100644",
         "path": "archify/examples/erd-orders-rendered.html",
-        "sha1": "982f80eee38ec4a77d9f1091e488d9671ad422ba"
+        "sha1": "2cb9aba9f6f9561e914ee86bb39a2d19b3534443"
       },
       {
         "bytes": 4769,
@@ -554,10 +584,10 @@
         "sha1": "dac074f3f1be45068098a8c8746a79302e53cd7b"
       },
       {
-        "bytes": 827242,
+        "bytes": 847663,
         "mode": "100644",
         "path": "archify/examples/lifecycle-agent-run.html",
-        "sha1": "54d197095e2bc429910625da4bd1885065aa810b"
+        "sha1": "4a255369af0bc33a90dbac54e0e62ff086ab4321"
       },
       {
         "bytes": 28444,
@@ -650,16 +680,16 @@
         "sha1": "09dc8ccf130cc6a313b79e9cff88172e4e492e0f"
       },
       {
-        "bytes": 821147,
+        "bytes": 841568,
         "mode": "100644",
         "path": "archify/examples/sequence-cache-miss-request.html",
-        "sha1": "7bd3e95d0541039e25e0d3792d1e05692268520e"
+        "sha1": "7363354e982e943b39f14871504fcdb81991a1f4"
       },
       {
-        "bytes": 863791,
+        "bytes": 884212,
         "mode": "100644",
         "path": "archify/examples/subscription-billing-rendered.html",
-        "sha1": "5d2879f91e3307065babc7e88ba2add8e8c3b01f"
+        "sha1": "17d1cfd8bed80a7ce2067f222eae1a8ea3813cba"
       },
       {
         "bytes": 11817,
@@ -668,46 +698,46 @@
         "sha1": "ac75e30e94db67bfee8eedab9095e7ba8c18e6b0"
       },
       {
-        "bytes": 846089,
+        "bytes": 866510,
         "mode": "100644",
         "path": "archify/examples/timeline-archify-dev-activity-rendered.html",
-        "sha1": "69c6ffd8215bba4b35313bbea123f540d3ccf532"
+        "sha1": "49e296be48223e618d2f7d81db0f28c6d523c5a8"
       },
       {
-        "bytes": 813676,
+        "bytes": 834097,
         "mode": "100644",
         "path": "archify/examples/timeline-payment-incident-rendered.html",
-        "sha1": "1a5bce8b8f3a703099fe5c3d70c3aa02baf86cc3"
+        "sha1": "d350487165baf8191d3a18e742fc0565357ad6aa"
       },
       {
-        "bytes": 856939,
+        "bytes": 877360,
         "mode": "100644",
         "path": "archify/examples/tree-archify-repository-rendered.html",
-        "sha1": "60eb64aff78ed21997d65d6dc347a4cfd6690911"
+        "sha1": "adfe781c7dae1795ce696caf1c00888f48a6c205"
       },
       {
-        "bytes": 819298,
+        "bytes": 839719,
         "mode": "100644",
         "path": "archify/examples/tree-payment-platform-rendered.html",
-        "sha1": "e553b65ae19289796906d7daf7a753457e980e47"
+        "sha1": "383fb75fb5e4605d4b140a285fcffa9d60b52325"
       },
       {
-        "bytes": 812965,
+        "bytes": 833386,
         "mode": "100644",
         "path": "archify/examples/waterfall-checkout-request-rendered.html",
-        "sha1": "3514b20352022f9f5982628b278cfe2f4e11bab5"
+        "sha1": "4395cd7c204e53d35743585ca8fa7d3b231d7d4f"
       },
       {
-        "bytes": 842783,
+        "bytes": 863204,
         "mode": "100644",
         "path": "archify/examples/waterfall-example-rebuild-rendered.html",
-        "sha1": "9c49ab14120b557d6fd1e5c2d8ec47c507f9adfa"
+        "sha1": "c6b0bd4ff3e0a4a667ec1a168c10b1c09306a0dc"
       },
       {
-        "bytes": 825776,
+        "bytes": 846197,
         "mode": "100644",
         "path": "archify/examples/web-app-rendered.html",
-        "sha1": "e015510b5431b5f0f211d67a043f973b0a17293a"
+        "sha1": "5e4c94c0900ec60812eaa88b300d26cac405dd55"
       },
       {
         "bytes": 3197,
@@ -716,10 +746,10 @@
         "sha1": "f370a41262113cdce1d1376efc0b32235c16f58f"
       },
       {
-        "bytes": 830859,
+        "bytes": 851280,
         "mode": "100644",
         "path": "archify/examples/workflow-agent-tool-call-rendered.html",
-        "sha1": "87c40648124c91d3d79a5dba217082817b104152"
+        "sha1": "6a10fcb949c2eff7faf95aa175d22152563590fc"
       },
       {
         "bytes": 30708,
@@ -800,10 +830,10 @@
         "sha1": "46a176c554ea791bda7fa3bb960283d59dcd3ccd"
       },
       {
-        "bytes": 33903,
+        "bytes": 34005,
         "mode": "100644",
         "path": "archify/explainer/render.mjs",
-        "sha1": "ba0f825f7cb601fcfe0ec14093b09f8971292467"
+        "sha1": "1a359a318c94b69088196ec228f05b42eba29847"
       },
       {
         "bytes": 1965,
@@ -1022,16 +1052,16 @@
         "sha1": "e9731fcd4c94d9217c4945980ca808dc40938c59"
       },
       {
-        "bytes": 3225,
+        "bytes": 3232,
         "mode": "100644",
         "path": "archify/package-lock.json",
-        "sha1": "e6187b907edc8459f47fe31455539700f2d8e796"
+        "sha1": "76508e46c633bba67016575fa8786fc04ad4f506"
       },
       {
-        "bytes": 1478,
+        "bytes": 1485,
         "mode": "100644",
         "path": "archify/package.json",
-        "sha1": "adf6de42b2771c86ff909165b41c0c7f9cd62543"
+        "sha1": "06b0e30235de37b99b9cf52e8d164383e90fcd98"
       },
       {
         "bytes": 41520,
@@ -1226,10 +1256,10 @@
         "sha1": "869feaef416a163fb82e2ad7bbd825a343f10745"
       },
       {
-        "bytes": 18931,
+        "bytes": 19047,
         "mode": "100644",
         "path": "archify/renderers/shared/cli.mjs",
-        "sha1": "c09d714cc5e6f0be3628babfe3d1e01d26097c24"
+        "sha1": "d6589ed557908c2d596a25e1cd94dc1116372b45"
       },
       {
         "bytes": 6929,
@@ -1338,6 +1368,12 @@
         "mode": "100644",
         "path": "archify/renderers/shared/sidecar-path.mjs",
         "sha1": "32e73601f9f05d4ff0e5fbd432dd5ebabfe8a0c4"
+      },
+      {
+        "bytes": 506,
+        "mode": "100644",
+        "path": "archify/renderers/shared/software-notices.mjs",
+        "sha1": "4e2802fe332b5a9660c8576ccac3f487332fc86b"
       },
       {
         "bytes": 2440,
@@ -1514,10 +1550,10 @@
         "sha1": "dad1457f275645ba441157de52e28f126744d929"
       },
       {
-        "bytes": 68465,
+        "bytes": 68682,
         "mode": "100644",
         "path": "archify/scripts/check-render-output.mjs",
-        "sha1": "74d9d68dd0ed15296616e0d11d627ce0ec74a29a"
+        "sha1": "60c2fb6ccc6bfe35c32f084e3b4f880123dafe90"
       },
       {
         "bytes": 59332,
@@ -1739,7 +1775,7 @@
         "bytes": 1458,
         "mode": "100644",
         "path": "community/packages/archify-dsh.json",
-        "sha1": "d5367a499f6535437f88b13f85dac3f073746af1"
+        "sha1": "19f71861553a124fb82ed18c3e36a431bd58e437"
       },
       {
         "bytes": 834,
@@ -1790,10 +1826,10 @@
         "sha1": "64e89747b6bf404dff3d76f1ee87be4aaeb66045"
       },
       {
-        "bytes": 3523,
+        "bytes": 3889,
         "mode": "100644",
         "path": "docs/artifact-install-v2-measurement.md",
-        "sha1": "4d219bfa2a8dbd0038a824a621180a4fadd96181"
+        "sha1": "f65e8539f88e61ce5fcc41b05b2da64a8c787fad"
       },
       {
         "bytes": 166782,
@@ -1856,16 +1892,16 @@
         "sha1": "dbf8d738d1f68144ff5357bc90e88fe7d4f95a4c"
       },
       {
-        "bytes": 835685,
+        "bytes": 832676,
         "mode": "100644",
         "path": "docs/assets/archify-live-proof.gif",
-        "sha1": "3dda70ca0bd9b97c0c43f6b44ac34b52f59c9775"
+        "sha1": "85f76b3facb7a53c69be6252540c45b7b8187644"
       },
       {
         "bytes": 1485,
         "mode": "100644",
         "path": "docs/assets/archify-live-proof.json",
-        "sha1": "be416e7d0653f2dea258798e497d0ab91bfa0ec2"
+        "sha1": "db085863a1c455e2885c9e950354a9a519ad619a"
       },
       {
         "bytes": 6378,
@@ -1976,10 +2012,10 @@
         "sha1": "3401971fa24680a9add6054ff05283079612913a"
       },
       {
-        "bytes": 100579,
+        "bytes": 233791,
         "mode": "100644",
         "path": "docs/assets/community/wechat-qr.png",
-        "sha1": "1f190c4c6fa88a310266e2e2ccd37d7522e2ca62"
+        "sha1": "f0128f58932a5207cbfd1e835bf06090c9964973"
       },
       {
         "bytes": 1345,
@@ -2498,88 +2534,88 @@
         "sha1": "610e07c57e7238b80374bd576f20cf55e45635d9"
       },
       {
-        "bytes": 117769,
+        "bytes": 117790,
         "mode": "100644",
         "path": "docs/gallery.html",
-        "sha1": "c30bbf2fc5141bf2f36b255faf981f93f2ab3db1"
+        "sha1": "7de58b13331448101e00e3aad90c10c6c755cfcd"
       },
       {
-        "bytes": 827242,
+        "bytes": 847663,
         "mode": "100644",
         "path": "docs/gallery/artifacts/agent-run.lifecycle.html",
-        "sha1": "54d197095e2bc429910625da4bd1885065aa810b"
+        "sha1": "4a255369af0bc33a90dbac54e0e62ff086ab4321"
       },
       {
-        "bytes": 830859,
+        "bytes": 851280,
         "mode": "100644",
         "path": "docs/gallery/artifacts/agent-tool-call.workflow.html",
-        "sha1": "87c40648124c91d3d79a5dba217082817b104152"
+        "sha1": "6a10fcb949c2eff7faf95aa175d22152563590fc"
       },
       {
-        "bytes": 821493,
+        "bytes": 841914,
         "mode": "100644",
         "path": "docs/gallery/artifacts/async-job-roundtrip.sequence.html",
-        "sha1": "7095ef4f3cfab4ee6075c4492494b97f450308d2"
+        "sha1": "c6e9b9f25b8dbf17aca650b45fa0180655d71e96"
       },
       {
-        "bytes": 821147,
+        "bytes": 841568,
         "mode": "100644",
         "path": "docs/gallery/artifacts/cache-miss.sequence.html",
-        "sha1": "7bd3e95d0541039e25e0d3792d1e05692268520e"
+        "sha1": "7363354e982e943b39f14871504fcdb81991a1f4"
       },
       {
-        "bytes": 834267,
+        "bytes": 854688,
         "mode": "100644",
         "path": "docs/gallery/artifacts/deployment-release.lifecycle.html",
-        "sha1": "05c95d0770787efbd522feb110b2e42e8463ecad"
+        "sha1": "00f5981326a8f0f6afa1a2d9c1a7ecd5864bded5"
       },
       {
-        "bytes": 827354,
+        "bytes": 847775,
         "mode": "100644",
         "path": "docs/gallery/artifacts/event-stream.dataflow.html",
-        "sha1": "a60306f1a7eaf6f8f0e2a583a9bd865a0e8127f1"
+        "sha1": "a5ce0af5925fe82b5920ad49bd6219d8057ac75c"
       },
       {
-        "bytes": 823819,
+        "bytes": 844240,
         "mode": "100644",
         "path": "docs/gallery/artifacts/incident-response.workflow.html",
-        "sha1": "da8ebf4b9f1eb567268831329d8a04ccb8ea4171"
+        "sha1": "9efb9031be654ccc2f96002297fab43c82bcea33"
       },
       {
-        "bytes": 840838,
+        "bytes": 861259,
         "mode": "100644",
         "path": "docs/gallery/artifacts/orders.erd.html",
-        "sha1": "982f80eee38ec4a77d9f1091e488d9671ad422ba"
+        "sha1": "2cb9aba9f6f9561e914ee86bb39a2d19b3534443"
       },
       {
-        "bytes": 823434,
+        "bytes": 843855,
         "mode": "100644",
         "path": "docs/gallery/artifacts/product-analytics.dataflow.html",
-        "sha1": "68e2a6fdb33ccf8f4092349e795631bb0cb4a52a"
+        "sha1": "28ffcf29e3ad55b6e0b6d9fe76290481b9963b01"
       },
       {
-        "bytes": 833237,
+        "bytes": 853658,
         "mode": "100644",
         "path": "docs/gallery/artifacts/production-deployment.architecture.html",
-        "sha1": "eb0833153a87001859f8d48f04f691f04ffd818b"
+        "sha1": "ee4826e0628e9009e880c105d1bad691b67f195c"
       },
       {
-        "bytes": 826419,
+        "bytes": 846840,
         "mode": "100644",
         "path": "docs/gallery/artifacts/release-delivery.workflow.html",
-        "sha1": "3273bd1b51312c40810e2c0d10af2a370530773c"
+        "sha1": "a5ee41c02c597e59bf6cc2f490fbaecc054321dd"
       },
       {
-        "bytes": 825776,
+        "bytes": 846197,
         "mode": "100644",
         "path": "docs/gallery/artifacts/web-app.architecture.html",
-        "sha1": "e015510b5431b5f0f211d67a043f973b0a17293a"
+        "sha1": "5e4c94c0900ec60812eaa88b300d26cac405dd55"
       },
       {
         "bytes": 49814,
         "mode": "100644",
         "path": "docs/gallery/manifest.json",
-        "sha1": "c9380f5d16c76e2bf4b9ea25288caff797e27f3f"
+        "sha1": "b6ee58110386a131d7e096dc988f31bdae7d52b1"
       },
       {
         "bytes": 3260,
@@ -2660,10 +2696,10 @@
         "sha1": "de64357a21ec246bc4b19f8c5f8d999931f403fd"
       },
       {
-        "bytes": 83090,
+        "bytes": 83111,
         "mode": "100644",
         "path": "docs/index.html",
-        "sha1": "8bf5299a1ac5d73853dec040e7248714051fdb06"
+        "sha1": "266e851d1480e2c4f58e262a86095022841e5822"
       },
       {
         "bytes": 2275,
@@ -2742,6 +2778,12 @@
         "mode": "100644",
         "path": "docs/issue-52-visual-evidence/lifecycle-repro.json",
         "sha1": "392db73cd54d37e30925baf0d3314a11e53de1bc"
+      },
+      {
+        "bytes": 2657,
+        "mode": "100644",
+        "path": "docs/llms.txt",
+        "sha1": "17715a838ea6e2ff650ed0cd2d66bac4172bd9ea"
       },
       {
         "bytes": 2551,
@@ -2876,10 +2918,10 @@
         "sha1": "833109716930207a912725b6e0da5cf6aed4b186"
       },
       {
-        "bytes": 647,
+        "bytes": 655,
         "mode": "100644",
         "path": "docs/skill-updates/archify/stable.json",
-        "sha1": "d5bc6730aacf8e9ceb2decd80a90ffafe52e7733"
+        "sha1": "cfb793c23f3acbe921141a9df9f8a13c890619fa"
       },
       {
         "bytes": 3893,
@@ -2972,10 +3014,10 @@
         "sha1": "9219935117738d921b9d7fc8a8801423133a713f"
       },
       {
-        "bytes": 818082,
+        "bytes": 838503,
         "mode": "100644",
         "path": "examples/archify-repo-grid.html",
-        "sha1": "c21a297aedbaa3164059f720f57c05c7c00bdea5"
+        "sha1": "e2bd534445e152b6be010afac5089a739bef2ca6"
       },
       {
         "bytes": 4374,
@@ -2984,52 +3026,52 @@
         "sha1": "bd9ac1d9b6c089a138f508c6e5e4f609d452a8c5"
       },
       {
-        "bytes": 824409,
+        "bytes": 844830,
         "mode": "100644",
         "path": "examples/archify-repo.html",
-        "sha1": "7f3d7e0fc437a7357071d299ca144a2fefb9c0b4"
+        "sha1": "47e9cb508b5f5a5e7fda18c032fd871f331899cd"
       },
       {
-        "bytes": 2287166,
+        "bytes": 2348922,
         "mode": "100644",
         "path": "examples/checkout-platform-delta.html",
-        "sha1": "c81e17f97bc71f241ffb825c55e570cda270ed68"
+        "sha1": "4db19549fe7309e646ed74a097d3c02ac87a71e8"
       },
       {
         "bytes": 5291,
         "mode": "100644",
         "path": "examples/checkout-platform-delta.receipt.json",
-        "sha1": "acff5e94a74cc42880f691679003e19e80383c1a"
+        "sha1": "0176943dbb06525aae0e5420b64f45822503addc"
       },
       {
-        "bytes": 854615,
+        "bytes": 875036,
         "mode": "100644",
         "path": "examples/class-payment-processors-rendered.html",
-        "sha1": "46f711e544bd61d2aa3d0be1bbbcd1dd51a12818"
+        "sha1": "360715f3bfb144080109e5fff439a940628d0e88"
       },
       {
-        "bytes": 820354,
+        "bytes": 840775,
         "mode": "100644",
         "path": "examples/class-payments-rendered.html",
-        "sha1": "d6dd74230afa50c2d6b7a6d77edd320d8a955d3b"
+        "sha1": "6c9ddff4c412bab0fcc48421cdf01d522dea9575"
       },
       {
-        "bytes": 823434,
+        "bytes": 843855,
         "mode": "100644",
         "path": "examples/dataflow-product-analytics.html",
-        "sha1": "68e2a6fdb33ccf8f4092349e795631bb0cb4a52a"
+        "sha1": "28ffcf29e3ad55b6e0b6d9fe76290481b9963b01"
       },
       {
-        "bytes": 840838,
+        "bytes": 861259,
         "mode": "100644",
         "path": "examples/erd-orders-rendered.html",
-        "sha1": "982f80eee38ec4a77d9f1091e488d9671ad422ba"
+        "sha1": "2cb9aba9f6f9561e914ee86bb39a2d19b3534443"
       },
       {
-        "bytes": 827242,
+        "bytes": 847663,
         "mode": "100644",
         "path": "examples/lifecycle-agent-run.html",
-        "sha1": "54d197095e2bc429910625da4bd1885065aa810b"
+        "sha1": "4a255369af0bc33a90dbac54e0e62ff086ab4321"
       },
       {
         "bytes": 5138,
@@ -3038,10 +3080,10 @@
         "sha1": "df4beb4a44de7d740a25ee946a584530910ad37f"
       },
       {
-        "bytes": 828255,
+        "bytes": 848676,
         "mode": "100644",
         "path": "examples/maka-architecture.html",
-        "sha1": "02610d700e38d17cf2fe6633593f5cd7f610127d"
+        "sha1": "5948b3d023860a96fb3e6a8692cbab5be221ba30"
       },
       {
         "bytes": 4546,
@@ -3050,16 +3092,16 @@
         "sha1": "612c8dd756b1ae9e2e17a34d354dd2241d6b2850"
       },
       {
-        "bytes": 830245,
+        "bytes": 850666,
         "mode": "100644",
         "path": "examples/rag-pipeline.html",
-        "sha1": "9b853c88f80742212444843043b231421bbd3c31"
+        "sha1": "9747e3f813522156f852dad5d65871ca2c17a80e"
       },
       {
-        "bytes": 821147,
+        "bytes": 841568,
         "mode": "100644",
         "path": "examples/sequence-cache-miss-request.html",
-        "sha1": "7bd3e95d0541039e25e0d3792d1e05692268520e"
+        "sha1": "7363354e982e943b39f14871504fcdb81991a1f4"
       },
       {
         "bytes": 598,
@@ -3068,64 +3110,64 @@
         "sha1": "426fb4346ba6308cdde189d456031c8fd4dcb18f"
       },
       {
-        "bytes": 863791,
+        "bytes": 884212,
         "mode": "100644",
         "path": "examples/subscription-billing-rendered.html",
-        "sha1": "5d2879f91e3307065babc7e88ba2add8e8c3b01f"
+        "sha1": "17d1cfd8bed80a7ce2067f222eae1a8ea3813cba"
       },
       {
-        "bytes": 846089,
+        "bytes": 866510,
         "mode": "100644",
         "path": "examples/timeline-archify-dev-activity-rendered.html",
-        "sha1": "69c6ffd8215bba4b35313bbea123f540d3ccf532"
+        "sha1": "49e296be48223e618d2f7d81db0f28c6d523c5a8"
       },
       {
-        "bytes": 813676,
+        "bytes": 834097,
         "mode": "100644",
         "path": "examples/timeline-payment-incident-rendered.html",
-        "sha1": "1a5bce8b8f3a703099fe5c3d70c3aa02baf86cc3"
+        "sha1": "d350487165baf8191d3a18e742fc0565357ad6aa"
       },
       {
-        "bytes": 856939,
+        "bytes": 877360,
         "mode": "100644",
         "path": "examples/tree-archify-repository-rendered.html",
-        "sha1": "60eb64aff78ed21997d65d6dc347a4cfd6690911"
+        "sha1": "adfe781c7dae1795ce696caf1c00888f48a6c205"
       },
       {
-        "bytes": 819298,
+        "bytes": 839719,
         "mode": "100644",
         "path": "examples/tree-payment-platform-rendered.html",
-        "sha1": "e553b65ae19289796906d7daf7a753457e980e47"
+        "sha1": "383fb75fb5e4605d4b140a285fcffa9d60b52325"
       },
       {
-        "bytes": 812965,
+        "bytes": 833386,
         "mode": "100644",
         "path": "examples/waterfall-checkout-request-rendered.html",
-        "sha1": "3514b20352022f9f5982628b278cfe2f4e11bab5"
+        "sha1": "4395cd7c204e53d35743585ca8fa7d3b231d7d4f"
       },
       {
-        "bytes": 842783,
+        "bytes": 863204,
         "mode": "100644",
         "path": "examples/waterfall-example-rebuild-rendered.html",
-        "sha1": "9c49ab14120b557d6fd1e5c2d8ec47c507f9adfa"
+        "sha1": "c6b0bd4ff3e0a4a667ec1a168c10b1c09306a0dc"
       },
       {
-        "bytes": 825776,
+        "bytes": 846197,
         "mode": "100644",
         "path": "examples/web-app-rendered.html",
-        "sha1": "e015510b5431b5f0f211d67a043f973b0a17293a"
+        "sha1": "5e4c94c0900ec60812eaa88b300d26cac405dd55"
       },
       {
-        "bytes": 825782,
+        "bytes": 846203,
         "mode": "100644",
         "path": "examples/web-app.html",
-        "sha1": "14bfcb38218828f6baac5f68eef30259263094c7"
+        "sha1": "bcc3335abf8cecb2287e27d33bc6f2917f4bf4ff"
       },
       {
-        "bytes": 830859,
+        "bytes": 851280,
         "mode": "100644",
         "path": "examples/workflow-agent-tool-call-rendered.html",
-        "sha1": "87c40648124c91d3d79a5dba217082817b104152"
+        "sha1": "6a10fcb949c2eff7faf95aa175d22152563590fc"
       },
       {
         "bytes": 628,
@@ -3602,22 +3644,28 @@
         "sha1": "e6f6d387d04b89a355797b13f2bb6194b5f5d2f3"
       },
       {
-        "bytes": 1485,
+        "bytes": 2662,
         "mode": "100644",
         "path": "integrations/deepseek-harness/CHANGELOG.md",
-        "sha1": "f26612379e14e9a1ede66514a553ff594d831458"
+        "sha1": "ac7c2865f0281e081a39f755332e05980406bd16"
       },
       {
-        "bytes": 3527,
+        "bytes": 1102,
+        "mode": "100644",
+        "path": "integrations/deepseek-harness/LICENSE",
+        "sha1": "0f9f9397a0496ef63c7d555d36b40c3f932aff84"
+      },
+      {
+        "bytes": 4337,
         "mode": "100644",
         "path": "integrations/deepseek-harness/PACKAGE_README.md",
-        "sha1": "2827de080d28bad4347abb157c17906d516d8b2a"
+        "sha1": "9f8f455c41c512477a4c775a32c740e7e95e4697"
       },
       {
-        "bytes": 20784,
+        "bytes": 24192,
         "mode": "100644",
         "path": "integrations/deepseek-harness/README.md",
-        "sha1": "38811368575e39a684ad0631987ec1e79efdcf63"
+        "sha1": "51fcc9071a129f0ebe8e6306f73eeb88ab093d3c"
       },
       {
         "bytes": 639,
@@ -3635,31 +3683,31 @@
         "bytes": 1035,
         "mode": "100644",
         "path": "integrations/deepseek-harness/package.json",
-        "sha1": "f6521b94ec9fb7aa032f2a861c9ba6fbe3d4a392"
+        "sha1": "0cbd435d1c9d544db048ece6b1d4cbb7bffbab2c"
       },
       {
         "bytes": 122,
         "mode": "100644",
         "path": "integrations/deepseek-harness/release.json",
-        "sha1": "b5061538589941f3acd4b6f167f9147059c8744e"
+        "sha1": "55254e823fb4430d6bc3e3d8ce993bf1bb584f11"
       },
       {
-        "bytes": 30676,
+        "bytes": 34271,
         "mode": "100644",
         "path": "integrations/deepseek-harness/scripts/distribution-acceptance.mjs",
-        "sha1": "1145fe7a8ecaf7f6d108fb7499176579844382e5"
+        "sha1": "8a18296551c10299c011d54b9adce15c8e99f80d"
       },
       {
-        "bytes": 3315,
+        "bytes": 3236,
         "mode": "100644",
         "path": "integrations/deepseek-harness/scripts/pack.mjs",
-        "sha1": "a81fc8e50522d3ae8e90c6d22d1f20ddc62ade10"
+        "sha1": "f125bd3e942a9259a217763cbd672b09eae6a494"
       },
       {
-        "bytes": 5180,
+        "bytes": 5191,
         "mode": "100644",
         "path": "integrations/deepseek-harness/scripts/release-source.mjs",
-        "sha1": "184c742de3b2f6359dcaa2f5f81cbb2df4f52b42"
+        "sha1": "ea3b1dd11c6a4a2098f599b8f2817a07465a50eb"
       },
       {
         "bytes": 3565,
@@ -3686,16 +3734,16 @@
         "sha1": "c5e26960e32c9df206f612b38764bf04ec070ea0"
       },
       {
-        "bytes": 7817,
+        "bytes": 8456,
         "mode": "100644",
         "path": "integrations/deepseek-harness/test/docs-contract.test.mjs",
-        "sha1": "7077598cc4f2f145e8d654acd0f4bfd28591b260"
+        "sha1": "982cfa1fc69bbbeeee57022d37b9994a19fb2478"
       },
       {
         "bytes": 6653,
         "mode": "100644",
         "path": "integrations/deepseek-harness/test/package-contract.test.mjs",
-        "sha1": "55735fbe498e91189331f380a6358e6867cc77f1"
+        "sha1": "fb2e8f68be19b417774ce1f3cce5848d2d94263b"
       },
       {
         "bytes": 2000,
@@ -3716,10 +3764,10 @@
         "sha1": "8a48fbfade83974298c7828720233a746154b88e"
       },
       {
-        "bytes": 5730,
+        "bytes": 5797,
         "mode": "100644",
         "path": "integrations/deepseek-harness/test/tarball-contract.test.mjs",
-        "sha1": "99df2ed42aade7a17f5c3c971e8bae68b66078b0"
+        "sha1": "f3dfc1f3b44e7f80f1cc95bae1e1287a27c02982"
       },
       {
         "bytes": 1473,
@@ -4136,6 +4184,12 @@
         "sha1": "df09e2b791f87d787ff54aad47c44abb9f99cd5a"
       },
       {
+        "bytes": 2657,
+        "mode": "100644",
+        "path": "llms.txt",
+        "sha1": "17715a838ea6e2ff650ed0cd2d66bac4172bd9ea"
+      },
+      {
         "bytes": 7664,
         "mode": "100644",
         "path": "package-lock.json",
@@ -4214,10 +4268,16 @@
         "sha1": "0321c045f1034a5422e95a9f7a6a8642d7668db7"
       },
       {
-        "bytes": 32042,
+        "bytes": 32063,
         "mode": "100644",
         "path": "scripts/gallery-template.html",
-        "sha1": "60729a8fb532495fbbdbd1483587f0f0de559d74"
+        "sha1": "b34fc6c23d3ee339bea9793697afacf068e81361"
+      },
+      {
+        "bytes": 10295,
+        "mode": "100755",
+        "path": "scripts/generate-contributors-svg.mjs",
+        "sha1": "ce4c2d0b60661c6a727959f542030cab7608d0db"
       },
       {
         "bytes": 4315,
@@ -4232,16 +4292,22 @@
         "sha1": "39d5518ea42679d193bd10d2a63eae67f25ee079"
       },
       {
-        "bytes": 22398,
+        "bytes": 22721,
         "mode": "100644",
         "path": "scripts/package-smoke.mjs",
-        "sha1": "a4b7f75b05f9e1ccbb0ba83807f6e60f10b0738a"
+        "sha1": "ab62c7e63369d29c9a4c1ac822d6d6410c2ed032"
       },
       {
         "bytes": 3025,
         "mode": "100644",
         "path": "scripts/package-update-smoke.mjs",
         "sha1": "8c996552cd33340d729634999f52ddf8787a199a"
+      },
+      {
+        "bytes": 1912,
+        "mode": "100755",
+        "path": "scripts/publish-contributors-svg.sh",
+        "sha1": "073350e4c9e4e32a81f791117d426b69480c3afe"
       },
       {
         "bytes": 1860,
@@ -4280,10 +4346,10 @@
         "sha1": "23f008beafa5f7ebd1a1f9451578ec84ca2172c1"
       },
       {
-        "bytes": 22960,
+        "bytes": 23924,
         "mode": "100644",
         "path": "scripts/stage-clean-skill.mjs",
-        "sha1": "78cd1abb167f3da1ef88ad512f422422016bcb7f"
+        "sha1": "91c200159e99cb13cabe56bbeb5fa306926522aa"
       },
       {
         "bytes": 35271,
@@ -4310,10 +4376,10 @@
         "sha1": "228b4aaf5d37c554a9b0743836ab8759031e2557"
       },
       {
-        "bytes": 19603,
+        "bytes": 19756,
         "mode": "100644",
         "path": "scripts/write-deterministic-zip.mjs",
-        "sha1": "5a4cba292473e6d6f9e761a77be9529902fad0f7"
+        "sha1": "fb5817919d82f5aee9e92c75de377e71c5bddd72"
       },
       {
         "bytes": 3973,
@@ -4610,6 +4676,12 @@
         "sha1": "6ea2ee0be84e5c50cabd8122e4237e44c9bf2a6c"
       },
       {
+        "bytes": 13247,
+        "mode": "100644",
+        "path": "test/contributors-svg.test.mjs",
+        "sha1": "9eb810fed5ee0dabb9ceccce096182c26c81c14c"
+      },
+      {
         "bytes": 17827,
         "mode": "100644",
         "path": "test/copy-site-assets.test.mjs",
@@ -4628,10 +4700,10 @@
         "sha1": "a7cffee1d34a5684074f9abba9f6338c32e74e0d"
       },
       {
-        "bytes": 3847,
+        "bytes": 4047,
         "mode": "100644",
         "path": "test/cursor-onboarding.test.mjs",
-        "sha1": "b77d06cefd79aa64697a94abdced6296d8a4726e"
+        "sha1": "c21b9ba4dda9e8bc19caa168eb2ef86c85810547"
       },
       {
         "bytes": 48744,
@@ -4754,10 +4826,10 @@
         "sha1": "d25855f14586ded0ba58c77976d31d5bab1913d5"
       },
       {
-        "bytes": 6800,
+        "bytes": 8215,
         "mode": "100644",
         "path": "test/explainer-check.test.mjs",
-        "sha1": "a2378ae12f17298cab25d6bfa685602d71e93cd9"
+        "sha1": "24f30304eda99aa31a125873f9d6ba109f2c826d"
       },
       {
         "bytes": 11476,
@@ -4790,10 +4862,10 @@
         "sha1": "1dd50b54aa5ee43dc17c807ab0c569f9dcd038c2"
       },
       {
-        "bytes": 3865,
+        "bytes": 3954,
         "mode": "100644",
         "path": "test/explainer-packaging.test.mjs",
-        "sha1": "25ea02b6d72b29665925dd0af0e156da417108d4"
+        "sha1": "b751a63db874cea3454b0ca90a1dbc2250b6c1b3"
       },
       {
         "bytes": 13353,
@@ -4808,10 +4880,10 @@
         "sha1": "dd739810d38c5e1f345b07320e7bb6162838e059"
       },
       {
-        "bytes": 20068,
+        "bytes": 20364,
         "mode": "100644",
         "path": "test/explainer-renderer.test.mjs",
-        "sha1": "5080b389fed7e8b084b437901871e818a30d49e9"
+        "sha1": "058a6b24fbdc76149895da2b8b3d7f1c0a5e4124"
       },
       {
         "bytes": 12180,
@@ -4832,10 +4904,10 @@
         "sha1": "5971bb93467c8a2532690202bdfdc02620832120"
       },
       {
-        "bytes": 41783,
+        "bytes": 41978,
         "mode": "100644",
         "path": "test/export-browser.test.mjs",
-        "sha1": "81d5eb1eda182070e699e2b1a31d7b5922f756c4"
+        "sha1": "28f9004567d32c24623d701031d1b2755c6f4ad7"
       },
       {
         "bytes": 20106,
@@ -5480,6 +5552,12 @@
         "sha1": "cb099607078f5e5dea874f857835984b54041635"
       },
       {
+        "bytes": 2093,
+        "mode": "100644",
+        "path": "test/llms-txt.test.mjs",
+        "sha1": "7b193d4a9158879f85783c14f4fd47e7b7aa4e1b"
+      },
+      {
         "bytes": 4547,
         "mode": "100644",
         "path": "test/menu-modifier-browser.test.mjs",
@@ -5522,10 +5600,10 @@
         "sha1": "8ce6f0ca07d0afc18a04b97a7d22aad3ed184fe1"
       },
       {
-        "bytes": 5499,
+        "bytes": 6978,
         "mode": "100644",
         "path": "test/offline-self-containment.test.mjs",
-        "sha1": "bfe5584f02f5425e447cd330921ced986625dd55"
+        "sha1": "d1973005e8c0578e5540368f44d0bed2020c1fba"
       },
       {
         "bytes": 6872,
@@ -5636,10 +5714,10 @@
         "sha1": "66196c2d3ad36e684d514632b11eae0b6313f6da"
       },
       {
-        "bytes": 26701,
+        "bytes": 26593,
         "mode": "100644",
         "path": "test/readme-showcase.test.mjs",
-        "sha1": "c6da7df2944140a07739079831e705f630046d25"
+        "sha1": "5272b9d5b3b6758866ed4501b58e47da94a62011"
       },
       {
         "bytes": 9219,
@@ -5666,10 +5744,10 @@
         "sha1": "0b4027ee2a09a8ae819456f6c4fc0fd012bb3856"
       },
       {
-        "bytes": 82189,
+        "bytes": 82172,
         "mode": "100644",
         "path": "test/release-package-gates.test.mjs",
-        "sha1": "a937008bbe6e01dfaa69ad673ee644c9bf10e131"
+        "sha1": "f7f04c8417777e07d531786847dd225e4cc0fbb3"
       },
       {
         "bytes": 23293,
@@ -6314,10 +6392,10 @@
         "sha1": "7c3061bf19c68583b08f316e9f292d2133df6c3c"
       },
       {
-        "bytes": 70181,
+        "bytes": 70629,
         "mode": "100644",
         "path": "viewer/export.js",
-        "sha1": "d81ad2f492f275d2bd1148500d10496ed00166ed"
+        "sha1": "70fb3d66afd97493b49020a6c9e6c06c8b6e6dfe"
       },
       {
         "bytes": 81615,
@@ -6416,10 +6494,10 @@
         "sha1": "912e21d4cd5990718d97e6777a624de6a9ed9156"
       },
       {
-        "bytes": 10254,
+        "bytes": 12529,
         "mode": "100644",
         "path": "website/README.md",
-        "sha1": "a68676e5b73d73c186ede39cebd9a1e09c5d79be"
+        "sha1": "2c5eb76631618c9b0877c6276a7af601e80f1ee8"
       },
       {
         "bytes": 1361,
@@ -6536,10 +6614,16 @@
         "sha1": "aca0474b9abaff879479ba7f3ac73c5340474167"
       },
       {
-        "bytes": 1701,
+        "bytes": 1854,
         "mode": "100644",
         "path": "website/scripts/stage-public.mjs",
-        "sha1": "cd6947553420d9e7d25b3936a850b6898e1f7c2b"
+        "sha1": "9fc448ee847ccf3b4d7106c8cac490c660b54948"
+      },
+      {
+        "bytes": 1903,
+        "mode": "100644",
+        "path": "website/scripts/stage-skill-distribution.mjs",
+        "sha1": "6a6f433cea5c0d0d28f9a432c41ebc8f7ab92870"
       },
       {
         "bytes": 247,
@@ -6554,16 +6638,16 @@
         "sha1": "8bd82eee61cf1748e1ac3b479fea5ad58ecd23ce"
       },
       {
-        "bytes": 5222,
+        "bytes": 5229,
         "mode": "100644",
         "path": "website/src/components/Navigation.astro",
-        "sha1": "92d74674337aa8da01f72db26a67ca03bd581e3a"
+        "sha1": "2b99de1d13504808effdc6cdcc69bcc4d1684c48"
       },
       {
-        "bytes": 9108,
+        "bytes": 9143,
         "mode": "100644",
         "path": "website/src/components/ProductFacts.astro",
-        "sha1": "c558b704c30b54730449d41965c4812f01adb841"
+        "sha1": "0872ee0b6e1da9e0671bc38e0cc66a76b9d70850"
       },
       {
         "bytes": 5084,
@@ -6590,16 +6674,16 @@
         "sha1": "1fab812fca7fe29cf999362f75381e1b67ce93ac"
       },
       {
-        "bytes": 7764,
+        "bytes": 10672,
         "mode": "100644",
         "path": "website/src/content/mco-source-case.en.md",
-        "sha1": "1ff68c67d95cdac77241185563a30f913ce89cb0"
+        "sha1": "924caa27596c2db72eadaf700b924cc41116c6b3"
       },
       {
-        "bytes": 7468,
+        "bytes": 10062,
         "mode": "100644",
         "path": "website/src/content/mco-source-case.zh.md",
-        "sha1": "b8cfbaf5402b1006d83d840b2764ab1489059f6f"
+        "sha1": "fa4a978cac315c47978eff4f1977d0dc0a37192d"
       },
       {
         "bytes": 116,
@@ -6668,16 +6752,16 @@
         "sha1": "d1c989bf2621eddd76ae90f51e353e9c5a718080"
       },
       {
-        "bytes": 4766,
+        "bytes": 4780,
         "mode": "100644",
         "path": "website/src/data/site-metadata.mjs",
-        "sha1": "69b7b68b779f760b0bf504e72dca3527ee5ade75"
+        "sha1": "bad46d19f09dd39a6cf3e6d007cdd8575de99ba0"
       },
       {
-        "bytes": 35294,
+        "bytes": 35308,
         "mode": "100644",
         "path": "website/src/data/site-translations.mjs",
-        "sha1": "1ec1eefe458b76f681cf6deca7d07233a22bccf7"
+        "sha1": "5c7772d5c3099cd74fb6146eb057b2c39cbd6ea4"
       },
       {
         "bytes": 773,
@@ -6710,22 +6794,22 @@
         "sha1": "8f48d0ab6d86516cbe6a17f4d0a2d6ec44e9e4fe"
       },
       {
-        "bytes": 2074,
+        "bytes": 2114,
         "mode": "100644",
         "path": "website/src/pages/cases/mco-runtime.astro",
-        "sha1": "b6d48688e31f648487d08234bdb2797ecc54e2b8"
+        "sha1": "82b272e19b7d6e24a282dbff667b8be56bde6d09"
       },
       {
-        "bytes": 11279,
+        "bytes": 11300,
         "mode": "100644",
         "path": "website/src/pages/community.astro",
-        "sha1": "ccc7c6f1badf07dd3ee85f34dc56e92aecef18a3"
+        "sha1": "c3be5183e41bb4fda89241f3b0b554897e7d38de"
       },
       {
-        "bytes": 21171,
+        "bytes": 21192,
         "mode": "100644",
         "path": "website/src/pages/gallery.astro",
-        "sha1": "3587e6130c08558336671558fd2239c9a944924e"
+        "sha1": "c7ab9928b11a079c047e1c2c6e3ab7672c9d66a4"
       },
       {
         "bytes": 4374,
@@ -6734,16 +6818,16 @@
         "sha1": "00d74eb181d3e6fd15fb2e3ae71a92e5f6404e84"
       },
       {
-        "bytes": 51024,
+        "bytes": 51698,
         "mode": "100644",
         "path": "website/src/pages/index.astro",
-        "sha1": "45ff987441e294061ad4ff1f13bb9f5e6c840e02"
+        "sha1": "b39a69a4958b4dd21c086d75b9b0e840e29e8659"
       },
       {
-        "bytes": 12358,
+        "bytes": 13297,
         "mode": "100644",
         "path": "website/src/pages/start.astro",
-        "sha1": "073246c6ffc670ad684e54fc8a4b4888e5247037"
+        "sha1": "3673d82d0cca7a95f6deef7c5a133d5aa9e7d1db"
       },
       {
         "bytes": 71,
@@ -6812,10 +6896,10 @@
         "sha1": "a92da1c10ab4ee0c9b4c89bd1dd591beff19390a"
       },
       {
-        "bytes": 27960,
+        "bytes": 27971,
         "mode": "100644",
         "path": "website/src/scripts/index.js",
-        "sha1": "4409c45bc0909bcc9083a840aecb2e58922104c8"
+        "sha1": "324f8e632d399ab2258ca5ef51eb880fbc67c21a"
       },
       {
         "bytes": 2469,
@@ -6824,10 +6908,10 @@
         "sha1": "04681c37fb07cd0a8ab2c9528526437a02ae8754"
       },
       {
-        "bytes": 11673,
+        "bytes": 12003,
         "mode": "100644",
         "path": "website/src/scripts/start.js",
-        "sha1": "ba6792980990afc8d750e63e5e32e82ab4898bcd"
+        "sha1": "990ae03910101ba13a754d8f5a6c029ce7333524"
       },
       {
         "bytes": 2819,
@@ -6854,10 +6938,10 @@
         "sha1": "49ea3db008237852c04cd91d34e618dfc26931de"
       },
       {
-        "bytes": 59594,
+        "bytes": 59564,
         "mode": "100644",
         "path": "website/src/styles/index.css",
-        "sha1": "f13b6222fb8b057e1f28b6afa15ffed9b5eb669b"
+        "sha1": "6bed55a43e23f68271658e860649c92ca3eb845d"
       },
       {
         "bytes": 16266,
@@ -6878,10 +6962,10 @@
         "sha1": "166dfa4878c7d2e527d56513468daaa3c7f5416c"
       },
       {
-        "bytes": 19411,
+        "bytes": 19433,
         "mode": "100644",
         "path": "website/test/agent-diagrams-browser.test.mjs",
-        "sha1": "d95a1112e66c483470486ba2d763e9502bcdb01c"
+        "sha1": "26a59e5b1baf5ee52ad9c4a42baf5e042af29c54"
       },
       {
         "bytes": 16010,
@@ -6890,10 +6974,10 @@
         "sha1": "ae784b0b03c2956f5c2a3f77243aa12bb6ddfdb2"
       },
       {
-        "bytes": 15960,
+        "bytes": 16010,
         "mode": "100644",
         "path": "website/test/clipboard-browser.test.mjs",
-        "sha1": "e85a4da6c45a517a0944f511664b09a8f9733ddb"
+        "sha1": "a28b863a9979aba7050e2da1e6adf444e2b52da7"
       },
       {
         "bytes": 3586,
@@ -6924,6 +7008,30 @@
         "mode": "100644",
         "path": "website/test/deployment-target.test.mjs",
         "sha1": "bdd1b242e741262b637d995f486bf1ec7b3b971b"
+      },
+      {
+        "bytes": 5281,
+        "mode": "100644",
+        "path": "website/test/evidence/architecture-first-use/README.md",
+        "sha1": "93b0807863e307a387d127060abbbfffdbe5e32e"
+      },
+      {
+        "bytes": 360745,
+        "mode": "100644",
+        "path": "website/test/evidence/architecture-first-use/desktop-replay.png",
+        "sha1": "a5f212ae202ea6929cc834f4c9714979b9ceac53"
+      },
+      {
+        "bytes": 116449,
+        "mode": "100644",
+        "path": "website/test/evidence/architecture-first-use/mobile-en-prompt.png",
+        "sha1": "bedc701cca796e24b3fe3d2d40312a0a57fc8097"
+      },
+      {
+        "bytes": 180419,
+        "mode": "100644",
+        "path": "website/test/evidence/architecture-first-use/mobile-zh-replay.png",
+        "sha1": "919687b149504a72f964fadeb5004774576d0349"
       },
       {
         "bytes": 5978,
@@ -6986,10 +7094,10 @@
         "sha1": "4bdf479fa92e24141682b87f2f1c9200484992b9"
       },
       {
-        "bytes": 4815,
+        "bytes": 5484,
         "mode": "100644",
         "path": "website/test/mco-source-case.test.mjs",
-        "sha1": "26a940a63499135274c10c15b57e610296a0b55c"
+        "sha1": "72fa2a99c137e131146334e9ba0edd97f0b2d739"
       },
       {
         "bytes": 10308,
@@ -6998,10 +7106,10 @@
         "sha1": "649dba1fdf6fc1253a606d7a06d8d76b29ca1fda"
       },
       {
-        "bytes": 3393,
+        "bytes": 4654,
         "mode": "100644",
         "path": "website/test/navigation.test.mjs",
-        "sha1": "607db48536adc7c08d9e256c49b04be438fab84d"
+        "sha1": "387c5fb7ad4aeb0066c68eec784374e8496eb116"
       },
       {
         "bytes": 1849,
@@ -7016,16 +7124,22 @@
         "sha1": "ee47904912ed137f1d446ebd58097e0bb12f86e5"
       },
       {
-        "bytes": 10569,
+        "bytes": 10589,
         "mode": "100644",
         "path": "website/test/seo-content.test.mjs",
-        "sha1": "4921990346f89d3ade6ad5b03b313f7e7b573148"
+        "sha1": "c0bbc502a3aa2efad1abd42ce03927bcb8818532"
       },
       {
         "bytes": 2519,
         "mode": "100644",
         "path": "website/test/seo-dollar-copy.test.mjs",
         "sha1": "bae69e28b5d0bc29f08230ceada738f4782d4994"
+      },
+      {
+        "bytes": 2582,
+        "mode": "100644",
+        "path": "website/test/skill-distribution.test.mjs",
+        "sha1": "d9c28796c8847b3a456ef5a73b446eec8318d8b5"
       },
       {
         "bytes": 271,
@@ -7037,18 +7151,18 @@
     "git_metadata_included": false,
     "method": "github-commit-archive",
     "path": "3rd-project/archify",
-    "total_bytes": 102284146
+    "total_bytes": 104327730
   },
   "upstream": {
-    "commit": "208acba8d412335185b2056fedf54b3405df43fb",
-    "commit_date": "2026-10-18T15:27:26Z",
-    "commit_message": "Merge pull request #1002 from tt-a1i/codex/promote-dev-20261018",
+    "commit": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
+    "commit_date": "2026-11-10T01:32:12Z",
+    "commit_message": "fix(check): backport complete piped Explainer receipts to stable (#1240)",
     "commit_verified": true,
-    "license": "MIT",
+    "license": "Apache-2.0",
     "metadata_source": "github-api",
-    "ref": "v3.2.0",
+    "ref": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
     "repository": "tt-a1i/archify",
-    "tree": "7f87451866bb04eb0fadcac4c67bdc5cf351bd73",
+    "tree": "960efa12926bbe4bba96855629d72240f1c3b5c4",
     "url": "https://github.com/tt-a1i/archify"
   }
 }

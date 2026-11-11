@@ -29,21 +29,21 @@ py -3 -B scripts/external_skill_integrations.py check-upstream
 
 | 官方来源 | 本工程 Skill | 固定上游版本 | 同步与核验入口 |
 | --- | --- | --- | --- |
-| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.4 | 0.5.11 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
+| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.5 | 0.5.11 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
 | [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `wuyong-simplified-technical-chinese` 0.1.0 | 0.2 | `scripts/update_stc_snapshot.py`；独立只读检查，Wizard 按需接入 |
 
 两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
 
 ## Less AI Tone 的完整上游操作
 
-`wuyong-less-ai-tone` 0.4.0 合入四个固定来源的完整运行指令、规则与必要代码。
+`wuyong-less-ai-tone` 0.5.0 合入四个固定来源的完整运行指令、规则与必要代码。
 `prose_pipeline.py` 通过真实宿主模型执行改稿／标注／审读，代码校验阶段、范围、事实字面保护与输出链。
 `prepare` 状态不是执行完成；缺少后端不能返回假改稿。Lieflat 的前后检测与 MD／HTML 报告由原代码实际执行。
 
 | 来源 | 固定版本／修订 | 提交 | 实际接入 |
 | --- | --- | --- | --- |
-| [shuorenhua](https://github.com/MrGeDiao/shuorenhua) | 2.6.1 | `9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 改写／标注、范围、强度、来源策略、作者语气与逐项审读 |
-| [humanizer](https://github.com/blader/humanizer) | 3.1.0 | `0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 26 类全文审读、初稿、二次自评和定稿 |
+| [shuorenhua](https://github.com/MrGeDiao/shuorenhua) | 2.7.0 | `39809cea2d8c006ff590ae7168ba0e9ed4565143` | 改写／标注、范围、强度、来源策略、作者语气与逐项审读 |
+| [humanizer](https://github.com/blader/humanizer) | 4.0.0 | `b48c832f0f809c1b5658edbb838c2521b72f2413` | 26 类全文审读、初稿、二次自评和定稿 |
 | [Humanizer-zh](https://github.com/op7418/Humanizer-zh) | 2026-09-23 | `f4518a8eab97b8bfebc66a89d34320a89bef6930` | 31 项中文编辑检查、实际改稿与原结构保护代码 |
 | [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone) | revision `53160078a049` | `53160078a04926d98de57a233549612d1b89bdc9` | 封闭标签判读、处置台账、实际改稿、复测／报告和显式研究入口 |
 
@@ -53,7 +53,7 @@ py -3 -B scripts/external_skill_integrations.py check-upstream
 
 ## Image 的真实生成与编辑
 
-`wuyong-image` 0.1.0 通过实际 Host 图像后端生成／编辑，并验收真实 PNG/JPEG/WebP、参考图、尺寸、透明度
+`wuyong-image` 0.1.1 通过实际 Host 图像后端生成／编辑，并验收真实 PNG/JPEG/WebP、参考图、尺寸、透明度
 及排他输出。已实际运行原生生成与编辑；请求 JSON 或提示词不是产图。标准 Image API 仅在同进程 canonical
 Policy 授权后可使用，CLI 布尔开关不授予网络、凭据或费用权限；真实 API 未运行时保持 `unverified`。
 
@@ -63,11 +63,11 @@ Policy 授权后可使用，CLI 布尔开关不授予网络、凭据或费用权
 
 ## Diagram Design 的完整代码合并
 
-[cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 固定为 2.6.141／
-`f24d98b05e2d7a5e68c2dedfe46e5b7173f50118`，MIT。完整 291 份运行资源实际合入 Diagram Designer 的
+[cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) 固定为 2.6.153／
+`f2496acbde9f45ccb55c24d4f75210c8a1355df8`，MIT。完整 298 份运行资源实际合入 Diagram Designer 的
 `scripts/vendor/diagram-design`，`design_operations.py` 默认直接校验／使用包内代码，无须发现外部 Skill。
 
-入口提供 45 类设计合同与完整模板，选择真实 Archify 或原生 HTML 后端；六个上游程序实际执行三种导入、
+入口提供 45 类设计合同与完整模板，选择真实 Archify 或原生 HTML 后端；七个上游程序实际执行四种导入、
 SVG／PNG 导出与 self-check。每类是否已生成由实际产物决定，45 项目录不冒充 45 类全部验收。
 后端在生成前选择，Archify 失败后不静默降级。旧的 `.wuyong-diagram-design/<commit>` 安装仅作显式兼容。
 
@@ -89,14 +89,16 @@ SVG／PNG 导出与 self-check。每类是否已生成由实际产物决定，45
 
 | Provider | 官方来源与 active lock | 运行要求 | 受管用途 |
 | --- | --- | --- | --- |
-| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.102`，标签 `v0.9.102`，提交 `59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0` | Python `>=3.10`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
+| Graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)，PyPI 包 `graphifyy` `0.9.106`，标签 `v0.9.106`，提交 `35d1d2038b9e9d470f117bf8f2473d415b5f5358` | Python `>=3.10 <3.15`；独立 Python 环境；固定 `pdf`、`office`、`chinese` 附加依赖；离线构建固定 `setuptools==82.0.1` 轮文件 | 必需离线路径确定性提取代码、Markdown 和 PDF 候选并保留来源位置；Office 依赖随环境安装，但 Office 处理仅在另行授权后经 `document-extraction` 调用；模型语义增强后端不随标准安装提供，也必须另行授权和配置；不替代 Code Map |
 | code-review-graph | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph)，PyPI 包 `code-review-graph` `2.3.9`，标签 `v2.3.9`，提交 `343ab7cea29d47a3e805381e09f8243a43d43d88` | Python `>=3.10`；独立 Python 环境；冻结完整核心依赖而不选择附加依赖。核心虽含 MCP 与文件观察库，也不创建 MCP 配置、Hook 或常驻服务 | 差异影响、受影响流程、最小审查上下文和测试缺口候选；不启动 MCP（模型上下文协议）服务或 daemon（常驻后台进程） |
 | CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)，npm 包 `@colbymchenry/codegraph` `1.6.2`，标签 `v1.6.2`，提交 `6560052a6f856855d3f71eee838fd66ccfa4285d` | Node.js `>=20 <25`；受管本地安装根；禁止全局安装 | 符号、源位置、调用者、被调用者和精确影响查询 |
-| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`3.2.0`，固定提交 `208acba8d412335185b2056fedf54b3405df43fb` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
+| Archify | [tt-a1i/archify](https://github.com/tt-a1i/archify)，`3.2.0`，固定提交 `7e45f36c66de1254d5ad6ba1d878f6499ea269fd` | Node.js `>=18`；标准 Provider 组使用 `>=20 <25`，同时满足 CodeGraph | 通过 Diagram Designer（内部图形设计组件）完成图形 guide、validate、deliver、visual-check 和 compare |
 
 Moli 固定为 `1.1.23`，按 Apache-2.0 OR MIT 采用；六平台归档与可执行文件身份均由激活锁固定。标准安装同时安装 Moli，不安装上游 Skill，不修改全局 PATH；Wizard 浏览器任务默认优先使用 Moli，明确浏览器选择和登录态优先。详见 [接入说明](external-projects/providers/moli.md)。
 
 xerj 固定为 `1.0.0-rc.100`，采用 Apache-2.0 许可证。官方来源为 [xerj-org/xerj](https://github.com/xerj-org/xerj)，六种平台与架构的发行包均锁定 SHA-256。安装器只读取与宿主匹配的包，不运行上游安装脚本，不安装上游 Skill。版本名仍含 RC；各平台的实际验证状态见 [xerj 接入说明](external-projects/providers/xerj.md)。
+
+XERJ rc.101 已发布，但其二进制包含未公开的 Proprietary 组件，且存在单向数据格式升级；本轮保留 rc.100。
 
 其余 Provider 延续此前核对的固定来源，不自动追随上游 `main`。Python Provider 使用从固定发布清单生成并带摘要核对的仓内 `uv.lock`，CodeGraph 使用仓内固定 `package-lock.json`，Archify 延续完整工作树身份核对。
 
@@ -117,7 +119,7 @@ Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.s
 
 Provider 只安装到当前 Skill 根的 `.wuyong-third-party/`。安装阶段的 `uv`、pip 和 npm 可写缓存、用户配置替代目录、临时目录都固定到本次事务目录；离线 npm 缓存先复制到事务私有目录，再由 npm 读取和更新。不得修改系统 Python、全局 Node.js、npm 全局目录、用户缓存、命令搜索路径（`PATH`）、命令行启动配置、用户级 Codex/Claude/Cursor 配置或其他工具目录。旧 `.wuyong-third-party/archify` 至少保留一个兼容周期的受控解析，但不能被 `PATH` 中的另一个 Archify 替代。
 
-Graphify `0.9.102` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
+Graphify `0.9.106` 的标准离线检查不调用模型服务：代码通过公共 CLI 的 `--code-only` 运行；Markdown 和 PDF 通过仓内桥接器调用固定发行包的本地提取器。Markdown 候选保留工作区相对路径和行定位，PDF 候选保留工作区相对路径和页码。模型语义增强必须由上层任务按能力和网络政策单独选择，不是必需 Provider 的安装、握手或离线提取成功条件。
 
 Graphify、code-review-graph 和 CodeGraph 的正式目录使用 `Provider ID + 激活锁条目摘要` 派生的短物理名，完整版本、artifact 和来源身份仍只由运行清单与回执解释；Archify 在兼容周期内保持旧受管位置。Windows 前置检查会同时估算最终目录和事务暂存目录的最长路径；深路径实装回执记录的安装期预算最长为 286 字符，提交后的受管树实测最长为 266 字符。互操作上限收紧为 288 字符，超出时会在创建受管目录前阻断并提示使用更短的 Skill 安装根。该数值是 Python、uv、npm 与四个 CLI 共同通过实装验证的预算，不是对 Windows 内核最大路径的声明。
 
@@ -269,8 +271,9 @@ npx skills use tt-a1i/archify ...
 - 官方 Hub：<https://clianything.cc/>
 - 类型：Codex skill / CLI-Hub / GUI harness 方法集合
 - 作用：把 GUI 应用、服务或源码仓库包装成 agent 可调用的 CLI harness；也可通过 CLI-Hub 浏览、安装和管理社区已构建的 CLI。
-- 当前审计版本：`v0.4.0`，commit `dc7392489222dbcc520817609290755d6dd8b0bb`
-- Codex canonical 安装入口：clone 官方仓库到仓库外临时目录，然后调用上游 bundled installer：
+- 外置 Codex Skill 固定为最新正式发布 `v0.4.0`，commit `dc7392489222dbcc520817609290755d6dd8b0bb`。
+- Codex Skill 文件、sentinel 和安装脚本在后续提交未变；外置安装保留已有固定身份及回执合同。
+- Codex canonical 手动安装入口：
 
 ```powershell
 git clone --depth 1 --branch v0.4.0 https://github.com/HKUDS/CLI-Anything.git <external-temp>CLI-Anything
@@ -290,7 +293,7 @@ cli-hub install <name>
 ```
 
 - 旧 `npx skills add HKUDS/CLI-Anything ...` 不再作为本仓 Codex 安装 source of truth。
-- 当前 wuyong 运行代码：固定 0.4.0／`dc7392489222dbcc520817609290755d6dd8b0bb` 的 21 份必要资源及 Apache-2.0 许可已实际合入 `wuyong-task-wizard/internal-runtime/cli-anything-integration`，不依赖外部 Skill 被发现。`operations.py` 真实支持 typed backend build/refine/test/validate/list，通用应用由宿主读取完整 HARNESS 后完成实际后端与预览；生产 sandbox/verifier 边界不变。外装 Provider 的兼容安装边界：安装只在仓库外临时 clone，上游 installer 先写事务私有 `CODEX_HOME`，staged skill 通过 identity 复验后再以 nonce/目录 identity 原子认领正式 root。无法证明所有权的并发 footprint 一律保留。目标安装中须同时存在 canonical `SKILL.md` 与 `references/HARNESS.md` 才算 identity verified。新目标 CLI 默认 quarantined。production `run_audit()` 在没有宿主提供的内核沙箱 backend 与固定 verifier trust anchor 时会在创建审计 artifact 或执行目标前拒绝；仓内 `_run_bounded` 注入只用于单测审计逻辑，不是生产沙箱。未来 backend 仍须绑定 CLI-Anything self-check、目标原生 E2E、读取受控 observations 的 host-pinned verifier、只读负向探针与 ARTIFACT_ROOT 证据，并由 Policy 精确授权 capability receipt SHA256。provider 不 ready 或 host backend 缺失时保持 `host_capability_required`，不在调试时临时安装/生成/升级。
+- 当前 wuyong 运行代码：固定 0.4.0／`34f519533bc175d2fe287ab8316b0dd99bb9cc43` 的 21 份必要资源及 Apache-2.0 许可已实际合入 `wuyong-task-wizard/internal-runtime/cli-anything-integration`，不依赖外部 Skill 被发现。`operations.py` 真实支持 typed backend build/refine/test/validate/list，通用应用由宿主读取完整 HARNESS 后完成实际后端与预览；生产 sandbox/verifier 边界不变。外装 Provider 的兼容安装边界：安装只在仓库外临时 clone，上游 installer 先写事务私有 `CODEX_HOME`，staged skill 通过 identity 复验后再以 nonce/目录 identity 原子认领正式 root。无法证明所有权的并发 footprint 一律保留。目标安装中须同时存在 canonical `SKILL.md` 与 `references/HARNESS.md` 才算 identity verified。新目标 CLI 默认 quarantined。production `run_audit()` 在没有宿主提供的内核沙箱 backend 与固定 verifier trust anchor 时会在创建审计 artifact 或执行目标前拒绝；仓内 `_run_bounded` 注入只用于单测审计逻辑，不是生产沙箱。未来 backend 仍须绑定 CLI-Anything self-check、目标原生 E2E、读取受控 observations 的 host-pinned verifier、只读负向探针与 ARTIFACT_ROOT 证据，并由 Policy 精确授权 capability receipt SHA256。provider 不 ready 或 host backend 缺失时保持 `host_capability_required`，不在调试时临时安装/生成/升级。
 
 ### addyosmani/agent-skills
 

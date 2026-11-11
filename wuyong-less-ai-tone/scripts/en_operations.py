@@ -20,11 +20,11 @@ import natural_prose as prose
 VENDOR = Path(__file__).absolute().parent / "vendor/humanizer"
 SOURCE = {
     "id": "humanizer", "repository": "https://github.com/blader/humanizer",
-    "commit": "0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0", "version": "3.1.0",
+    "commit": "b48c832f0f809c1b5658edbb838c2521b72f2413", "version": "4.0.0",
     "license": "MIT", "copyright": "Copyright (c) 2025 Siqi Chen",
 }
 FILES = {
-    "upstream-skill.md": ("SKILL.md", "0612f1dfb1672b0ea9b97e139bf1f06cabe98d8b27424fe8ff01e1fb4cc99cad"),
+    "upstream-skill.md": ("SKILL.md", "804a119e924ac30295b298213e0b71b3e38b2667b8ef4fb7b69e9246369b9045"),
     "LICENSE": ("LICENSE", "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96"),
 }
 PATTERNS = tuple(f"humanizer.pattern.{index:02d}" for index in range(1, 27))

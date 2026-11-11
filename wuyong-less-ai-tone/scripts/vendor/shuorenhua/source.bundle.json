@@ -2,10 +2,10 @@
   "schema_version": "wuyong-native-zh-source-bundle/v1",
   "source_id": "shuorenhua",
   "repository": "https://github.com/MrGeDiao/shuorenhua",
-  "commit": "9b91ed9464b944258c5031993c5e7d5d4e9637a8",
-  "version": "2.6.1",
-  "license": "MIT",
+  "commit": "39809cea2d8c006ff590ae7168ba0e9ed4565143",
+  "version": "2.7.0",
   "copyright": "Copyright (c) 2026 MrGeDiao",
+  "license": "MIT",
   "digest_policy": "lf-normalized-utf8",
   "discoverable": false,
   "files": [
@@ -18,7 +18,7 @@
     {
       "source_path": "skills/shuorenhua/SKILL.md",
       "local_path": "upstream-skill.md",
-      "lf_sha256": "0cbdd6011e0b1db1aa4172c996a44d5e36f8de012d663de2302a9ba426b9b5cb",
+      "lf_sha256": "77ee3abea23a5ad4a376c38b8ee6137462c3d855e77be41c10f5539313f73615",
       "role": "runtime_instruction"
     },
     {
@@ -31,6 +31,12 @@
       "source_path": "skills/shuorenhua/references/examples.md",
       "local_path": "references/examples.md",
       "lf_sha256": "5acdcb3625996727774475b943194fe669a7af18191b0ec956fcbb323975c6c1",
+      "role": "runtime_instruction"
+    },
+    {
+      "source_path": "skills/shuorenhua/references/revision.md",
+      "local_path": "references/revision.md",
+      "lf_sha256": "86527315cbfb0a8ad65f726e78b78cb3fd221a643ed6ea19a78373ed6ffb4b53",
       "role": "runtime_instruction"
     }
   ]

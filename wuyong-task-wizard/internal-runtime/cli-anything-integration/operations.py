@@ -21,7 +21,7 @@ import threading
 import types
 
 ROOT = Path(__file__).resolve().parent
-COMMIT = "dc7392489222dbcc520817609290755d6dd8b0bb"
+COMMIT = "34f519533bc175d2fe287ab8316b0dd99bb9cc43"
 MAX_TEXT = 512 * 1024
 MAX_OUTPUT = 256 * 1024
 MAX_ACTIONS = 32

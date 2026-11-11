@@ -1,12 +1,12 @@
 {
   "schema_version": "wuyong-diagram-design-source-bundle/v1",
   "repository": "https://github.com/cathrynlavery/diagram-design",
-  "commit": "f24d98b05e2d7a5e68c2dedfe46e5b7173f50118",
-  "version": "2.6.141",
+  "commit": "f2496acbde9f45ccb55c24d4f75210c8a1355df8",
+  "version": "2.6.153",
   "license": "MIT",
   "discoverable": false,
   "digest_policy": "exact-source-bytes",
-  "archive_sha256": "531e77c6f4eb5a112da72779b66ad78b02fbdb3fa528a8ac74e1b097af17d031",
+  "archive_sha256": "80d9de9c1c1cfd42d6fd454a6d9bde6dc1db4a0ae30811b5f7572a1d2df7fda2",
   "files": [
     {
       "original_path": "LICENSE",
@@ -16,7 +16,22 @@
     {
       "original_path": "skills/diagram-design/SKILL.md",
       "local_path": "skills/diagram-design/upstream-skill.md",
-      "sha256": "83fd5aa46965ce2b14bd42ade80c065a4e17a9f83d2a9f4f275b47cd45d72666"
+      "sha256": "673aa27d72e3c135afead0372faba21f15392bf057316eb37214f87825d7580d"
+    },
+    {
+      "original_path": "skills/diagram-design/assets/example-arc-diagram-dark.html",
+      "local_path": "skills/diagram-design/assets/example-arc-diagram-dark.html",
+      "sha256": "acd6b0c9d174b7d915d1e4e1a98a6019c30b02b8e5264f53f4ef2657dcbde77e"
+    },
+    {
+      "original_path": "skills/diagram-design/assets/example-arc-diagram-full.html",
+      "local_path": "skills/diagram-design/assets/example-arc-diagram-full.html",
+      "sha256": "e785227378c5bde8a09d323ba743cf0f53b8dccb5e029325e99cccaed6a8f669"
+    },
+    {
+      "original_path": "skills/diagram-design/assets/example-arc-diagram.html",
+      "local_path": "skills/diagram-design/assets/example-arc-diagram.html",
+      "sha256": "49044919cbfcdbd2b4b6025df2d52e42a553dddbf2fde2523e5185ba8d5cec08"
     },
     {
       "original_path": "skills/diagram-design/assets/example-architecture-containment-dark.html",
@@ -532,6 +547,11 @@
       "original_path": "skills/diagram-design/assets/example-import-mermaid.html",
       "local_path": "skills/diagram-design/assets/example-import-mermaid.html",
       "sha256": "ed6109da74fe8fa2f5d6385ef1dda20e1b2d95c3e3d2d274499362de1aa20db9"
+    },
+    {
+      "original_path": "skills/diagram-design/assets/example-import-plantuml.html",
+      "local_path": "skills/diagram-design/assets/example-import-plantuml.html",
+      "sha256": "95cc95bca1bbfc327e442783c71427fabe02383a0d0793bd91fd7b2e5c474106"
     },
     {
       "original_path": "skills/diagram-design/assets/example-it-state-dark.html",
@@ -1091,7 +1111,7 @@
     {
       "original_path": "skills/diagram-design/assets/index.html",
       "local_path": "skills/diagram-design/assets/index.html",
-      "sha256": "6c5633862bea3f2b0e5e374e345b03f8764ec987252da626f33c6cc93c4f8567"
+      "sha256": "e6fac04ca9548668fd4ab09ba65c733aceb741019a23874a0cc537d49d79e900"
     },
     {
       "original_path": "skills/diagram-design/assets/template-dark.html",
@@ -1126,7 +1146,7 @@
     {
       "original_path": "skills/diagram-design/references/doctor.md",
       "local_path": "skills/diagram-design/references/doctor.md",
-      "sha256": "b0b38905019ec2eda92ef41ab5fedfae6adbe02761cab563a16496e0294af926"
+      "sha256": "3df848b2431ea9cacc0898ef774c92d58dd7c2e6da26f474ea18d0266e445ff8"
     },
     {
       "original_path": "skills/diagram-design/references/export-registry.md",
@@ -1136,7 +1156,7 @@
     {
       "original_path": "skills/diagram-design/references/export.md",
       "local_path": "skills/diagram-design/references/export.md",
-      "sha256": "da3f6ba8a693ec6467ac9ae8b476f8f2d7c0a0a20fd49762d07c2531e573dc65"
+      "sha256": "356aae225112e81a22c3bda90a6c3dfd9ace1c987ec3f02bd01441cabc184266"
     },
     {
       "original_path": "skills/diagram-design/references/import-drawio.md",
@@ -1151,12 +1171,17 @@
     {
       "original_path": "skills/diagram-design/references/import-mermaid.md",
       "local_path": "skills/diagram-design/references/import-mermaid.md",
-      "sha256": "e94d8342c9bf4514bcace5422d29eb72cd17a23c49c13bc3ba1dea6e59036db3"
+      "sha256": "70de6854d8b4c537972fbe5bf1c1ebbd526d1ba2fee27b97ec1530c2360b0a77"
+    },
+    {
+      "original_path": "skills/diagram-design/references/import-plantuml.md",
+      "local_path": "skills/diagram-design/references/import-plantuml.md",
+      "sha256": "12b98f00c25fa417489e8ae6a9daf2e4accc8c2450d2f1ed3511fcb55567a3ed"
     },
     {
       "original_path": "skills/diagram-design/references/layout-budget.md",
       "local_path": "skills/diagram-design/references/layout-budget.md",
-      "sha256": "7ece87d01d3dbe42a2293114b423a44e254482a4931e402e6dc4ba7cf9902bcb"
+      "sha256": "0e27b0f3261bffc0636bb23483e8e627d0458c6c896090a6aee1147fbeeec71d"
     },
     {
       "original_path": "skills/diagram-design/references/onboarding.md",
@@ -1191,7 +1216,7 @@
     {
       "original_path": "skills/diagram-design/references/primitives-core.md",
       "local_path": "skills/diagram-design/references/primitives-core.md",
-      "sha256": "bd011a9ed2e1b4e27d2ecc83872127eb8f5b1d91026a162a211974b3eeebc7e0"
+      "sha256": "601305baed49217870dda15a0ebc879a6a560608cb63fe2108aaebee1abefbc9"
     },
     {
       "original_path": "skills/diagram-design/references/profiles.md",
@@ -1206,7 +1231,7 @@
     {
       "original_path": "skills/diagram-design/references/style-guide.md",
       "local_path": "skills/diagram-design/references/style-guide.md",
-      "sha256": "74345f14edd26a69da6be3b619bfece61229f2873e6fbae17a39bb2503b7a7a4"
+      "sha256": "320881ec802004384c09ce4f4f087b9242d926b08071d6b908160e14c707d155"
     },
     {
       "original_path": "skills/diagram-design/references/type-architecture-delta.md",
@@ -1241,7 +1266,7 @@
     {
       "original_path": "skills/diagram-design/references/type-dependency.md",
       "local_path": "skills/diagram-design/references/type-dependency.md",
-      "sha256": "dd76bc521408b1cf0a3f86ee7c9ea93e4ad0650e4855c8f2be2358db7b721a43"
+      "sha256": "3e11e3dee49877f20cc0ae408ee41efaa776260c9abf53978b81b7f9222210dc"
     },
     {
       "original_path": "skills/diagram-design/references/type-deployment.md",
@@ -1371,7 +1396,7 @@
     {
       "original_path": "skills/diagram-design/references/type-scatter.md",
       "local_path": "skills/diagram-design/references/type-scatter.md",
-      "sha256": "1c88ab9bb4b0da77c084802e6bc2aff75deea29f24cbe4de3ae91bfadea57b49"
+      "sha256": "e0066ff48cf7af900eea5570abeb060ca8ebbbc60676ac677cfca997c2062b6c"
     },
     {
       "original_path": "skills/diagram-design/references/type-sequence.md",
@@ -1451,17 +1476,27 @@
     {
       "original_path": "skills/diagram-design/scripts/export_svg.py",
       "local_path": "skills/diagram-design/scripts/export_svg.py",
-      "sha256": "03e88d277386e2c9f48d9fcfc6a9f8e5e818a8949ac8ec458ac569e8ff4bc8ad"
+      "sha256": "b5f45b8a36138874e095e07d22c3eaa2322a53927616c8eec5861ddbe9e89d2e"
     },
     {
       "original_path": "skills/diagram-design/scripts/mermaid_extract.py",
       "local_path": "skills/diagram-design/scripts/mermaid_extract.py",
-      "sha256": "ce2a275952ed918826a638844e187741e9175890bf92e17272c1a014cf0a5c53"
+      "sha256": "21fb365e323fc8ab8029638bce27decfe7b45e892088abf4036e1b40f3c933b3"
+    },
+    {
+      "original_path": "skills/diagram-design/scripts/plantuml_extract.py",
+      "local_path": "skills/diagram-design/scripts/plantuml_extract.py",
+      "sha256": "d4c2fe72ed59b1f046aeea88adad7f2d94da7471e25ce2b616323f00cf61863c"
     },
     {
       "original_path": "skills/diagram-design/scripts/self_check.py",
       "local_path": "skills/diagram-design/scripts/self_check.py",
-      "sha256": "444851f6e53f83d50920381df17cdd5f1b7a23cfba9c0ddda27786d78e53e2de"
+      "sha256": "94055febf79eff9bfef42b4fc2635ad83f35fffeb798985fa8477c0bc8e133c5"
+    },
+    {
+      "original_path": "skills/diagram-design/scripts/verify_geometry.py",
+      "local_path": "skills/diagram-design/scripts/verify_geometry.py",
+      "sha256": "e87c22d2720bfe354b595940d2cf93b555fb5176c823ed3ea46c31a68a10ffd3"
     }
   ]
 }

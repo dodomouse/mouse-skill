@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reviewed offline document bridge for the locked Graphify distribution.
 
-Graphify 0.9.102 deliberately makes ``--code-only`` skip documents, while its
+Graphify 0.9.106 deliberately makes ``--code-only`` skip documents, while its
 regular ``extract`` command sends documents to a model backend.  This bridge
 uses only the distribution's deterministic local extractors: Graphify's own
 Markdown graph extractor and its PDF text reader.  It never performs semantic
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 EXPECTED_DISTRIBUTION = "graphifyy"
-EXPECTED_VERSION = "0.9.102"
+EXPECTED_VERSION = "0.9.106"
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdx", ".qmd"}
 PDF_SUFFIXES = {".pdf"}
 MAX_DOCUMENT_INPUT_BYTES = 50 * 1024 * 1024

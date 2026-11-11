@@ -19,9 +19,9 @@ MAX_BYTES = 512 * 1024
 SOURCES = {
     "shuorenhua": {
         "repository": "https://github.com/MrGeDiao/shuorenhua",
-        "commit": "9b91ed9464b944258c5031993c5e7d5d4e9637a8",
-        "version": "2.6.1",
-        "bundle_sha256": "906212244fa2518ef38118cafa11ae13d518d876d917f849f65ea0776474dd6b",
+        "commit": "39809cea2d8c006ff590ae7168ba0e9ed4565143",
+        "version": "2.7.0",
+        "bundle_sha256": "68cd76aadc7fd2bbb43308fff4b72a680f1d43e816c8a39b32db405f21763991",
         "instructions": ("upstream-skill.md", "references/editing-guide.md", "references/examples.md"),
     },
     "humanizer-zh": {
@@ -126,12 +126,18 @@ def _options(profile_id: str, request: dict) -> dict:
     operation = request.get("operation", "rewrite")
     if not isinstance(operation, str):
         raise ValueError("operation must be a string")
+    revision_mode = operation == "revision" or request.get("revision_mode", False)
+    if type(revision_mode) is not bool or (revision_mode and profile_id != "shuorenhua"):
+        raise ValueError("revision mode is a boolean option for shuorenhua only")
+    operation = "rewrite" if operation == "revision" else operation
     operation = "annotation" if operation in {"review", "annotate", "audit", "audit-only"} else operation
     if operation not in {"rewrite", "annotation"}:
         raise ValueError("operation must be rewrite or annotation")
     default_scope = "bounded" if profile_id == "shuorenhua" and len(re.findall(r"[\u3400-\u9fff]", text)) >= 1000 else "default"
     values = {
         "operation": operation,
+        "revision_mode": revision_mode and operation != "annotation",
+        "allow_interpretation_guesses": request.get("allow_interpretation_guesses", True),
         "scope": request.get("scope", default_scope),
         "intensity": request.get("intensity", "minimal"),
         "source_policy": request.get("source_policy", "retain"),
@@ -145,7 +151,7 @@ def _options(profile_id: str, request: dict) -> dict:
                          ("source_policy", {"retain", "rewrite-safe", "audit-only", "rewrite-with-placeholder"})):
         if not isinstance(values[key], str) or values[key] not in allowed:
             raise ValueError(f"unsupported {key}")
-    for key in ("plain_tone", "preserve_sentence_count", "preserve_length"):
+    for key in ("plain_tone", "preserve_sentence_count", "preserve_length", "allow_interpretation_guesses"):
         if type(values[key]) is not bool:
             raise ValueError(f"{key} must be a boolean operator option")
     if not isinstance(values["style_sample"], str) or len(values["style_sample"].encode("utf-8")) > MAX_BYTES:
@@ -178,10 +184,12 @@ def build_operation(profile_id: str, request: dict) -> dict:
     bundle, resources = _load(profile_id)
     options = _options(profile_id, request)
     capabilities = _capabilities(profile_id)
+    if options["revision_mode"]:
+        capabilities.append("shuorenhua.revision-ledger")
     annotation = options["operation"] == "annotation"
     instructions = "\n\n".join(
         f"Fixed upstream resource: {name}\n{resources[name]}"
-        for name in SOURCES[profile_id]["instructions"]
+        for name in (*SOURCES[profile_id]["instructions"], *(("references/revision.md",) if options["revision_mode"] else ()))
     )
     instructions += (
         "\n\nLocal host binding: execute the selected operation with the host model. "
@@ -213,6 +221,15 @@ def build_operation(profile_id: str, request: dict) -> dict:
         "structure_check": "upstream Markdown literal structure checker when file_mode is true and structural edits are not requested",
         "semantic_validation": "source-aware native review is required; deterministic validation checks only supported fields and literals",
     }
+    if options["revision_mode"]:
+        output["render"] = "revision-list-and-complete-manuscript"
+        output["required_result_fields"].append("revision")
+        output["revision"] = {"judgment": ["黑话较多", "黑话不多，主要校对"],
+                              "protected_terms": "literal names, technical terms and quotations retained verbatim",
+                              "changes": "ordered [{id,start,end,before,after,category,reason,paragraph}]",
+                              "categories": ["等义", "删除", "猜的", "校对"],
+                              "allow_interpretation_guesses": options["allow_interpretation_guesses"],
+                              "manuscript": "must equal the exact application of the change ledger to the source"}
     phases = [
         {"id": "draft", "purpose": "Produce annotations without rewriting" if annotation else "Actually edit the complete document using the full pinned instructions and selected options",
          "required_result_fields": ["text", "annotations"] if annotation else ["text"]},
@@ -279,6 +296,63 @@ def _markdown_structure(before: str, after: str) -> list[str]:
     return [f"protected Markdown structure changed: {key}" for key in old if old[key] != new[key]]
 
 
+def apply_revision_changes(source: str, changes: list[dict], *, revoked_ids=(), revoke_guesses=False) -> str:
+    """Apply or selectively undo an observable revision ledger without another model pass."""
+    if type(revoke_guesses) is not bool:
+        raise ValueError("revoke_guesses must be a boolean")
+    if not isinstance(changes, list) or len(changes) > 1000:
+        raise ValueError("revision changes must be a bounded list")
+    if not isinstance(revoked_ids, (list, tuple, set)) or any(type(value) is not int for value in revoked_ids):
+        raise ValueError("revoked change ids must be integers")
+    pieces, position, last_id, identities = [], 0, 0, set()
+    for change in changes:
+        if not isinstance(change, dict):
+            raise ValueError("revision change must be an object")
+        start, end, identity = change.get("start"), change.get("end"), change.get("id")
+        before, after, category = change.get("before"), change.get("after"), change.get("category")
+        if (type(start) is not int or type(end) is not int or type(identity) is not int
+                or not last_id < identity or not position <= start < end <= len(source)
+                or not isinstance(before, str) or source[start:end] != before or source.count(before) != 1
+                or not isinstance(after, str) or any(value in before + after for value in ("\n", "\r"))
+                or category not in {"等义", "删除", "猜的", "校对"}
+                or not isinstance(change.get("reason"), str) or not change["reason"].strip()
+                or type(change.get("paragraph")) is not int
+                or change["paragraph"] != len(re.split(r"\r?\n[ \t]*\r?\n", source[:start]))
+                or (category == "删除" and after != "")):
+            raise ValueError("revision change has invalid positions, unique excerpt, category or paragraph")
+        identities.add(identity)
+        pieces.extend((source[position:start], before if identity in revoked_ids or revoke_guesses and category == "猜的" else after))
+        position, last_id = end, identity
+    if set(revoked_ids) - identities:
+        raise ValueError("cannot revoke an unknown change id")
+    pieces.append(source[position:])
+    return "".join(pieces)
+
+
+def _revision_errors(source: str, final: str, revision, options: dict) -> list[str]:
+    if not isinstance(revision, dict):
+        return ["revision mode requires the actual change ledger and protected terminology"]
+    if revision.get("judgment") not in {"黑话较多", "黑话不多，主要校对"}:
+        return ["revision judgment must use the upstream two-way decision"]
+    terms = revision.get("protected_terms")
+    if (not isinstance(terms, list) or len(terms) > 100
+            or any(not isinstance(term, str) or not term or term not in source for term in terms)):
+        return ["revision protected terms must be bounded original literals"]
+    if any(final.count(term) != source.count(term) for term in terms):
+        return ["revision changed an explicitly protected name, term or quotation"]
+    try:
+        rendered = apply_revision_changes(source, revision.get("changes"))
+    except (TypeError, ValueError) as exc:
+        return [str(exc)]
+    if rendered != final:
+        return ["revision manuscript does not equal the applied change ledger"]
+    if revision["judgment"] == "黑话不多，主要校对" and any(row["category"] != "校对" for row in revision["changes"]):
+        return ["a proofreading-only judgment cannot authorize other revision categories"]
+    if not options["allow_interpretation_guesses"] and any(row["category"] == "猜的" for row in revision["changes"]):
+        return ["the user disabled interpretation guesses"]
+    return []
+
+
 def validate_operation_result(profile_id: str, request: dict, result: dict) -> list[str]:
     """Check the operation result contract; [] is not semantic verification."""
     try:
@@ -300,6 +374,8 @@ def validate_operation_result(profile_id: str, request: dict, result: dict) -> l
     elif options["editable_ranges"] and not _outside_ranges_preserved(request["text"], text, options["editable_ranges"]):
         errors.append("content outside authorized editable ranges changed")
     if isinstance(text, str):
+        if options["revision_mode"]:
+            errors.extend(_revision_errors(request["text"], text, _part(result, "revision", "final"), options))
         if profile_id == "humanizer-zh" and options["file_mode"] and options["scope"] != "structural":
             errors.extend(_markdown_structure(request["text"], text))
         for literal in request.get("protected_text", []):

@@ -3,7 +3,7 @@
     {
       "id": "taco-observational-context-compression",
       "integration_scope": "local prompt, audit, and compression-rule metadata only; no upstream source vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "Apache-2.0",
       "name": "TACO observational context compression",
       "paper_url": "https://arxiv.org/abs/2604.19572",
@@ -21,13 +21,14 @@
       "upstream_audit": "upstream-audits/taco-observational-context-compression.md",
       "upstream_repo": "multimodal-art-projection/TACO",
       "upstream_url": "https://github.com/multimodal-art-projection/TACO",
-      "vendor_policy": "no-vendor"
+      "vendor_policy": "no-vendor",
+      "observed_upstream_commit": "2b048988e77ea67e6165450c97ebe66ce23a033f"
     },
     {
       "id": "rtk-cli-output-compression",
       "integration_scope": "upstream audit, adoption plan, and aiskill-native deterministic observation intake/compression metadata only; no RTK source vendored",
-      "last_reviewed_at": "2026-11-05",
-      "license": "upstream license not imported; source not vendored",
+      "last_reviewed_at": "2026-11-11",
+      "license": "Upstream editions declare Apache-2.0 and BUSL-1.1; no source or runtime vendored",
       "name": "RTK CLI output compression",
       "related_local_skills": [
         "wuyong-task-wizard",
@@ -43,12 +44,13 @@
       "upstream_audit": "upstream-audits/rtk-cli-output-compression.md",
       "upstream_repo": "rtk-ai/rtk",
       "upstream_url": "https://github.com/rtk-ai/rtk",
-      "vendor_policy": "no-vendor"
+      "vendor_policy": "no-vendor",
+      "observed_upstream_commit": "8bc263a9bf52071c8de15a861b3c23caa909094d"
     },
     {
       "id": "understand-anything-knowledge-graph-reference",
       "integration_scope": "concept-level graph and knowledge-governance adoption only; no upstream source, prompt, dashboard, plugin metadata or runtime vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "upstream license not imported; source not vendored",
       "name": "Understand-Anything knowledge graph reference",
       "related_local_skills": [
@@ -64,12 +66,13 @@
       "upstream_audit": "upstream-audits/understand-anything-business-knowledge-manager-adoption.md",
       "upstream_repo": "Egonex-AI/Understand-Anything",
       "upstream_url": "https://github.com/Egonex-AI/Understand-Anything",
-      "vendor_policy": "no-vendor"
+      "vendor_policy": "no-vendor",
+      "observed_upstream_commit": "532a2e97dc007104f9a1b8d11b6cc16ae7c8cd3a"
     },
     {
       "id": "cli-anything-debug-provider",
       "integration_scope": "external Codex skill identity, pinned installer provenance and local provider-neutral safe invocation adapter only",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "upstream license not imported; source not vendored",
       "name": "CLI-Anything debug provider",
       "related_local_skills": [
@@ -90,7 +93,7 @@
     {
       "id": "graphify-candidate-provider",
       "integration_scope": "fixed external Provider package and adapter-mediated candidate extraction for Code Map and Business Map; no upstream Skill, hook, MCP service, watcher or source tree vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "Apache-2.0",
       "name": "Graphify candidate extraction Provider",
       "related_local_skills": [
@@ -114,7 +117,7 @@
     {
       "id": "code-review-graph-reference",
       "integration_scope": "fixed external Provider package for adapter-mediated delta impact and review candidate analysis; no upstream source, Skill, MCP configuration, hook, daemon or private graph format vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "MIT at reviewed revision 2c6dae32643572ee528eb9b77dbcc17f58f3a8c9",
       "name": "code-review-graph reference",
       "related_local_skills": [
@@ -138,7 +141,7 @@
     {
       "id": "codegraph-navigation-provider",
       "integration_scope": "fixed npm Provider package for adapter-mediated symbol and call-relationship queries; no upstream source, installer, daemon, MCP configuration or Agent configuration vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "MIT",
       "name": "CodeGraph navigation Provider",
       "related_local_skills": [
@@ -162,8 +165,8 @@
     {
       "id": "archify-diagram-engine",
       "integration_scope": "complete pinned upstream working-tree snapshot, verified companion installation, deterministic runtime resolution, and default drawing and delivery through the public Archify CLI without restoring the retired local facade",
-      "last_reviewed_at": "2026-11-05",
-      "license": "MIT",
+      "last_reviewed_at": "2026-11-11",
+      "license": "Apache-2.0",
       "name": "Archify Diagram Engine",
       "related_local_skills": [
         "wuyong-diagram-designer",
@@ -189,7 +192,7 @@
     {
       "id": "xerj-local-search-provider",
       "integration_scope": "fixed official release binaries and upstream Cargo dependency lock for bounded local code retrieval through a short-lived adapter-owned loopback node; no upstream source tree, Skill, MCP configuration or installer vendored",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "license": "Apache-2.0",
       "name": "XERJ local search Provider",
       "related_local_skills": [
@@ -213,7 +216,7 @@
       "upstream_repo": "cathrynlavery/diagram-design",
       "upstream_url": "https://github.com/cathrynlavery/diagram-design",
       "license": "MIT",
-      "last_reviewed_at": "2026-11-05",
+      "last_reviewed_at": "2026-11-11",
       "related_local_skills": [
         "wuyong-task-wizard",
         "wuyong-diagram-designer"

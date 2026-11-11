@@ -13,7 +13,8 @@ import unittest
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 PACKAGE = REPO / "wuyong-task-wizard/internal-runtime/cli-anything-integration"
-ARTIFACT = REPO / "codex_artifact/less-ai-capabilities-20261106/audit-image-inventory/cli-anything-tests"
+ARTIFACT = Path(os.environ.get("WUYONG_CLI_ANYTHING_TEST_ARTIFACT_ROOT",
+    REPO / "codex_artifact/less-ai-capabilities-20261106/audit-image-inventory/cli-anything-tests")).resolve()
 ARTIFACT.mkdir(parents=True, exist_ok=True)
 
 
@@ -70,6 +71,26 @@ class OperationsTests(unittest.TestCase):
         self.assertTrue((harness / "skills/cli-anything-synthetic-app/SKILL.md").is_file())
         self.assertFalse((harness / "cli_anything/__init__.py").exists())
         self.assertFalse(list(self.workspace.rglob("__pycache__")))
+
+    def test_pinned_generator_extracts_nested_decorators_and_typed_async_commands(self):
+        operations.verify_resources()
+        generator = operations._module("_cli_ast_regression", PACKAGE / "vendor/scripts/skill_generator.py.source")
+        source = self.workspace / "typed_cli.py"
+        source.write_text(
+            'raise RuntimeError("source inspection must not execute target code")\n'
+            '@click.group(context_settings=dict(help_option_names=["-h", "--help"]))\n'
+            'def cli(json_output: bool) -> None:\n    pass\n'
+            '@cli.group(name="remote-access")\n'
+            'def remotes() -> None:\n    pass\n'
+            '@remotes.command(name="list-active", context_settings=dict(ignore_unknown_options=True))\n'
+            '@click.option("--choice", type=click.Choice(["a", "b"]))\n'
+            'async def list_active(choice: str) -> None:\n    """List active records."""\n    pass\n',
+            encoding="utf-8",
+        )
+        groups = {group.name: group for group in generator.extract_commands_from_cli(source)}
+        self.assertEqual(list(groups), ["Cli", "Remote Access"])
+        self.assertEqual([command.name for command in groups["Remote Access"].commands], ["list-active"])
+        self.assertEqual(groups["Remote Access"].commands[0].description, "List active records.")
 
     def test_real_backend_help_export_generated_tests_and_truthful_boundaries(self):
         harness = self.build()

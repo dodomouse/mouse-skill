@@ -269,7 +269,7 @@ class NaturalProseTests(unittest.TestCase):
 
     def test_copied_runtime_cli_needs_no_original_repository(self):
         with tempfile.TemporaryDirectory(prefix="natural-prose-") as raw:
-            directory = Path(raw)
+            directory = Path(raw).resolve()
             for name in ("natural_prose.py", "naturalness_rules.py", "english_prose.py"):
                 shutil.copyfile(ROOT / name, directory / name)
             tool = directory / "natural_prose.py"
@@ -285,7 +285,7 @@ class NaturalProseTests(unittest.TestCase):
 
     def test_cli_preserves_crlf_and_enforces_protection_exit_codes(self):
         with tempfile.TemporaryDirectory(prefix="natural-prose-cli-") as raw:
-            directory = Path(raw)
+            directory = Path(raw).resolve()
             before, after, protected = (directory / name for name in ("before.md", "after.md", "facts.json"))
             before.write_bytes(("正文\r\n" + RESIDUE).encode())
             scanned = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ROOT / "natural_prose.py"), "check", str(before)], capture_output=True, encoding="utf-8")
@@ -302,7 +302,7 @@ class NaturalProseTests(unittest.TestCase):
 
     def test_copied_skill_scans_and_compares_without_mutating_documents(self):
         with tempfile.TemporaryDirectory(prefix="less-ai-tone-skill-") as raw:
-            directory = Path(raw)
+            directory = Path(raw).resolve()
             installed = directory / "wuyong-less-ai-tone"
             shutil.copytree(ROOT.parent, installed, ignore=shutil.ignore_patterns("__pycache__"))
             before, after = directory / "before.md", directory / "after.md"

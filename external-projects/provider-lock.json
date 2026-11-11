@@ -1,15 +1,15 @@
 {
-  "activated_at": "2026-11-11T11:33:51+08:00",
-  "lock_revision": "2026-11-11.1",
+  "activated_at": "2026-11-11T16:00:12+08:00",
+  "lock_revision": "2026-11-11.2",
   "providers": [
     {
-      "activated_at": "2026-11-05T10:32:23+08:00",
+      "activated_at": "2026-11-11T15:56:49+08:00",
       "adapter_version": "1.1.3",
-      "artifact_filename": "graphifyy-0.9.102-py3-none-any.whl",
+      "artifact_filename": "graphifyy-0.9.106-py3-none-any.whl",
       "artifact_kind": "pypi-wheel",
-      "artifact_sha256_or_registry_integrity": "sha256:ee23ceb03ee7b47c6230ba2c16f02e928b11436660d5a9d4a8c14f88bf8f214b",
-      "artifact_size_bytes": 1859788,
-      "artifact_url_or_registry_identity": "https://files.pythonhosted.org/packages/13/3e/d155237ec052ad461406d2d67f4af681eee00682882831e37c965442d035/graphifyy-0.9.102-py3-none-any.whl",
+      "artifact_sha256_or_registry_integrity": "sha256:47fec4c527ffcc537cef289073d7c592ae8c1d803fddc5399069f2922cf286c7",
+      "artifact_size_bytes": 1935159,
+      "artifact_url_or_registry_identity": "https://files.pythonhosted.org/packages/ca/3e/6f8987cea5e4571df7da85a8a1279d5d3517f140d60d776bcac387896c2d/graphifyy-0.9.106-py3-none-any.whl",
       "audit_reference": "external-projects/providers/graphify.md",
       "dependency_lock": {
         "build_dependencies": [
@@ -24,26 +24,26 @@
         "frozen_mode_required": true,
         "kind": "wuyong-frozen-uv-lock",
         "project_manifest": "external-projects/locks/graphify/pyproject.toml",
-        "project_manifest_sha256": "5e5d3e513ea0026570f152ea08a137ee680ff9b54a76fbd8cecdeec05c600598",
+        "project_manifest_sha256": "f1671e331a1bae4aa62cdf68fa6a3b44763bd36e00789ecb3088057116f16630",
         "repository_path": "external-projects/locks/graphify/uv.lock",
         "selected_extras": [
           "pdf",
           "office",
           "chinese"
         ],
-        "sha256": "e20a155591c5653f0bcaf2a6fece31cc7480118f65544dc669b2ee7b42520acc",
-        "upstream_lock_git_blob": "1fd2344a28be6b14c4f6f41c4901c70cadc2be0e",
+        "sha256": "2e3cc87f3c8b5c5842b67f645f6e042a62c7e8cc2ba6329da20dc0a1eca7dc69",
+        "upstream_lock_git_blob": "82928363c5a9ccf858d615e64b85f72f35748bd6",
         "upstream_lock_path": "uv.lock",
-        "upstream_project_git_blob": "cf6af35d15b8483358137a5d7a29663eaca4af50",
+        "upstream_project_git_blob": "0759b8ef8759b8caea314d2d9ca19b014f51a7ed",
         "upstream_project_path": "pyproject.toml"
       },
-      "git_commit": "59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0",
-      "git_ref": "v0.9.102",
-      "git_tree": "ce1e6aecd31230f4013c053d69d4db02c9b2e95c",
+      "git_commit": "35d1d2038b9e9d470f117bf8f2473d415b5f5358",
+      "git_ref": "v0.9.106",
+      "git_tree": "e5c80479207bc3cf1cce6ef7e9bbda8e7fb5e96d",
       "id": "graphify",
       "runtime_constraints": {
         "isolated_environment": true,
-        "python": ">=3.10",
+        "python": ">=3.10 <3.15",
         "system_site_packages": false
       },
       "source_repository": "https://github.com/Graphify-Labs/graphify",
@@ -56,7 +56,7 @@
         "linux",
         "macos"
       ],
-      "version": "0.9.102"
+      "version": "0.9.106"
     },
     {
       "activated_at": "2026-11-05T11:49:25+08:00",
@@ -153,26 +153,26 @@
       "version": "1.6.2"
     },
     {
-      "activated_at": "2026-11-05T10:32:23+08:00",
+      "activated_at": "2026-11-11T16:00:12+08:00",
       "adapter_version": "1.1.0",
-      "artifact_filename": "archify-208acba8d412335185b2056fedf54b3405df43fb.zip",
+      "artifact_filename": "archify-7e45f36c66de1254d5ad6ba1d878f6499ea269fd.zip",
       "artifact_kind": "github-commit-archive",
-      "artifact_sha256_or_registry_integrity": "sha256:d6a58e5dd465993cf0fd5d7e28ac84c37b9e86a34bd9ae58bdb9cfd3ed672a84",
-      "artifact_size_bytes": 52224264,
-      "artifact_url_or_registry_identity": "https://codeload.github.com/tt-a1i/archify/zip/208acba8d412335185b2056fedf54b3405df43fb",
+      "artifact_sha256_or_registry_integrity": "sha256:01c44aba6cab90e333bc3b4c09ec130e401eef79a7bfc670bf3561e94785f0b7",
+      "artifact_size_bytes": 53530554,
+      "artifact_url_or_registry_identity": "https://codeload.github.com/tt-a1i/archify/zip/7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
       "audit_reference": "external-projects/providers/archify.md",
       "dependency_lock": {
         "frozen_mode_required": true,
-        "git_blob": "e6187b907edc8459f47fe31455539700f2d8e796",
+        "git_blob": "76508e46c633bba67016575fa8786fc04ad4f506",
         "kind": "upstream-package-lock",
         "production_dependencies": [],
         "repository_path": "3rd-project/archify/archify/package-lock.json",
-        "sha256": "dd5ef998ea0dcb1efde2ef45ff0ee01c6d6c7d6e7c3382767eadbca6702a34f3",
+        "sha256": "ab7a1438a8edbd26ceda9cf9648e3ad50542bffd7cc87f9ec83793cde1f26287",
         "upstream_repository_path": "archify/package-lock.json"
       },
-      "git_commit": "208acba8d412335185b2056fedf54b3405df43fb",
-      "git_ref": "v3.2.0",
-      "git_tree": "7f87451866bb04eb0fadcac4c67bdc5cf351bd73",
+      "git_commit": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
+      "git_ref": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
+      "git_tree": "960efa12926bbe4bba96855629d72240f1c3b5c4",
       "id": "archify",
       "runtime_constraints": {
         "managed_worktree": true,
@@ -191,10 +191,10 @@
       ],
       "version": "3.2.0",
       "worktree_identity": {
-        "directory_count": 149,
-        "file_count": 1170,
+        "directory_count": 150,
+        "file_count": 1189,
         "snapshot_manifest": "3rd-project/archify.upstream.json",
-        "total_bytes": 102284146
+        "total_bytes": 104327730
       }
     },
     {

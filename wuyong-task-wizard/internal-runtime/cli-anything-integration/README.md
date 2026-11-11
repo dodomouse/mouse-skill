@@ -1,12 +1,20 @@
 # CLI-Anything bundled integration
 
-This non-public Wizard runtime contains the real CLI-Anything 0.4.0 methodology,
+This non-public Wizard runtime contains the real CLI-Anything methodology,
 mode instructions, guides, templates and Python utilities, pinned to
-`dc7392489222dbcc520817609290755d6dd8b0bb`. It does not require an externally installed
+`34f519533bc175d2fe287ab8316b0dd99bb9cc43`. It does not require an externally installed
 CLI-Anything Skill. `upstream.lock.json` records 21 upstream paths and LF-normalized
 UTF-8 SHA-256 values. Every operation verifies those files before using them.
 Verification is offline; the lock does not claim remote freshness or authenticate a
 simultaneously modified manifest and resource set.
+
+The compatibility version label remains 0.4.0, the latest published release. The
+adopted source is the later exact commit above, with Git tree
+`a3035343172e0ec8ae0ce39831b2d15dedeb582a`; its plugin manifests do not declare a
+new version. This update changes only `skill_generator.py` among the 21 mapped
+resources. Its Click metadata extraction uses Python AST parsing to handle nested
+decorator arguments and annotations without regex backtracking. The source remains
+unmodified in `vendor/scripts/skill_generator.py.source`.
 
 The fixed source is **Apache-2.0**, with its complete root LICENSE preserved at
 `vendor/LICENSE`; that commit has no root NOTICE. Upstream content is unmodified,

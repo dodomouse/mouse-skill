@@ -582,8 +582,10 @@ def verify_snapshot(
     expected_bin = (package_relative.parent / bin_relative).as_posix()
     if expected_bin not in expected_files or not bin_path.is_file():
         raise SnapshotError("Archify package command entry is not part of the snapshot")
-    if not (root / "LICENSE").is_file() or not (root / "archify" / "LICENSE").is_file():
-        raise SnapshotError("Archify MIT license files are missing")
+    license_id = package_json.get("license")
+    _verify_license_files(root, license_id)
+    if upstream.get("license") != license_id:
+        raise SnapshotError("Archify license differs from the snapshot manifest")
     return {
         "status": "pass",
         "commit": upstream.get("commit"),
@@ -603,11 +605,32 @@ def _remove_path(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _verify_license_files(root: Path, license_id: Any) -> None:
+    markers = {
+        "MIT": ("MIT License", "Permission is hereby granted, free of charge"),
+        "Apache-2.0": ("Apache License", "Version 2.0, January 2004"),
+    }
+    if not isinstance(license_id, str) or license_id not in markers:
+        raise SnapshotError("upstream Archify license requires review")
+    for relative in ("LICENSE", "archify/LICENSE"):
+        path = root / relative
+        if _is_reparse_point(path) or not path.is_file():
+            raise SnapshotError("Archify license files are missing or indirect")
+        with path.open("rb") as stream:
+            data = stream.read(128 * 1024 + 1)
+        if len(data) > 128 * 1024:
+            raise SnapshotError("Archify license exceeds the byte budget")
+        text = data.decode("utf-8")
+        if not all(marker in text for marker in markers[license_id]):
+            raise SnapshotError("Archify license text differs from the declared license")
+
+
 def _build_manifest(upstream: dict[str, Any], archive_sha256: str, staging: Path) -> dict[str, Any]:
     package_path = staging / "archify" / "package.json"
     package = _load_bounded_json_object(package_path, "Archify package metadata")
-    if package.get("name") != "archify" or package.get("license") != "MIT":
-        raise SnapshotError("upstream Archify package identity or license differs")
+    if package.get("name") != "archify":
+        raise SnapshotError("upstream Archify package identity differs")
+    _verify_license_files(staging, package.get("license"))
     version = _version_tuple(package.get("version"))
     if not ((2, 15, 0) <= version < (3, 0, 0) or version in SUPPORTED_STABLE_VERSIONS):
         raise SnapshotError("upstream Archify package version is outside the supported range")
@@ -639,7 +662,7 @@ def _build_manifest(upstream: dict[str, Any], archive_sha256: str, staging: Path
             "commit_message": upstream["commit_message"],
             "commit_verified": upstream["commit_verified"],
             "metadata_source": upstream.get("metadata_source", "github-api"),
-            "license": "MIT",
+            "license": package["license"],
         },
         "package": {
             "path": "archify/package.json",

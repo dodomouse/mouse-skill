@@ -3,9 +3,14 @@
   "upstream": {
     "repository": "https://github.com/HKUDS/CLI-Anything",
     "version": "0.4.0",
-    "commit": "dc7392489222dbcc520817609290755d6dd8b0bb",
+    "commit": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
     "license": "Apache-2.0",
-    "notice_present": false
+    "notice_present": false,
+    "git_tree": "a3035343172e0ec8ae0ce39831b2d15dedeb582a",
+    "version_source": "latest-published-release-tag",
+    "version_tag": "v0.4.0",
+    "source_ref": "34f519533bc175d2fe287ab8316b0dd99bb9cc43",
+    "source_version_status": "unversioned-head-after-latest-release"
   },
   "digest_policy": "lf-normalized-utf8",
   "files": [
@@ -126,8 +131,8 @@
     {
       "source": "cli-anything-plugin/skill_generator.py",
       "path": "vendor/scripts/skill_generator.py.source",
-      "sha256": "1379bfdf49535295191658ff600ce0c32b4ab4b687baebe38f500e60cc172037",
-      "bytes": 19409
+      "sha256": "986eee9ebcaa0294aa284279c22670ee4f8aef44d485c78c04e1ec3afe8f3a25",
+      "bytes": 19273
     },
     {
       "source": "cli-anything-plugin/templates/SKILL.md.template",

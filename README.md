@@ -101,8 +101,8 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 | Provider | 激活版本 | 官方来源 | 运行要求 |
 | --- | --- | --- | --- |
-| Graphify | `0.9.102` | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Python `>=3.10`，独立环境 |
-| code-review-graph | `2.3.9` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10`，独立环境 |
+| Graphify | `0.9.106` | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Python `>=3.10 <3.15`，独立环境 |
+| code-review-graph | `2.3.9` | [tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph) | Python `>=3.10 <3.15`，独立环境 |
 | CodeGraph | `1.6.2` | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Node.js `>=20 <25`，本地安装前缀 |
 | Archify | `3.2.0` | [tt-a1i/archify](https://github.com/tt-a1i/archify) | Node.js `>=18`，固定提交的托管工作树 |
 | xerj | `1.0.0-rc.100` | [xerj-org/xerj](https://github.com/xerj-org/xerj) | 按系统和架构安装固定原生二进制，无需 Rust 工具链 |
@@ -183,7 +183,7 @@ py -3 scripts\provider_manager.py cache-prune --cache-root <CacheRoot> --active-
 
 两个 Python Provider 的缓存依赖清单不能由缓存自行声明：仓内 `requirements.locked.txt` 由 active lock 已绑定的 `uv.lock`、`pyproject.toml` 和固定 extras 生成，正式检查在离线环境重跑固定的 `uv export --frozen --no-header` 并逐字比较。缺失或自造的 requirements 即使内部摘要自洽也会被拒绝。
 
-Graphify `0.9.102` 的必需离线能力由两条确定性路径组成：代码使用 `--code-only` 提取，Markdown 和 PDF 由仓内受审查桥接器调用其本地提取器，并保留工作区相对路径、行定位或页码。需要模型参与的语义增强属于可选能力，不是标准安装、健康检查或离线运行的成功条件。
+Graphify `0.9.106` 的必需离线能力由两条确定性路径组成：代码使用 `--code-only` 提取，Markdown 和 PDF 由仓内受审查桥接器调用其本地提取器，并保留工作区相对路径、行定位或页码。需要模型参与的语义增强属于可选能力，不是标准安装、健康检查或离线运行的成功条件。
 
 普通 Wizard 任务不会因为 Provider 缺失而自动联网安装，也不会自动检查或激活上游新版本。上游变化检查、
 候选准备、兼容性测试和激活必须通过 Provider Manager 的显式子命令分别执行。安装事务内的失败会自动恢复

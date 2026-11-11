@@ -86,3 +86,11 @@ The latest stable release remains `v2.9.0`; package version `2.9.8` on main is n
 Adopt only the applicable relative-import correctness idea as original Code Map code. The AST extractor now retains
 relative level and imported names without reading the referenced package. The Makefile change does not apply because
 there is no local Makefile parser. No Business Map governance, third-party runtime, private format or installation is added.
+
+## 2026-11-11 Re-review
+
+Observed upstream revision: `532a2e97dc007104f9a1b8d11b6cc16ae7c8cd3a`; latest formal release remains `v2.9.0`.
+The [fixed README](https://github.com/Egonex-AI/Understand-Anything/blob/532a2e97dc007104f9a1b8d11b6cc16ae7c8cd3a/README.md)
+describes knowledge-base parsing, semantic search, domain projections and the `.ua` data layout.
+These remain reference concepts. No upstream prompt, plugin, dashboard, hook, runtime or private layout is copied;
+Code Map, Business Map and Architecture keep their existing fact ownership and deterministic contracts.

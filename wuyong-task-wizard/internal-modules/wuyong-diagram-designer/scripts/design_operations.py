@@ -24,8 +24,8 @@ import diagram_design_resources as resources
 
 HERE = Path(__file__).absolute().parent
 BUNDLE_ROOT = HERE / "vendor/diagram-design"
-PIN = "f24d98b05e2d7a5e68c2dedfe46e5b7173f50118"
-VERSION = "2.6.141"
+PIN = "f2496acbde9f45ccb55c24d4f75210c8a1355df8"
+VERSION = "2.6.153"
 PREFIX = "skills/diagram-design/"
 MAX_INPUT = 32 * 1024 * 1024
 MAX_JSON = 8 * 1024 * 1024
@@ -34,6 +34,7 @@ ARCHIFY_TYPES = {"architecture": "architecture", "flowchart": "workflow", "seque
                  "uml-class": "class", "timeline": "timeline", "waterfall": "waterfall"}
 ALIASES = {"workflow": "flowchart", "lifecycle": "state", "dataflow": "data-flow", "erd": "er", "class": "uml-class"}
 SCRIPTS = {"import-drawio": "drawio_extract.py", "import-mermaid": "mermaid_extract.py",
+           "import-plantuml": "plantuml_extract.py",
            "import-excalidraw": "excalidraw_extract.py", "export-svg": "export_svg.py",
            "export-png": "export_png.py", "check": "self_check.py"}
 VARIANTS = {"light": "template.html", "dark": "template-dark.html", "full": "template-full.html",
@@ -247,7 +248,7 @@ def execute_operation(operation_id: str, request: dict) -> dict:
     args, output = [str(source)], None
     if operation_id.startswith("import-"):
         args.append("--json")
-        selector = "page" if operation_id == "import-drawio" else "diagram" if operation_id == "import-mermaid" else None
+        selector = "page" if operation_id == "import-drawio" else "diagram" if operation_id in {"import-mermaid", "import-plantuml"} else None
         if selector and selector in request:
             args += ["--" + selector, str(request[selector])]
     elif operation_id == "check":
@@ -307,7 +308,7 @@ def build_design_operation(request: dict) -> dict:
         names.append("references/semantic-patterns.md")
     import_format = request.get("import_format")
     if import_format is not None:
-        if import_format not in {"drawio", "mermaid", "excalidraw"}:
+        if import_format not in {"drawio", "mermaid", "excalidraw", "plantuml"}:
             raise DesignOperationError("unknown import format")
         names.append(f"references/import-{import_format}.md")
     if variant == "motion" or request.get("motion"):

@@ -5,30 +5,35 @@
     {
       "id": "shuorenhua",
       "repository": "https://github.com/MrGeDiao/shuorenhua",
-      "commit": "9b91ed9464b944258c5031993c5e7d5d4e9637a8",
-      "version": "2.6.1",
+      "commit": "39809cea2d8c006ff590ae7168ba0e9ed4565143",
+      "version": "2.7.0",
       "license": "MIT",
       "copyright": "Copyright (c) 2026 MrGeDiao",
       "reviewed_files": [
         {
           "path": "LICENSE",
-          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/9b91ed9464b944258c5031993c5e7d5d4e9637a8/LICENSE",
+          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/39809cea2d8c006ff590ae7168ba0e9ed4565143/LICENSE",
           "sha256": "d26eebf6104e9770ca097771022767da18fc07ca73a542469d2748b2e3186878"
         },
         {
           "path": "skills/shuorenhua/SKILL.md",
-          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/9b91ed9464b944258c5031993c5e7d5d4e9637a8/skills/shuorenhua/SKILL.md",
-          "sha256": "0cbdd6011e0b1db1aa4172c996a44d5e36f8de012d663de2302a9ba426b9b5cb"
+          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/SKILL.md",
+          "sha256": "77ee3abea23a5ad4a376c38b8ee6137462c3d855e77be41c10f5539313f73615"
         },
         {
           "path": "skills/shuorenhua/references/editing-guide.md",
-          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/9b91ed9464b944258c5031993c5e7d5d4e9637a8/skills/shuorenhua/references/editing-guide.md",
+          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/references/editing-guide.md",
           "sha256": "c4ce2a4b43f967fc18f688b486908751563c0503263a28ea7a5b65bfe04d94b6"
         },
         {
           "path": "skills/shuorenhua/references/examples.md",
-          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/9b91ed9464b944258c5031993c5e7d5d4e9637a8/skills/shuorenhua/references/examples.md",
+          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/references/examples.md",
           "sha256": "5acdcb3625996727774475b943194fe669a7af18191b0ec956fcbb323975c6c1"
+        },
+        {
+          "path": "skills/shuorenhua/references/revision.md",
+          "url": "https://raw.githubusercontent.com/MrGeDiao/shuorenhua/39809cea2d8c006ff590ae7168ba0e9ed4565143/skills/shuorenhua/references/revision.md",
+          "sha256": "86527315cbfb0a8ad65f726e78b78cb3fd221a643ed6ea19a78373ed6ffb4b53"
         }
       ],
       "license_file": "assets/licenses/shuorenhua-MIT.txt",
@@ -39,20 +44,20 @@
     {
       "id": "humanizer",
       "repository": "https://github.com/blader/humanizer",
-      "commit": "0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0",
-      "version": "3.1.0",
+      "commit": "b48c832f0f809c1b5658edbb838c2521b72f2413",
+      "version": "4.0.0",
       "license": "MIT",
       "copyright": "Copyright (c) 2025 Siqi Chen",
       "reviewed_files": [
         {
-          "path": "LICENSE",
-          "url": "https://raw.githubusercontent.com/blader/humanizer/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0/LICENSE",
-          "sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96"
+          "path": "SKILL.md",
+          "url": "https://raw.githubusercontent.com/blader/humanizer/b48c832f0f809c1b5658edbb838c2521b72f2413/SKILL.md",
+          "sha256": "804a119e924ac30295b298213e0b71b3e38b2667b8ef4fb7b69e9246369b9045"
         },
         {
-          "path": "SKILL.md",
-          "url": "https://raw.githubusercontent.com/blader/humanizer/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0/SKILL.md",
-          "sha256": "0612f1dfb1672b0ea9b97e139bf1f06cabe98d8b27424fe8ff01e1fb4cc99cad"
+          "path": "LICENSE",
+          "url": "https://raw.githubusercontent.com/blader/humanizer/b48c832f0f809c1b5658edbb838c2521b72f2413/LICENSE",
+          "sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96"
         }
       ],
       "license_file": "assets/licenses/humanizer-MIT.txt",

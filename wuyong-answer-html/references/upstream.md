@@ -5,6 +5,8 @@
 `3rd-project/answer-me-with-html.upstream.json` 为准。
 `3rd-project/answer-me-with-html/` 保存 Git 提交中的完整树，包含原始许可证、源码、测试与发布 bundle。
 源 checkout 中未提交或未跟踪的文件不进入快照，源目录保持只读。
+当前固定提交 `edccab07c012e2141585f8ddb18a62e01664fa2b` 仍使用上游版本号 `0.5.11`，因此升级身份以完整提交为准。
+本次同步包含状态机、类图、接口合同组件与明暗配色修复；独立运行 bundle 与完整快照一致。
 
 公开 skill 仅携带 `scripts/vendor/am.mjs` 和原始 `LICENSE`，两者与快照逐字节一致；该目录不包含上游 `SKILL.md`。
 正常安装只复制 `wuyong-answer-html/`，无需上游 checkout、全局 am 命令或 node_modules。

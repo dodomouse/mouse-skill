@@ -7,17 +7,17 @@ Archify 是外部能力提供方（Provider，即接收可信图形投影并完�
 - `official_source`: `https://github.com/tt-a1i/archify`
 - `provider_type`: 类型化图形校验与交付
 - `locked_version`: `3.2.0`
-- `source_revision`: 正式标签 `v3.2.0`，提交 `208acba8d412335185b2056fedf54b3405df43fb`，Git 树 `7f87451866bb04eb0fadcac4c67bdc5cf351bd73`
-- `license`: MIT
+- `source_revision`: 版本基线 `v3.2.0` 的后续固定提交 `7e45f36c66de1254d5ad6ba1d878f6499ea269fd`，Git 树 `960efa12926bbe4bba96855629d72240f1c3b5c4`
+- `license`: Apache-2.0
 - `runtime_requirement`: Node.js `>=18`；标准 Provider 组采用 Node.js `>=20 <25`，同时满足 CodeGraph
 - `distribution`: 固定 GitHub 提交归档；包身份位于 `archify/package.json`，命令行入口为 `archify/bin/archify.mjs`
 - `adapter`: `provider.archify`，适配器版本 `1.1.0`
 
-2026-11-05 核对[正式发布](https://github.com/tt-a1i/archify/releases/tag/v3.2.0)。
-固定提交 ZIP 为 52,224,264 字节，SHA-256 为 `d6a58e5dd465993cf0fd5d7e28ac84c37b9e86a34bd9ae58bdb9cfd3ed672a84`。
-1,170 个文件、149 个目录和 102,284,146 字节源码均与 Git blob 身份一致。
-完整源码和原始许可证保留。运行时没有生产 npm 依赖。
-开发依赖由原样 `archify/package-lock.json` 固定。
+2026-11-11 核对[固定修订](https://github.com/tt-a1i/archify/commit/7e45f36c66de1254d5ad6ba1d878f6499ea269fd)，包版本仍为 `3.2.0`。
+固定提交 ZIP 为 53,530,554 字节，SHA-256 为 `01c44aba6cab90e333bc3b4c09ec130e401eef79a7bfc670bf3561e94785f0b7`。
+1,189 个文件、150 个目录和 104,327,730 字节源码均与 Git blob 身份一致。
+本轮上游将根目录和运行包许可证改为 Apache-2.0；完整源码、许可证及声明均原样保留。
+运行时没有生产 npm 依赖；开发依赖由原样 `archify/package-lock.json` 固定。
 
 ## 采用范围
 

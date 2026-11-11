@@ -26,8 +26,8 @@ UPDATER_PATH = REPOSITORY_ROOT / "scripts" / "update_archify_snapshot.py"
 CURRENT_CONTRACT_PATH = MODULE_ROOT / "selftests" / "test_archify_provider_hub_contract.py"
 SNAPSHOT_ROOT = REPOSITORY_ROOT / "3rd-project" / "archify"
 SNAPSHOT_MANIFEST = REPOSITORY_ROOT / "3rd-project" / "archify.upstream.json"
-ARCHIFY_STABLE_COMMIT = "208acba8d412335185b2056fedf54b3405df43fb"
-ARCHIFY_STABLE_TREE = "7f87451866bb04eb0fadcac4c67bdc5cf351bd73"
+ARCHIFY_STABLE_COMMIT = "7e45f36c66de1254d5ad6ba1d878f6499ea269fd"
+ARCHIFY_STABLE_TREE = "960efa12926bbe4bba96855629d72240f1c3b5c4"
 
 
 def load_module(name: str, path: Path):

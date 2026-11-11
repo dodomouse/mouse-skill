@@ -1,0 +1,158 @@
+{
+  "schema_version": "wuyong-upstream-adoption-review/v1",
+  "provider_id": "xerj",
+  "reviewed_at": "2026-11-11T15:56:36+08:00",
+  "active_version": "1.0.0-rc.100",
+  "latest_candidate": "1.0.0-rc.101",
+  "review_status": "completed-retain-active-version",
+  "activation_decision": "block",
+  "active_lock_changed": false,
+  "activatable_candidate_lock_produced": false,
+  "release": {
+    "id": 435752461,
+    "tag_name": "v1.0.0-rc.101",
+    "published_at": "2026-11-05T21:20:19Z",
+    "prerelease": false,
+    "official_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.101"
+  },
+  "public_tag": {
+    "commit": "83c9f0d123bac010a25ca2cf02ff093b08ee68ce",
+    "tree": "ed854133bb838f2a446d5473a95f79689881a864",
+    "workspace_package_version": "1.0.0-rc.100",
+    "official_cargo_manifest": "https://github.com/xerj-org/xerj/blob/83c9f0d123bac010a25ca2cf02ff093b08ee68ce/engine/Cargo.toml",
+    "public_cargo_lock_sha256": "ba7a6f5ba6c21545cb7ec85007a452a6f4bdb82cbb0079bab393e40084a6b3c8",
+    "private_crates_found_in_public_lock": [],
+    "public_license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "public_license_identical_to_active_source": true,
+    "public_tag_is_not_complete_binary_source_identity": true
+  },
+  "blocking_findings": [
+    {
+      "id": "private-release-build-tree",
+      "status": "verified-publisher-disclosure",
+      "source_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.101",
+      "finding": "The publisher states rc.101 release binaries were built from a private tree based on public main 3f6aefa8 plus additional engine changes and private model crates; the public release tag is not the complete binary source."
+    },
+    {
+      "id": "proprietary-components",
+      "status": "verified-publisher-disclosure",
+      "source_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.101",
+      "components": [
+        "xerj-infer",
+        "xerj-serve",
+        "xerj-exec"
+      ],
+      "finding": "The publisher labels these binary-included crates Proprietary and says the public Apache-2.0 LICENSE covers the public engine source, not these private crates. The existing pure Apache-2.0 provider contract cannot be retained for rc.101 unchanged."
+    }
+  ],
+  "migration_findings": [
+    {
+      "id": "one-way-storage-upgrade",
+      "status": "publisher-claim-not-executed",
+      "source_url": "https://github.com/xerj-org/xerj/releases/tag/v1.0.0-rc.101",
+      "finding": "rc.101 defaults to format 4 at first flush; rc.100 and earlier support format 3 and refuse rc.101-written directories. Opt-in positions-off text fields move the format to 5.",
+      "published_compatibility_environment": [
+        "XERJ_FTS_POST_CODEC=packed",
+        "XERJ_STORED_ROW_BLOCKS=0"
+      ],
+      "local_adapter_impact": "The local adapter uses a fresh task-owned temporary data directory and cleans it after each query; it does not migrate user datasets. This limits persisted-state risk but does not resolve binary provenance or licensing."
+    }
+  ],
+  "candidate_platform_artifacts_metadata_only": [
+    {
+      "target": "aarch64-apple-darwin",
+      "artifact_filename": "xerj-1.0.0-rc.101-aarch64-apple-darwin.tar.gz",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-aarch64-apple-darwin.tar.gz",
+      "reported_sha256": "sha256:eb2113ec8a7d3057d5ed97d91a52900b804108db173ba213292506926e6b790f",
+      "reported_size_bytes": 31914453,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714844872",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    },
+    {
+      "target": "aarch64-pc-windows-msvc",
+      "artifact_filename": "xerj-1.0.0-rc.101-aarch64-pc-windows-msvc.zip",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-aarch64-pc-windows-msvc.zip",
+      "reported_sha256": "sha256:9ada2bf498893653238c888591e3e6925331fa27f3f40bc01da42184542986ac",
+      "reported_size_bytes": 31933851,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714844875",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    },
+    {
+      "target": "aarch64-unknown-linux-musl",
+      "artifact_filename": "xerj-1.0.0-rc.101-aarch64-unknown-linux-musl.tar.gz",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-aarch64-unknown-linux-musl.tar.gz",
+      "reported_sha256": "sha256:b17caa7eedf3ef1d7b9809bf3ba134daaa60224aa6175367355a8f493cb33918",
+      "reported_size_bytes": 33294279,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714845052",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "artifact_filename": "xerj-1.0.0-rc.101-x86_64-apple-darwin.tar.gz",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-x86_64-apple-darwin.tar.gz",
+      "reported_sha256": "sha256:49327e1931515d1c5ac66b9b06769f13dd1271c55ad279c6a7501b9e89a6ed76",
+      "reported_size_bytes": 34347280,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714846818",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "artifact_filename": "xerj-1.0.0-rc.101-x86_64-pc-windows-msvc.zip",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-x86_64-pc-windows-msvc.zip",
+      "reported_sha256": "sha256:0d9c9be42e7607034789c63890f5910e6f7a1df2bcec5cae9753446815b49772",
+      "reported_size_bytes": 34447342,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714846978",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    },
+    {
+      "target": "x86_64-unknown-linux-musl",
+      "artifact_filename": "xerj-1.0.0-rc.101-x86_64-unknown-linux-musl.tar.gz",
+      "official_url": "https://github.com/xerj-org/xerj/releases/download/v1.0.0-rc.101/xerj-1.0.0-rc.101-x86_64-unknown-linux-musl.tar.gz",
+      "reported_sha256": "sha256:43a974407da17be6d487c481a00f539d1edd081c19a2c3662b7b6881bbccf163",
+      "reported_size_bytes": 36043695,
+      "metadata_source": "https://api.github.com/repos/xerj-org/xerj/releases/assets/714848897",
+      "downloaded": false,
+      "measured_sha256": null,
+      "executable_identity_status": "unverified",
+      "runtime_status": "unverified"
+    }
+  ],
+  "validation": {
+    "release_and_public_source_metadata": "verified",
+    "archive_bytes_and_executable_sha256": "unverified-not-downloaded-after-adoption-hold",
+    "candidate_cli_contract": "unverified-not-executed",
+    "candidate_runtime": "unverified-not-executed",
+    "model_bundle": "not-downloaded",
+    "active_rc100_metadata": "retained"
+  },
+  "required_before_future_adoption": [
+    "Establish explicit binary licensing and applicable terms for all proprietary components.",
+    "Obtain a complete trustworthy binary source/build identity; do not label the public tag as a complete source pin.",
+    "Revise the provider catalog, source/lock schema, provenance and license contract if adopting a closed binary distribution.",
+    "Audit six full release archives and binary digests, then run current CLI and bounded local-search cleanup checks.",
+    "Keep temporary task-owned data state; separately authorize and test any future persistent-data migration."
+  ],
+  "evidence_files": [
+    "release.json",
+    "release-notes.md",
+    "tag-commit.json",
+    "public-tag-Cargo.toml",
+    "public-tag-Cargo.lock",
+    "public-tag-LICENSE"
+  ]
+}

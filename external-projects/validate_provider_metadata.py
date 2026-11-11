@@ -116,8 +116,8 @@ PYTHON_BUILD_DEPENDENCIES = [
 ]
 
 PYTHON_FROZEN_LOCK_EXPECTATIONS = {'graphify': {'package_name': 'graphifyy',
-              'version': '0.9.102',
-              'requires_python': '>=3.10',
+              'version': '0.9.106',
+              'requires_python': '>=3.10,<3.15',
               'dependencies': ['networkx>=3.4',
                                'numpy>=1.21',
                                'rapidfuzz>=3.0',
@@ -150,7 +150,7 @@ PYTHON_FROZEN_LOCK_EXPECTATIONS = {'graphify': {'package_name': 'graphifyy',
                                'tree-sitter-fortran>=0.6,<0.8',
                                'tree-sitter-bash>=0.23,<0.27',
                                'tree-sitter-json>=0.23,<0.26'],
-              'optional_dependencies': {'pdf': ['pypdf>=6.19.0', 'markdownify'],
+              'optional_dependencies': {'pdf': ['pypdf>=6.21.4', 'markdownify'],
                                         'office': ['python-docx', 'openpyxl'],
                                         'chinese': ["jieba; python_version < '3.12'",
                                                     'jieba-py>=0.46.12,<1; python_version >= '

@@ -22,7 +22,7 @@ class GuidanceSourcesTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="guidance-package-")
         self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
+        self.directory = Path(self.temporary.name).resolve()
         self.skill = self.directory / "copied-skill"
         (self.skill / "scripts").mkdir(parents=True)
         shutil.copyfile(ROOT / "scripts/guide_sources.py", self.skill / "scripts/guide_sources.py")

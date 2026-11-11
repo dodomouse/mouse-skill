@@ -159,3 +159,12 @@ Covered in `scripts/run_context_observation_gain_selftest.py`, `scripts/run_obse
 - Never write raw logs, terminal transcripts, JSON payloads, screenshots, traces, videos, or binary artifacts into Markdown context.
 - Never mark compressed summaries as verified evidence unless the Verification Gate has actual command evidence.
 - Never install hooks or patch user shell/agent configuration as part of this adoption.
+
+## 2026-11-11 Re-review
+
+Observed upstream revision: `8bc263a9bf52071c8de15a861b3c23caa909094d`; latest formal release is `v1.2.0` (2026-11-08).
+The [fixed README](https://github.com/rtk-ai/rtk/blob/8bc263a9bf52071c8de15a861b3c23caa909094d/README.md)
+now distinguishes Apache-2.0 and BUSL-1.1 editions, pipelines, an optional proxy and RTK Pro.
+Pipelines can rewrite commands and send content to configured models. These upstream behaviors are outside
+this repository's original deterministic observation adapter. No RTK binary, source, hooks, model routing,
+proxy or new license-covered code is installed or copied. Retain the existing no-vendor adoption and local behavior.

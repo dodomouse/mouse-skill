@@ -1,5 +1,14 @@
 # 业务功能地图
 
+## 当前整合来源能力
+
+Diagram Design 可读取 draw.io、Mermaid、Excalidraw 和 PlantUML 原始文本，提取结果仍须经设计与交付验收。
+中文编辑增加显式修订模式：返回可复算的修改及撤销清单，默认改写方式保持既有选择。
+Humanizer 4.0.0 的完整编辑规则与 shuorenhua 2.7.0 修订指令进入 Less AI Tone；
+Answer HTML 使用更新后的完整 bundle，覆盖当前 state、class 与 API 页面渲染。
+更新来源不会改写用户仓库外的现有安装；参考型 TACO、RTK 和 Understand-Anything 仍不安装运行代码。
+
+
 ## 默认无头浏览器
 
 标准安装同时安装 Moli。用户需要网页读取、页面交互或截图时，Wizard 优先使用 Moli；
@@ -139,7 +148,7 @@ Graphify 或 CodeGraph 缺失时，内建 Code Map 扫描和模型原生读代�
 不可用能力、覆盖缺口和剩余风险，不把降级结果描述成完整 Provider 分析。普通 Wizard 任务不会为此
 联网安装、检查或升级 Provider。
 
-Graphify 0.9.102 的必需离线能力会确定性提取代码、Markdown 和 PDF，并为文档候选保留相对路径、
+Graphify 0.9.106 的必需离线能力会确定性提取代码、Markdown 和 PDF，并为文档候选保留相对路径、
 行定位或页码，便于用户回到原资料核对。模型参与的语义增强与 Office 扩展处理是按需能力，不是
 标准安装或离线提取成功的前提，也不会自动把候选提升为业务事实。
 

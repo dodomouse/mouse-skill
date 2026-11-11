@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-11-11T03:34:39Z",
+  "generated_at": "2026-11-11T08:16:25Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -144,10 +144,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:56bcbce8908a72d19a9b18f34fde48479c2e2cb971df049b25b65f22535b725a",
+      "source_hash": "sha256:5152007178617321e597a3079653228c0101bdfde90051fd803c64c326c1695e",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.35.0",
+      "version": "4.36.0",
       "wizard_branches": []
     },
     {
@@ -984,21 +984,21 @@
       "activation_priority": "likely",
       "capability_path": "wuyong-answer-html/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 6116,
+        "activation_bytes": 6144,
         "activation_files": [
           "wuyong-answer-html/SKILL.md"
         ],
-        "activation_skill_md_bytes": 6116,
-        "activation_skill_md_tokens_estimate": 871,
-        "activation_tokens_estimate": 871,
-        "active_total_bytes": 6252,
-        "active_total_tokens_estimate": 885,
-        "always_loaded_bytes": 6252,
+        "activation_skill_md_bytes": 6144,
+        "activation_skill_md_tokens_estimate": 876,
+        "activation_tokens_estimate": 876,
+        "active_total_bytes": 6280,
+        "active_total_tokens_estimate": 890,
+        "always_loaded_bytes": 6280,
         "always_loaded_files": [
           "wuyong-answer-html/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 885,
+        "always_loaded_tokens_estimate": 890,
         "catalog_description_bytes": 136,
         "catalog_description_tokens_estimate": 14,
         "catalog_resident_bytes": 136,
@@ -1006,11 +1006,11 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 14,
-        "conditional_bytes": 2302,
-        "conditional_reference_bytes": 2302,
+        "conditional_bytes": 2569,
+        "conditional_reference_bytes": 2569,
         "conditional_reference_count": 1,
-        "conditional_reference_tokens_estimate": 343,
-        "conditional_tokens_estimate": 343,
+        "conditional_reference_tokens_estimate": 376,
+        "conditional_tokens_estimate": 376,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
@@ -1019,43 +1019,43 @@
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": 0,
-        "active_total_tokens_estimate": 0,
-        "always_loaded_bytes": 0,
-        "always_loaded_tokens_estimate": 0,
+        "active_total_bytes": 28,
+        "active_total_tokens_estimate": 5,
+        "always_loaded_bytes": 28,
+        "always_loaded_tokens_estimate": 5,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "answer-html-integration": {
-            "active_total_bytes": 1842,
-            "active_total_tokens_estimate": 268
+            "active_total_bytes": 1870,
+            "active_total_tokens_estimate": 273
           },
           "external-skill-code-integration": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 28,
+            "active_total_tokens_estimate": 5
           },
           "external-skill-code-integration-complete": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 28,
+            "active_total_tokens_estimate": 5
           },
           "external-skill-code-integration-final": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 28,
+            "active_total_tokens_estimate": 5
           },
           "less-ai-tone-integration": {
-            "active_total_bytes": 1829,
-            "active_total_tokens_estimate": 265
+            "active_total_bytes": 1857,
+            "active_total_tokens_estimate": 270
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": 1829,
-            "active_total_tokens_estimate": 265
+            "active_total_bytes": 1857,
+            "active_total_tokens_estimate": 270
           },
           "less-ai-tone-three-guides": {
-            "active_total_bytes": 1829,
-            "active_total_tokens_estimate": 265
+            "active_total_bytes": 1857,
+            "active_total_tokens_estimate": 270
           },
           "stc-integration": {
-            "active_total_bytes": 1829,
-            "active_total_tokens_estimate": 265
+            "active_total_bytes": 1857,
+            "active_total_tokens_estimate": 270
           }
         },
         "regression": false,
@@ -1091,10 +1091,10 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:5fe7ce9d99a27c793e5d870b00b9dbe2a7d9ed6ac437222773e36ce9cca7a095",
+      "source_hash": "sha256:44acb2c12df084bff8a6cf4595431fe922cf25c270f67566959bf113053b14eb",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.1.4",
+      "version": "0.1.5",
       "wizard_branches": []
     },
     {
@@ -1212,21 +1212,21 @@
       "activation_priority": "likely",
       "capability_path": "wuyong-less-ai-tone/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 8930,
+        "activation_bytes": 9371,
         "activation_files": [
           "wuyong-less-ai-tone/SKILL.md"
         ],
-        "activation_skill_md_bytes": 8930,
-        "activation_skill_md_tokens_estimate": 1216,
-        "activation_tokens_estimate": 1216,
-        "active_total_bytes": 9096,
-        "active_total_tokens_estimate": 1231,
-        "always_loaded_bytes": 9096,
+        "activation_skill_md_bytes": 9371,
+        "activation_skill_md_tokens_estimate": 1272,
+        "activation_tokens_estimate": 1272,
+        "active_total_bytes": 9537,
+        "active_total_tokens_estimate": 1287,
+        "always_loaded_bytes": 9537,
         "always_loaded_files": [
           "wuyong-less-ai-tone/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1231,
+        "always_loaded_tokens_estimate": 1287,
         "catalog_description_bytes": 166,
         "catalog_description_tokens_estimate": 15,
         "catalog_resident_bytes": 166,
@@ -1234,11 +1234,11 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 15,
-        "conditional_bytes": 31039,
-        "conditional_reference_bytes": 31039,
+        "conditional_bytes": 31740,
+        "conditional_reference_bytes": 31740,
         "conditional_reference_count": 5,
-        "conditional_reference_tokens_estimate": 3593,
-        "conditional_tokens_estimate": 3593,
+        "conditional_reference_tokens_estimate": 3687,
+        "conditional_tokens_estimate": 3687,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
@@ -1247,35 +1247,35 @@
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": 0,
-        "active_total_tokens_estimate": 0,
-        "always_loaded_bytes": 0,
-        "always_loaded_tokens_estimate": 0,
+        "active_total_bytes": 441,
+        "active_total_tokens_estimate": 56,
+        "always_loaded_bytes": 441,
+        "always_loaded_tokens_estimate": 56,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "external-skill-code-integration": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 441,
+            "active_total_tokens_estimate": 56
           },
           "external-skill-code-integration-complete": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 441,
+            "active_total_tokens_estimate": 56
           },
           "external-skill-code-integration-final": {
-            "active_total_bytes": 0,
-            "active_total_tokens_estimate": 0
+            "active_total_bytes": 441,
+            "active_total_tokens_estimate": 56
           },
           "less-ai-tone-integration": {
-            "active_total_bytes": 4956,
-            "active_total_tokens_estimate": 707
+            "active_total_bytes": 5397,
+            "active_total_tokens_estimate": 763
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": 3757,
-            "active_total_tokens_estimate": 544
+            "active_total_bytes": 4198,
+            "active_total_tokens_estimate": 600
           },
           "less-ai-tone-three-guides": {
-            "active_total_bytes": 3077,
-            "active_total_tokens_estimate": 448
+            "active_total_bytes": 3518,
+            "active_total_tokens_estimate": 504
           }
         },
         "regression": false,
@@ -1309,10 +1309,10 @@
       "risk_level": "low",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:0aaea97a0e4a8ee22532a615a2db892052ba0dd6a1a2101130dbb3436f4bc34d",
+      "source_hash": "sha256:739177da3f7d657b277675578d623c2e41f20691c78c2ca2305b33a20139051f",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.4.0",
+      "version": "0.5.0",
       "wizard_branches": []
     },
     {
@@ -1406,10 +1406,10 @@
       "risk_level": "medium",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:8b9d10a154b3ec725b03f97ee0dcd62f937219fe1641f8af3c3debfdff0f53f3",
+      "source_hash": "sha256:762497ca0544882facf3598752f9844995b947eb0dcf7c1f0f1e83a896df8222",
       "sync_status": "PASS",
       "uses_git": false,
-      "version": "0.1.0",
+      "version": "0.1.1",
       "wizard_branches": []
     },
     {

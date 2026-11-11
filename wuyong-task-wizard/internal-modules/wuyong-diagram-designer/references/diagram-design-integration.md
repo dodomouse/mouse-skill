@@ -1,9 +1,10 @@
 # Diagram Design 源码与完整操作接入
 
-`cathrynlavery/diagram-design` 的固定 2.6.141／提交
-`f24d98b05e2d7a5e68c2dedfe46e5b7173f50118` 已作为非发现源码包合入本模块。
-`scripts/vendor/diagram-design/` 保存原根许可证与完整 Skill 子树，覆盖 45 类设计、6 个真实脚本、
-设计规范、模板和示例资产，共 291 个固定源文件。只有原 `SKILL.md` 改名为 `upstream-skill.md`，
+`cathrynlavery/diagram-design` 的固定 2.6.153／提交
+`f2496acbde9f45ccb55c24d4f75210c8a1355df8` 已作为非发现源码包合入本模块。
+`scripts/vendor/diagram-design/` 保存原根许可证与完整 Skill 子树。
+包内包含 45 类设计、7 个可调用脚本、设计规范、模板和示例资产。
+共 298 个固定源文件。只有原 `SKILL.md` 改名为 `upstream-skill.md`，
 文件字节保持原样；`source.bundle.json` 记录原路径、包内路径、提交、版本和逐文件摘要。
 固定身份以 `templates/diagram-design-lock.json` 为准，不另建公开 Skill 或 Wizard 生命周期。
 
@@ -30,12 +31,13 @@ python3 <module-root>/scripts/design_operations.py design --request-file request
 | --- | --- | --- |
 | `import-drawio` | `drawio_extract.py` | 原始 draw.io／嵌入源数据解析为完整 JSON IR；可传 `page` |
 | `import-mermaid` | `mermaid_extract.py` | Mermaid 或 Markdown 围栏解析为 IR；可传 `diagram`，上游只支持其声明的四种语法 |
+| `import-plantuml` | `plantuml_extract.py` | PlantUML 或 Markdown 围栏解析为 IR；可传 `diagram`，不执行 include、宏或外部程序 |
 | `import-excalidraw` | `excalidraw_extract.py` | 源场景 JSON 解析为 IR，不把 PNG 当源文件，也不执行嵌入链接 |
 | `check` | `self_check.py` | 真实 HTML/SVG 安全、可访问性、完整性与部分边界检查；默认 `offline: true` |
 | `export-svg` | `export_svg.py` | 真实 CSS 携带、defs 命名空间及 XML 导出；默认 `system_fonts: true` |
 | `export-png` | `export_png.py` | 实际 Playwright／Chromium 截取 SVG；先通过真实离线 self-check，可传 1–4 的 `scale` |
 
-前三个导入动作只完成提取，不等于重绘。重绘时把 IR 作为 `content` 交给设计操作，指定 `import_format`，
+四个导入动作只完成提取，不等于重绘。重绘时把 IR 作为 `content` 交给设计操作，指定 `import_format`，
 适配器会实际载入相应导入规范。必须交付 fidelity ledger，说明保留、合并及丢弃的内容，不能让提取器替模型做设计。
 导出只在用户要求或请求明确包含相应 `format` 时运行，不无故生成旁支文件。
 

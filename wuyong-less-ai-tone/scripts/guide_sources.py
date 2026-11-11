@@ -17,9 +17,9 @@ ROOT = Path(__file__).absolute().parent.parent
 MAX_BYTES = 64 * 1024
 PINS = {
     "shuorenhua": ("https://github.com/MrGeDiao/shuorenhua",
-                   "9b91ed9464b944258c5031993c5e7d5d4e9637a8", "2.6.1", "editorial-boundaries.md"),
+                   "39809cea2d8c006ff590ae7168ba0e9ed4565143", "2.7.0", "editorial-boundaries.md"),
     "humanizer": ("https://github.com/blader/humanizer",
-                  "0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0", "3.1.0", "english-prose.md"),
+                  "b48c832f0f809c1b5658edbb838c2521b72f2413", "4.0.0", "english-prose.md"),
     "humanizer-zh": ("https://github.com/op7418/Humanizer-zh",
                      "f4518a8eab97b8bfebc66a89d34320a89bef6930", "revision-2026-09-23", "editorial-boundaries.md"),
 }

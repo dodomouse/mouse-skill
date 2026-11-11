@@ -36,8 +36,8 @@ FORBIDDEN_PUBLIC_PROVIDER_SKILLS = {
     "wuyong-moli",
 }
 GRAPHIFY_IDENTITY = {
-    "active_version": "0.9.102",
-    "provider_source_revision": "59b5ab1151e031fb42e39cfc9a50bf96f2d57ae0",
+    "active_version": "0.9.106",
+    "provider_source_revision": "35d1d2038b9e9d470f117bf8f2473d415b5f5358",
     "adapter_version": "1.1.3",
     "distribution": "graphifyy",
 }

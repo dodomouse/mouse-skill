@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.35.0"
+      "version": "4.36.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -59,7 +59,7 @@
       "description": "把技术解释、对比或分析生成可离线打开的 HTML 页面；默认输出到当前工作目录 output，显式路径优先。",
       "name": "wuyong-answer-html",
       "path": "wuyong-answer-html",
-      "version": "0.1.4"
+      "version": "0.1.5"
     },
     {
       "description": "用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。",
@@ -71,12 +71,12 @@
       "description": "完整合入四个固定编辑技能的改写、标注、全文审读、前后检测与报告能力。",
       "name": "wuyong-less-ai-tone",
       "path": "wuyong-less-ai-tone",
-      "version": "0.4.0"
+      "version": "0.5.0"
     },
     {
       "name": "wuyong-image",
       "path": "wuyong-image",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件，不以提示词或占位图冒充。"
     },
     {

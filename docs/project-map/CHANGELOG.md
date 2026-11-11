@@ -1,5 +1,14 @@
 # 工程地图变更记录
 
+## 2026-11-11 外部来源更新
+
+- 更新 Graphify 0.9.106、Archify 固定修订、Diagram Design 2.6.153、shuorenhua 2.7.0、Humanizer 4.0.0，以及 Answer HTML 和 CLI-Anything 的后续完整提交。
+- 同步归档、源码快照、冻结依赖、运行身份、安装合同与来源许可；Archify 当前为 Apache-2.0。
+- 接入 PlantUML 文本导入和显式中文修订清单；CLI-Anything 内置资源与未变的外置 Codex Skill 分别保持精确来源身份。
+- XERJ rc.101 因私有组件来源与单向格式升级保持待采用，现役 rc.100 不变；参考上游仅刷新审查记录。
+- 修复 macOS Bash 3.2 的自测启动兼容，保留原有 Python 与路径安全检查。
+
+
 ## 2026-11-11：Moli 外置浏览器（Wizard 4.35.0）
 
 - Moli 1.1.23 加入统一 Provider 安装事务，固定六平台归档、来源提交、二进制身份、双许可证和发行资源；保留四、五工具历史组合的升级与卸载兼容。

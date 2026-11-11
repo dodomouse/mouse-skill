@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-06T07:50:01Z",
+    "last_synced_at": "2026-11-11T08:11:40Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:8b9d10a154b3ec725b03f97ee0dcd62f937219fe1641f8af3c3debfdff0f53f3",
+      "aggregate": "sha256:762497ca0544882facf3598752f9844995b947eb0dcf7c1f0f1e83a896df8222",
       "algorithm": "sha256",
       "files": {
         "wuyong-image/README.md": "sha256:e572c43548af7a8f881bdcd1c43a2b8c6fe2fcbf97c752a3a2c23b2e5186fad1",
         "wuyong-image/SKILL.md": "sha256:8debfb9d30501e96abf2cd54428d745b0dfb023c5b02751721e38c8f1a2de4fd",
-        "wuyong-image/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-image/VERSION": "sha256:80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
         "wuyong-image/references/api-backend.md": "sha256:7391a57f6e042f4a060a9e3bcb24ba1ca16a7f7d1b463d5131b08e9409d7a6bb",
         "wuyong-image/references/upstream.md": "sha256:6af47d020846d78f3f798118b0e8f0f115e049611deaf137a253913826438fdd",
         "wuyong-image/scripts/image_runtime.py": "sha256:95c55eeb942efe26b8466ceff8a41511c935e1acf977500dc121a0a195f6b805",
@@ -56,7 +56,7 @@
         "wuyong-image/scripts/macos/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
         "wuyong-image/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
         "wuyong-image/scripts/self-test.ps1": "sha256:5a92700a34179ea0c7201fc1954beacb18d39f7e84443ced217737cd6efd0841",
-        "wuyong-image/scripts/self-test.sh": "sha256:2f1196a7fdc590f491d63d48d77697f92b6af899cf7b7e74c3343a27c2025c75",
+        "wuyong-image/scripts/self-test.sh": "sha256:92c4f3b025e46ee047d215687773cd44666d70fdb9d0471379d0a56bead292bd",
         "wuyong-image/scripts/selftest.py": "sha256:e98beb83f818675853762d276326f7ae04fdcc7b31c32f97ef3ad2a14d679af2",
         "wuyong-image/scripts/windows/install.ps1": "sha256:823adfcb4cad6d5bf9d52336575c22fc03a42c86984ab3ec19e3caa58834e9bf",
         "wuyong-image/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7"
@@ -160,7 +160,7 @@
       "version_file": "wuyong-image/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "validation": {
     "commands": [

@@ -42,7 +42,7 @@ class DesignOperationsTests(unittest.TestCase):
     def test_complete_type_inventory_and_real_native_contracts_are_not_generation(self):
         value = operations.inventory(self.skills)
         self.assertEqual(len(value["visual_types"]), 45)
-        self.assertEqual(len(value["script_operations"]), 6)
+        self.assertEqual(len(value["script_operations"]), 7)
         self.assertFalse(value["execution_completed"])
         self.assertTrue(all(item["actual_generation_coverage"] == "unverified" for item in value["visual_types"]))
         for item in [value["visual_types"][0], next(item for item in value["visual_types"] if item["id"] == "bar")]:
@@ -69,7 +69,8 @@ class DesignOperationsTests(unittest.TestCase):
                 {"id": "ab", "type": "arrow", "x": 80, "y": 20, "width": 80, "height": 0,
                  "points": [[0, 0], [80, 0]], "startBinding": {"elementId": "a"}, "endBinding": {"elementId": "b"}}]}
             (root / "sample.excalidraw").write_text(json.dumps(scene), encoding="utf-8")
-            for name, suffix in (("mermaid", "mmd"), ("drawio", "drawio"), ("excalidraw", "excalidraw")):
+            (root / "sample.puml").write_text("@startuml\nAlice -> Bob: Request\nBob --> Alice: Response\n@enduml\n", encoding="utf-8")
+            for name, suffix in (("mermaid", "mmd"), ("drawio", "drawio"), ("excalidraw", "excalidraw"), ("plantuml", "puml")):
                 with self.subTest(importer=name):
                     path = root / ("sample." + suffix)
                     original = path.read_bytes()
@@ -77,7 +78,7 @@ class DesignOperationsTests(unittest.TestCase):
                     self.assertEqual(result["status"], "pass", result["stderr"])
                     self.assertIsInstance(result["ir"], dict)
                     self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(len(list(root.iterdir())), 3)
+            self.assertEqual(len(list(root.iterdir())), 4)
 
     def test_real_self_check_svg_export_and_unsafe_html_refusal(self):
         with tempfile.TemporaryDirectory(prefix="diagram-exports-") as raw:
@@ -137,7 +138,7 @@ class DesignOperationsTests(unittest.TestCase):
         with mock.patch.object(operations.resources, "inspect_resources", side_effect=AssertionError("external source must not be required")):
             value = operations.inventory(self.skills)
         self.assertEqual(value["source_identity"]["source_kind"], "bundled")
-        self.assertEqual(value["source_identity"]["file_count"], 291)
+        self.assertEqual(value["source_identity"]["file_count"], 298)
 
 
 if __name__ == "__main__":

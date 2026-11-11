@@ -18,14 +18,19 @@
 
 | 来源 | 固定身份 | 本地用途 |
 | --- | --- | --- |
-| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua/tree/9b91ed9464b944258c5031993c5e7d5d4e9637a8) | 2.6.1，`9b91ed9464b944258c5031993c5e7d5d4e9637a8` | 完整改写／标注、scope／intensity／source-policy、作者语气与事实边界 |
-| [blader/humanizer](https://github.com/blader/humanizer/tree/0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0) | 3.1.0，`0ef9fe5bc3572734fd3ae6c448fe00a30cd5dcf0` | 26 类全文审读、实际初稿、残留与事实丢增复读、定稿及原输出模式 |
+| [MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua/tree/39809cea2d8c006ff590ae7168ba0e9ed4565143) | 2.7.0，`39809cea2d8c006ff590ae7168ba0e9ed4565143` | 完整改写／标注、可撤销修订清单、scope／intensity／source-policy、作者语气与事实边界 |
+| [blader/humanizer](https://github.com/blader/humanizer/tree/b48c832f0f809c1b5658edbb838c2521b72f2413) | 4.0.0，`b48c832f0f809c1b5658edbb838c2521b72f2413` | 26 类全文审读、实际初稿、残留与事实丢增复读、定稿及原输出模式 |
 | [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh/tree/f4518a8eab97b8bfebc66a89d34320a89bef6930) | 修订 2026-09-23，`f4518a8eab97b8bfebc66a89d34320a89bef6930` | 31 项中文编辑检查、实际改稿／复读和原结构保护代码 |
 
 来源路径、审阅摘要及本地许可证位置由 `../guides.lock.json` 保存，完整运行资源以各 `source.bundle.json` 固定。
 `scripts/guide_sources.py verify` 只核对安装包内的来源记录和许可文件，不联网，不能据此宣称远端仍是最新版本，
 也不能证明语义编辑正确或上游研究收益已经复现。实际操作由各 operations 自测和宿主原生编辑样例另行验收。
 需要更新时，维护者重新审阅明确提交并同步身份、摘要、采用说明及版权记录；不得隐式追随远端分支。
+正式入口为 `python3 scripts/update_less_ai_tone_snapshot.py sync-guides --shuorenhua-source-root <checkout> --humanizer-source-root <checkout>`，
+从两份本地 Git 对象读取固定提交，不访问网络。`verify-guides` 核对完整安装资源与固定映射。
+Shuorenhua 的新增修订模式保留完整 `revision.md`；只有用户明确要求时启用，普通去 AI 味不自动启用。
+Humanizer 4.0.0 的文件模式要求重新读取当前文件、逐节审阅并报告未覆盖部分；宿主负责真实文件读取，
+JSON 输入和结果校验不能证明整个磁盘文件都已审阅。本地仍不允许添加来源或用户未给出的事实。
 
 新增 MIT 材料不改变下述 Lieflat 资源的 CC BY-NC 4.0 许可。各材料分别保留自己的许可范围。
 

@@ -45,6 +45,41 @@ class ChineseOperationsTests(unittest.TestCase):
             zh = operations.build_operation("humanizer-zh", {"text": "原文。"})
             self.assertIn("### 31. 套话收尾", zh["instructions"])
 
+    def test_explicit_revision_loads_the_new_full_resource_and_reproduces_changes(self):
+        request = {"text": "把用户心智焊死在平台上。\n\n团队每周开会。", "operation": "revision"}
+        operation = operations.build_operation("shuorenhua", request)
+        self.assertIn("# 修订模式", operation["instructions"])
+        self.assertEqual(operation["output_contract"]["render"], "revision-list-and-complete-manuscript")
+        self.assertNotIn("# 修订模式", operations.build_operation("shuorenhua", {"text": request["text"]})["instructions"])
+        change = {"id": 1, "start": 0, "end": 11, "before": "把用户心智焊死在平台上", "after": "让用户牢记这个平台",
+                  "category": "猜的", "reason": "上下文取了记住这种读法", "paragraph": 1}
+        final = operations.apply_revision_changes(request["text"], [change])
+        result = report("shuorenhua", request, final)
+        result["revision"] = {"judgment": "黑话较多", "protected_terms": ["团队每周开会"], "changes": [change]}
+        self.assertEqual(operations.validate_operation_result("shuorenhua", request, result), [])
+        self.assertEqual(operations.apply_revision_changes(request["text"], [change], revoked_ids=[1]), request["text"])
+        self.assertEqual(operations.apply_revision_changes(request["text"], [change], revoke_guesses=True), request["text"])
+        candidate = copy.deepcopy(result); candidate["text"] += "改动之外的内容"
+        self.assertTrue(any("ledger" in e for e in operations.validate_operation_result("shuorenhua", request, candidate)))
+        request["allow_interpretation_guesses"] = False
+        self.assertTrue(any("disabled" in e for e in operations.validate_operation_result("shuorenhua", request, result)))
+
+    def test_revision_rejects_unknown_revocations_bad_offsets_and_protected_terms(self):
+        change = {"id": 1, "start": 0, "end": 2, "before": "原词", "after": "新词",
+                  "category": "等义", "reason": "示例", "paragraph": 1}
+        for mutated in ({**change, "start": 1}, {**change, "paragraph": 2}, {**change, "after": "跨\n行"},
+                        {**change, "category": "删除"}):
+            with self.subTest(mutated=mutated), self.assertRaises(ValueError):
+                operations.apply_revision_changes("原词。", [mutated])
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            operations.apply_revision_changes("原词。", [change], revoked_ids=[2])
+        request = {"text": "原词。", "revision_mode": True}
+        result = report("shuorenhua", request, "新词。")
+        result["revision"] = {"judgment": "黑话较多", "protected_terms": ["原词"], "changes": [change]}
+        self.assertTrue(any("protected" in e for e in operations.validate_operation_result("shuorenhua", request, result)))
+        annotation = operations.build_operation("shuorenhua", {"text": "原文。", "operation": "annotation", "revision_mode": True})
+        self.assertFalse(annotation["options"]["revision_mode"])
+
     def test_request_modes_source_policies_and_long_chinese_default(self):
         for scope in ("structural", "bounded", "in-place"):
             for policy in ("retain", "rewrite-safe", "audit-only", "rewrite-with-placeholder"):
@@ -117,11 +152,11 @@ class ChineseOperationsTests(unittest.TestCase):
 
     def test_copied_bundle_needs_no_source_checkout_and_rejects_joint_tampering(self):
         with tempfile.TemporaryDirectory(prefix="zh-native-bundle-") as raw:
-            root = Path(raw)
+            root = Path(raw).resolve()
             shutil.copytree(operations.ROOT / "vendor/shuorenhua", root / "vendor/shuorenhua")
             shutil.copytree(operations.ROOT / "vendor/humanizer-zh", root / "vendor/humanizer-zh")
             with mock.patch.object(operations, "ROOT", root):
-                self.assertEqual(operations.build_operation("shuorenhua", {"text": "原文。"})["source_identity"]["version"], "2.6.1")
+                self.assertEqual(operations.build_operation("shuorenhua", {"text": "原文。"})["source_identity"]["version"], "2.7.0")
                 path = root / "vendor/shuorenhua/upstream-skill.md"
                 path.write_text(path.read_text(encoding="utf-8") + "\nTampered\n", encoding="utf-8")
                 with self.assertRaises(ValueError):

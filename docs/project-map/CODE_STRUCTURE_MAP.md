@@ -1,5 +1,15 @@
 # 代码结构地图
 
+## 外部来源与同步入口
+
+现役外部来源由整合来源 Registry、六项 Provider Lock 和三项 no-vendor 参考共同覆盖。
+Archify 完整快照固定至 `7e45f36c`，根目录与运行包保留 Apache-2.0 原文；同步器核对已审查的
+MIT 或 Apache-2.0 声明、许可证文本与完整 Git blob，其他许可仍要求复核。
+Diagram Design 2.6.153 的 298 个运行资源进入非发现包；适配器增加 PlantUML 原始文本导入。
+CLI-Anything 内置运行资源采用后续完整提交；外置 Codex Skill 保持正式发布 v0.4.0 的固定身份，
+两条采用关系分别核对资源摘要及现有安装回执。各公开 Skill 的完整来源映射仍由生成的整合 Registry 投影。
+
+
 ## Moli 运行边界
 
 Moli 1.1.23 是第六个必需 Provider，来源和六平台发行身份由 `external-projects/provider-{catalog,lock}.json`

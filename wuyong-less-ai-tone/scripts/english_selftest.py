@@ -109,7 +109,7 @@ class EnglishProseTests(unittest.TestCase):
                if key.upper() not in {"PYTHONUTF8", "PYTHONIOENCODING"}}
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         with tempfile.TemporaryDirectory(prefix="english-prose-copy-") as raw:
-            copied = Path(raw)
+            copied = Path(raw).resolve()
             for name in ("natural_prose.py", "naturalness_rules.py", "english_prose.py"):
                 shutil.copyfile(ROOT / name, copied / name)
             article = copied / "article.md"

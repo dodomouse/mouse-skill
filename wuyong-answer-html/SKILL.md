@@ -48,7 +48,7 @@ template: doc
 AM_EOF
 ````
 
-默认 `sheet` 适合总览，`doc` 适合连续阅读；主题 `auto` 随内容选择。需要图形时用 `flow`、`sequence`、`tree`、`timeline` 等组件，语法以 `help` 为准；不要为普通解释页另写布局引擎。
+默认 `sheet` 适合总览，`doc` 适合连续阅读；主题 `auto` 随内容选择。需要图形时用 `flow`、`sequence`、`state`、`class`、`api`、`tree`、`timeline` 等组件，语法以 `help` 为准；不要为普通解释页另写布局引擎。
 
 ```bash
 node "<skill-dir>/scripts/am.mjs" render draft.md --out "reports/方案.html"

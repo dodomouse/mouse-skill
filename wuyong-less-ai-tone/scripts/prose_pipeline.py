@@ -61,6 +61,11 @@ def normalize_request(value: dict) -> dict:
     value['text'] = text
     value['source_text'] = text
     operation = value.get('operation', value.get('mode', 'rewrite'))
+    if operation == 'revision':
+        value['revision_mode'] = True
+        operation = 'rewrite'
+    if type(value.get('revision_mode', False)) is not bool:
+        raise PipelineError('revision_mode must be a boolean operator option')
     if operation not in {'rewrite', 'annotation', 'audit', 'audit-only'}:
         raise PipelineError('operation must be rewrite, annotation, audit or audit-only')
     value['operation'] = operation
@@ -77,7 +82,7 @@ def normalize_request(value: dict) -> dict:
     value['language'] = language
     selected = value.get('profiles')
     if selected is None:
-        selected = (['shuorenhua'] if operation == 'annotation' else
+        selected = (['shuorenhua'] if operation == 'annotation' or value.get('revision_mode') else
                     ['shuorenhua', 'humanizer-zh', 'lieflat'] if language == 'zh' else ['humanizer'])
     if not isinstance(selected, list) or not selected or len(selected) > 4 or any(not isinstance(p, str) for p in selected):
         raise PipelineError('profiles must contain one to four integrated operation ids')
@@ -86,6 +91,8 @@ def normalize_request(value: dict) -> dict:
         raise PipelineError('unknown or duplicate integrated operation')
     if operation == 'annotation' and any(p != 'shuorenhua' for p in selected):
         raise PipelineError('annotation uses the shuorenhua operation; select that profile explicitly')
+    if value.get('revision_mode') and selected != ['shuorenhua']:
+        raise PipelineError('revision mode uses shuorenhua alone so its ledger reproduces the complete manuscript')
     value['profiles'] = selected
     ranges = value.get('editable_ranges', [])
     if not isinstance(ranges, list) or len(ranges) > 100:
