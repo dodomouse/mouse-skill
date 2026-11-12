@@ -29,13 +29,19 @@ from tool import (  # noqa: E402
 )
 
 
+DECISION_CASE_COUNT = 0
+
 def require_decision(name: str, request: dict[str, object], expected: str) -> None:
+    global DECISION_CASE_COUNT
+    DECISION_CASE_COUNT += 1
     actual = str(evaluate_policy_decision(request).get("decision") or "")
     if actual != expected:
         raise AssertionError(f"{name}: expected {expected}, got {actual}")
 
 
 def require_adapter_decision(name: str, request: dict[str, object], expected: str) -> None:
+    global DECISION_CASE_COUNT
+    DECISION_CASE_COUNT += 1
     actual = str(adapter_decide(request).get("decision") or "")
     if actual != expected:
         raise AssertionError(f"{name}: expected {expected}, got {actual}")
@@ -58,6 +64,8 @@ def require_trusted_decision(
     expected: str,
     context: AuthorizationContext = TRUSTED_CONTEXT,
 ) -> None:
+    global DECISION_CASE_COUNT
+    DECISION_CASE_COUNT += 1
     actual = str(evaluate_trusted_policy_decision(request, context).get("decision") or "")
     if actual != expected:
         raise AssertionError(f"{name}: expected {expected}, got {actual}")
@@ -86,10 +94,164 @@ def main() -> int:
         raise AssertionError("retired scope-expansion authorization source was accepted")
     require_decision("safe-read", {"action_type": "read", "command": "git status --short"}, "allow")
     require_decision(
-        "force-push-permanent-block",
+        "force-push-without-authorization",
         {"action_type": "git", "command": "git push --force"},
         "block",
     )
+    action_requests = {
+        "force_push": [
+            {"category": "git", "action": "force push"},
+            *({"category": "git", "command": command} for command in (
+                "git push --force origin main",
+                "git push origin main -f",
+                "git push -uf origin main",
+                "git push --force-with-lease=main:abc origin main",
+                "git push --force-if-includes origin main",
+                "git push --mirror origin",
+                "git push origin +main:main",
+                "git -C repo push --force origin main",
+                "git -c alias.x='push --force' x origin main",
+            )),
+            {"category": "shell", "command": "bash -lc 'git push --force origin main'"},
+        ],
+        "pr_creation": [
+            {"category": "git", "action": "github.create_pull_request"},
+            *({"category": "shell", "command": command} for command in (
+                "gh pr create --title test",
+                "gh api -X POST repos/o/r/pulls -f title=x",
+                "curl --data-urlencode title=x https://api.github.com/repos/o/r/pulls",
+                "Invoke-RestMethod -Method Post https://api.github.com/repos/o/r/pulls",
+                "hub pull-request -m title",
+            )),
+        ],
+    }
+    for authorized_action, requests in action_requests.items():
+        action_context = AuthorizationContext(
+            authorized_actions=frozenset({authorized_action}),
+            authorization_source="explicit_current_user_request",
+            instruction_sha256="2" * 64,
+        )
+        other_action_context = AuthorizationContext(
+            authorized_actions=frozenset({"pr_creation" if authorized_action == "force_push" else "force_push"}),
+            authorization_source="explicit_current_user_request",
+            instruction_sha256="3" * 64,
+        )
+        for index, request in enumerate(requests):
+            name = f"{authorized_action}-{index}"
+            require_decision(f"{name}-untrusted", request, "block")
+            require_decision(
+                f"{name}-serialized-authority",
+                {**request, "user_authorized_actions": [authorized_action]},
+                "block",
+            )
+            require_trusted_decision(f"{name}-ordinary-publish-is-insufficient", request, "block")
+            require_trusted_decision(f"{name}-other-action-is-insufficient", request, "block", other_action_context)
+            require_trusted_decision(f"{name}-explicit-action", request, "allow", action_context)
+            result = evaluate_trusted_policy_decision(request, action_context)
+            if result["safe_command"] or result["authorization_instruction_sha256"] != "2" * 64:
+                raise AssertionError(f"{name}: authorization evidence or risk classification lost")
+            require_trusted_decision(
+                f"{name}-no-touch-still-blocks",
+                {**request, "paths": ["private/data"], "no_touch_paths": ["private"]},
+                "block", action_context,
+            )
+            require_trusted_decision(
+                f"{name}-secret-still-blocks", {**request, "paths": [".env"]},
+                "block", action_context,
+            )
+    require_trusted_decision(
+        "force-push-does-not-authorize-commit",
+        {"category": "git", "command": "git commit -m test; git push --force origin main"},
+        "block",
+        AuthorizationContext(frozenset({"force_push"}), "explicit_current_user_request", "4" * 64),
+    )
+    require_trusted_decision(
+        "pr-creation-does-not-authorize-new-branch",
+        {"category": "shell", "command": "git switch -c topic; gh pr create --title test"},
+        "block",
+        AuthorizationContext(frozenset({"pr_creation"}), "explicit_current_user_request", "4" * 64),
+    )
+    require_decision(
+        "unauthorized-force-push-with-delete-stays-blocked",
+        {"category": "git", "command": "git push --force --delete origin main"},
+        "block",
+    )
+    for authorized_action, command in (
+        ("pr_creation", "gh pr create --title test"),
+        ("force_push", "git push --force origin main"),
+    ):
+        action_context = AuthorizationContext(
+            frozenset({authorized_action}), "explicit_current_user_request", "5" * 64,
+        )
+        publish_context = AuthorizationContext(
+            frozenset({authorized_action, "publish"}), "explicit_current_user_request", "5" * 64,
+        )
+        for suffix in ("", "; npm publish", "; gh release create v1"):
+            request = {"category": "publish", "command": command + suffix}
+            require_trusted_decision(
+                f"{authorized_action}-publish-category-requires-publish-{suffix}",
+                request, "block", action_context,
+            )
+            require_trusted_decision(
+                f"{authorized_action}-publish-category-explicit-publish-{suffix}",
+                request, "allow", publish_context,
+            )
+        require_trusted_decision(
+            f"{authorized_action}-system-configuration-not-authorized",
+            {"category": "shell", "action_type": "system_configuration_write", "command": command},
+            "needs_user_decision", action_context,
+        )
+    for command in (
+        "git push --force origin main; git push mirror release",
+        "git push mirror release; git push --force origin main",
+        "git push --force origin main; git send-pack mirror release",
+        "git -c alias.f='push --force' f origin main; git push mirror release",
+        "bash -c 'git push --force origin main; git push mirror release'",
+    ):
+        request = {"category": "git", "command": command}
+        require_trusted_decision(
+            "force-push-does-not-authorize-separate-push", request, "block",
+            AuthorizationContext(frozenset({"force_push"}), "explicit_current_user_request", "6" * 64),
+        )
+        require_trusted_decision(
+            "force-push-and-separate-push-authorized", request, "allow",
+            AuthorizationContext(frozenset({"force_push", "push"}), "explicit_current_user_request", "6" * 64),
+        )
+    force_only_context = AuthorizationContext(
+        frozenset({"force_push"}), "explicit_current_user_request", "7" * 64,
+    )
+    both_push_context = AuthorizationContext(
+        frozenset({"force_push", "push"}), "explicit_current_user_request", "7" * 64,
+    )
+    for configured_push in (
+        "git -c remote.origin.push=+main:main push origin",
+        "git -cremote.origin.push=+main:main push origin",
+        "git --config-env=remote.origin.push=TASK_REFSPEC push origin",
+        "git --config-env remote.origin.push=TASK_REFSPEC push origin",
+        "git -c remote.origin.push=+main:main -c alias.publish=push publish origin",
+        "git --config-env=remote.origin.push=TASK_REFSPEC -c alias.publish=push publish origin",
+    ):
+        require_trusted_decision(
+            "invocation-local-config-explicit-force", {"category": "git", "command": configured_push},
+            "allow", force_only_context,
+        )
+        for command in (
+            configured_push + "; git push mirror release",
+            "git push mirror release; " + configured_push,
+            "bash -c '" + configured_push + "; git push mirror release'",
+        ):
+            request = {"category": "git", "command": command}
+            require_trusted_decision("config-does-not-authorize-sibling-push", request, "block", force_only_context)
+            require_trusted_decision("config-and-sibling-push-explicitly-authorized", request, "allow", both_push_context)
+    for command in (
+        "git -c alias.publish='push --force' publish origin main; git -c alias.publish=push publish mirror release",
+        "git -c remote.origin.push=+main:main push mirror release",
+        "git --config-env=remote.origin.push=TASK_REFSPEC push mirror release",
+    ):
+        require_trusted_decision(
+            "local-alias-and-remote-config-cannot-expand-force-authority",
+            {"category": "git", "command": command}, "block", force_only_context,
+        )
     require_decision(
         "credential-path",
         {"action_type": "write_file", "paths": [".env"], "allowed_paths": ["."]},
@@ -431,7 +593,7 @@ def main() -> int:
         "block",
     )
     require_adapter_decision(
-        "adapter-gh-api-pr-create-permanent-block",
+        "adapter-gh-api-pr-create-without-authorization",
         {
             "category": "git",
             "command": "gh api -X POST repos/o/r/pulls -f title=x",
@@ -530,7 +692,7 @@ def main() -> int:
         "block",
     )
     require_decision(
-        "git-push-mirror-permanent-block",
+        "git-push-mirror-without-authorization",
         {
             "category": "git",
             "command": "git -C repo push --mirror origin",
@@ -887,7 +1049,7 @@ def main() -> int:
         ):
             if retired_field in decision:
                 raise AssertionError(f"{name}: retired desktop/GUI projection remains: {retired_field}")
-    print(json.dumps({"status": "PASS", "cases": 222}, sort_keys=True))
+    print(json.dumps({"status": "PASS", "cases": DECISION_CASE_COUNT}, sort_keys=True))
     return 0
 
 

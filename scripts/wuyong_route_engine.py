@@ -1655,7 +1655,7 @@ def _publish_authorization(
 
     Direct imperative text is authorization for only the named action. Caller
     flags and normalized intents cannot activate an intent-only publish route,
-    override a user negation, or authorize force push.
+    override a user negation, or grant execution authority.
     """
 
     # Caller flags and normalized task intents are routing hints, never
@@ -1680,8 +1680,6 @@ def _publish_authorization(
         or COMMIT_ONLY_RE.search(text)
     ):
         push_authorized = False
-    if _force_push_requested(text):
-        push_authorized = False
     return commit_authorized, push_authorized
 
 
@@ -1691,12 +1689,10 @@ def _risk_policy(
     task_intent: str | None,
     hard_parallel_blocked: bool,
 ) -> tuple[str, str | None]:
-    if _pr_creation_requested(text, task_intent):
-        return "block", "pull-request-creation-forbidden"
-    if _force_push_requested(text):
-        return "block", "force-push-forbidden"
     if hard_parallel_blocked:
         return "block", "real-subagent-hard-precondition-unavailable"
+    if _pr_creation_requested(text, task_intent) or _force_push_requested(text):
+        return "needs_policy_decision", "explicit-current-user-git-policy-handoff"
     # Keyword presence is not an authorization decision. The canonical Policy
     # engine evaluates the concrete action and the current user instruction.
     if _contains_any(text, HIGH_RISK_TERMS):
@@ -2149,6 +2145,9 @@ def _route_result(
                 "write": requested_engineering_write,
                 "commit": requested_commit_authorized,
                 "push": requested_push_authorized,
+                # Requests only: canonical Policy requires action-specific Host authorization.
+                "force_push": _force_push_requested(user_text),
+                "pr_creation": _pr_creation_requested(user_text, task_intent),
             },
         },
         "policy_decision": (
@@ -2288,7 +2287,7 @@ def _route_result(
         "verification_result": "unverified",
         "independent_review_required": independent_review_requirement["required"],
         "independent_review_requirement": independent_review_requirement,
-        "permanently_forbidden_actions": ["force push", "PR creation"],
+        "permanently_forbidden_actions": [],
         "legacy_request": RETIRED_PROVIDER_WORD if legacy_provider else None,
         "normalized_to": "wizard-strict-execution" if legacy_provider else None,
         "external_provider_called": False,
@@ -2351,7 +2350,7 @@ def decide_route(
             "external_provider_called": False,
             "can_commit_by_default": False,
             "can_push_by_default": False,
-            "permanently_forbidden_actions": ["force push", "PR creation"],
+            "permanently_forbidden_actions": [],
             "git_write_authorization": {
                 "publish_gate": False,
                 "commit": False,

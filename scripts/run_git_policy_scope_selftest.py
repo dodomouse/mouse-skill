@@ -22,11 +22,10 @@ REQUIRED = {
         "没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支",
         "绝对不允许创建新分支",
         "本仓库提交必须位于 `main`",
-        "禁止 force push",
-        "不得创建 PR",
+        "force push 与 PR 创建分别要求当前用户明确授权",
     ),
     "wuyong-task-wizard/SKILL.md": (
-        "Force push 和 PR 永久禁止",
+        "force push、PR 创建",
         "绝对不允许创建新分支",
         "明确要求后不得二次确认",
     ),
@@ -43,8 +42,8 @@ REQUIRED = {
         "branch-creation-authorized",
     ),
     "wuyong-task-wizard/internal-modules/wuyong-policy-enforcer/references/git-policy.md": (
-        "不允许 force push",
-        "创建 PR 永久 `block`",
+        "force_push",
+        "pr_creation",
         "branch-creation-authorized",
     ),
 }
@@ -119,11 +118,11 @@ def main() -> int:
                 action=request[1],
             )
             if result.get("decision") != "block":
-                problems.append("PR creation must remain permanently blocked")
+                problems.append("unauthorized PR creation must be blocked")
 
         force_push = decide(tool, "git push --force origin main")
         if force_push.get("decision") != "block":
-            problems.append("force push must remain permanently blocked")
+            problems.append("unauthorized force push must be blocked")
 
     if problems:
         print("FAIL: Git policy scope contract")

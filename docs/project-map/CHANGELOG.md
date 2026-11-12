@@ -1,5 +1,11 @@
 # 工程地图变更记录
 
+## 2026-11-12：移除 force push 与 PR 的永久禁令（Wizard 4.37.0）
+
+- Wizard、Router 与 Policy 改为核验 force push、PR 创建各自的当前用户明确授权；普通 push、publish 或序列化布尔值不能代替。
+- 保留命令变体检测、新分支授权、Scope、路径和凭据保护；同步能力元数据、回归和当前逻辑/业务地图。
+- 目录拓扑与事实源归属未变化。
+
 ## 2026-11-11 外部来源更新
 
 - 更新 Graphify 0.9.106、Archify 固定修订、Diagram Design 2.6.153、shuorenhua 2.7.0、Humanizer 4.0.0，以及 Answer HTML 和 CLI-Anything 的后续完整提交。

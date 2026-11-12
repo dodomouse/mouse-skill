@@ -43,7 +43,7 @@ task id、context 或 artifact。
 - CLI-Anything：可选外部 CLI 适配来源记录在 `EXTERNAL_SKILLS.md`；本仓不 vendor、不自动安装，
   仅在宿主已提供对应能力且当前任务需要时使用。
 - GitHub CLI：命令为 `gh`；默认只做定向只读查询，任何 issue/release/publish 等外部写入必须
-  先通过 Policy 和当前用户显式授权，创建 PR 永久阻断。
+  先通过 Policy 和当前用户显式授权；创建 PR 需要独立的当前用户明确授权。
 - CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部管理服务；只处理本地进程、队列和
   metadata，不执行 shell、Git、浏览器、commit、push 或 publish。
 
@@ -72,6 +72,6 @@ task id、context 或 artifact。
 
 `safe_commit.py` 是显式文件提交辅助脚本，不是 Wizard 发布入口。用户当前指令明确要求 commit/push
 时，Wizard 直接使用原生 `git add`、`git commit`、`git push`，不在发布动作中补跑验证、Scope、review
-或测试；force push 仍永久禁止。
+或测试；force push 与 PR 创建分别要求当前用户明确授权。
 Codex TUI `Ctrl+T` 检查使用 `scripts/codex_tui_keymap_guard.py --format json`；安装器默认只查
 不改配置。

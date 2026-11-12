@@ -7,28 +7,28 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-11-11T08:16:25Z",
+  "generated_at": "2026-11-12T03:49:12Z",
   "schema_version": "1.2",
   "skills": [
     {
       "activation_priority": "required",
       "capability_path": "wuyong-task-wizard/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 12299,
+        "activation_bytes": 12291,
         "activation_files": [
           "wuyong-task-wizard/SKILL.md"
         ],
-        "activation_skill_md_bytes": 12299,
-        "activation_skill_md_tokens_estimate": 1914,
-        "activation_tokens_estimate": 1914,
-        "active_total_bytes": 12492,
-        "active_total_tokens_estimate": 1932,
-        "always_loaded_bytes": 12492,
+        "activation_skill_md_bytes": 12291,
+        "activation_skill_md_tokens_estimate": 1913,
+        "activation_tokens_estimate": 1913,
+        "active_total_bytes": 12484,
+        "active_total_tokens_estimate": 1931,
+        "always_loaded_bytes": 12484,
         "always_loaded_files": [
           "wuyong-task-wizard/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1932,
+        "always_loaded_tokens_estimate": 1931,
         "catalog_description_bytes": 193,
         "catalog_description_tokens_estimate": 18,
         "catalog_resident_bytes": 193,
@@ -49,63 +49,63 @@
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": 314,
-        "active_total_tokens_estimate": 33,
-        "always_loaded_bytes": 314,
-        "always_loaded_tokens_estimate": 33,
+        "active_total_bytes": 306,
+        "active_total_tokens_estimate": 32,
+        "always_loaded_bytes": 306,
+        "always_loaded_tokens_estimate": 32,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": 5645,
-            "active_total_tokens_estimate": 781
+            "active_total_bytes": 5637,
+            "active_total_tokens_estimate": 780
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -322,
-            "active_total_tokens_estimate": -120
+            "active_total_bytes": -330,
+            "active_total_tokens_estimate": -121
           },
           "answer-html-integration": {
-            "active_total_bytes": 2618,
-            "active_total_tokens_estimate": 325
+            "active_total_bytes": 2610,
+            "active_total_tokens_estimate": 324
           },
           "architecture-intelligence-v1": {
-            "active_total_bytes": 5130,
-            "active_total_tokens_estimate": 725
+            "active_total_bytes": 5122,
+            "active_total_tokens_estimate": 724
           },
           "external-skill-code-integration": {
-            "active_total_bytes": 509,
-            "active_total_tokens_estimate": 62
+            "active_total_bytes": 501,
+            "active_total_tokens_estimate": 61
           },
           "external-skill-code-integration-complete": {
-            "active_total_bytes": 314,
-            "active_total_tokens_estimate": 33
+            "active_total_bytes": 306,
+            "active_total_tokens_estimate": 32
           },
           "external-skill-code-integration-final": {
-            "active_total_bytes": 312,
-            "active_total_tokens_estimate": 33
+            "active_total_bytes": 304,
+            "active_total_tokens_estimate": 32
           },
           "less-ai-tone-integration": {
-            "active_total_bytes": 1555,
-            "active_total_tokens_estimate": 197
+            "active_total_bytes": 1547,
+            "active_total_tokens_estimate": 196
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": 1559,
-            "active_total_tokens_estimate": 198
+            "active_total_bytes": 1551,
+            "active_total_tokens_estimate": 197
           },
           "less-ai-tone-three-guides": {
-            "active_total_bytes": 1559,
-            "active_total_tokens_estimate": 198
+            "active_total_bytes": 1551,
+            "active_total_tokens_estimate": 197
           },
           "provider-integration-v1": {
-            "active_total_bytes": 3079,
-            "active_total_tokens_estimate": 382
+            "active_total_bytes": 3071,
+            "active_total_tokens_estimate": 381
           },
           "stc-integration": {
-            "active_total_bytes": 2304,
-            "active_total_tokens_estimate": 289
+            "active_total_bytes": 2296,
+            "active_total_tokens_estimate": 288
           },
           "wizard-session-store-v1": {
-            "active_total_bytes": 3512,
-            "active_total_tokens_estimate": 442
+            "active_total_bytes": 3504,
+            "active_total_tokens_estimate": 441
           }
         },
         "regression": false,
@@ -144,10 +144,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:5152007178617321e597a3079653228c0101bdfde90051fd803c64c326c1695e",
+      "source_hash": "sha256:2a112ff5888677d6ccdf26c45af2c88e0f51f798a7987b1d4ab6144983e9dfb1",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.36.0",
+      "version": "4.37.0",
       "wizard_branches": []
     },
     {

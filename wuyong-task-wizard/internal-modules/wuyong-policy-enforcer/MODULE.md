@@ -40,12 +40,12 @@ external_cost:
 allow | block | needs_user_decision
 ```
 
-## Permanent and explicit boundaries
+## Explicit authorization boundaries
 
-- force push 和 PR creation 永久 `block`；
+- force push 和 PR creation 分别要求当前用户明确授权，经 Host 的 `force_push` / `pr_creation` 动作绑定；缺少对应授权时 `block`，普通 push/publish 授权不能扩张；
 - 没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权。新分支只接受用户当前指令的明确创建要求，缺失 `branch-creation-authorized` 时直接 `block`，不得询问或建议创建分支；
 - commit、push、publish 只接受当前用户指令的动作级授权；file/root CLI 永远不能靠 JSON 中的
-  normalized action、target/scope 或仿造 context 自授权 commit、push、创建分支
+  normalized action、target/scope 或仿造 context 自授权 commit、push、force push、PR creation、创建分支
   或 destructive shell；
 - 宿主进程内只有 `AuthorizationContext` + `evaluate_trusted_policy_decision` 可传递已核验的
   canonical action、authorization source 与 user-instruction SHA-256；destructive shell 还必须绑定

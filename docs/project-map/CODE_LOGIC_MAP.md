@@ -226,7 +226,7 @@ budget hard block、写后 contract freeze 和 Decision receipt 绑定。
 分类。caller assertion、初始 expected count/root 与预先 Acceptance mapping 只作诊断；只有 repository
 escape、明确 `no_touch`、用户 readonly/freeze 或无法解释的 unrelated change 阻断。same-branch
 commit/HEAD/workspace drift 优先自动 reconciliation。Scope 仍是独立确定性实现，但不再回答
-“这个文件现在允许不允许写”。force push 由 Policy 永久阻断。
+“这个文件现在允许不允许写”。force push 与 PR 创建由 Policy 核验各自的当前用户授权。
 
 `phase=final` 只有在结果为 `in_scope` 时才关闭 Scope Session；blocked/unverified 结果保持 active，
 允许修复缺失 mapping、工作区竞态或硬边界问题后继续使用同一 task-start baseline 复审。
@@ -287,8 +287,8 @@ Job 关联计数本身不作为活后代证据。真实活成员直接拒绝，�
 与等待预算保持不变。
 
 未请求的 commit/push/publish/new branch、仓库外写入、生产 mutation、payment/external cost、
-不可逆 external mutation 与 unrelated destructive action 仍要求当前指令；force push、PR creation
-和 raw secret export 永久 block。用户当前指令已明确要求某个高风险动作时，可信 task context
+不可逆 external mutation 与 unrelated destructive action 仍要求当前指令；force push 与 PR creation
+分别要求当前用户明确授权，普通 push/publish 授权不能代替；raw secret export 永久 block。用户当前指令已明确要求某个高风险动作时，可信 task context
 只证明该 current request，不再要求第二个 confirmation token。destructive target parser、broad
 root/home/unknown target、repository escape、`no_touch` 与 task-owned process identity 仍确定性校验。
 其中 destructive/path 边界由 Policy 校验，task-owned process identity 由 Execution Adapter 校验。
@@ -748,7 +748,7 @@ capability `.source` sidecar，避免第二个手工事实源。
 - unknown outcome：先 reconcile process/result/artifact identity，不能盲目重试。
 - 默认宿主预算耗尽：`replan_required` 并暂停重规划；`user_explicit/budget_exhausted` 尚无真实 Host 适配路径。
 - 验证不完整：`partial|blocked|unverified|waived_by_user`，不能宣称 pass。
-- commit/push/publish 只按当前用户授权；本仓维护落在 `main`，永不 force push、永不建 PR。
+- commit/push/publish 只按当前用户授权；本仓维护落在 `main`；force push 与 PR 创建分别要求当前用户明确授权。
 
 Verification/Scope 与 Git 发布是两个生命周期。Verification 在工程实现阶段形成完成判定；用户当前
 message 明确要求 commit、push 或 commit 后 push 时，Router 只提出对应动作请求，不信任 caller

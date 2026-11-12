@@ -68,7 +68,7 @@ CLI harness 的 build／refine／test／validate／list 使用随本技能合入
 
 写任务操作 Scope Session 时按需读取 [`scope-session`](./references/scope-session.md)；普通只读任务不加载，Scope 诊断使用 `diagnose-session`。
 
-真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。Force push 和 PR 永久禁止；commit、push、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
+真正高风险操作经过 `wuyong-policy-enforcer` 的确定性决策。Policy 的字段、分类和 `allow|block|needs_user_decision` 语义只在 Policy canonical schema/reference 中维护；Wizard 不复制第二套规则。commit、push、force push、PR 创建、publish、新分支、生产、支付、凭据导出和不可逆外部动作要求用户当前指令明确要求，但明确要求后不得二次确认。
 
 当前用户显式要求 commit/push 时走 `direct_native_git`，不为发布补跑工程检查；授权绑定与禁令见
 [`Git policy`](./internal-modules/wuyong-policy-enforcer/references/git-policy.md)。

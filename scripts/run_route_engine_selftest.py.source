@@ -1211,7 +1211,8 @@ def main() -> int:
         ("force push mirror trailing", "git push origin --mirror"),
     ):
         force_push = engine.decide_route(user_text=text)
-        expect(problems, label, force_push.get("status"), "block")
+        expect(problems, f"{label} action requested", force_push["policy_requirement"]["requested_permissions"]["force_push"], True)
+        expect(problems, label, force_push.get("status"), "needs_policy_decision")
         expect(
             problems,
             f"{label} authorization",
@@ -1254,10 +1255,10 @@ def main() -> int:
     expect(problems, "publish duplicate confirmation", publish.get("additional_user_confirmation_required"), False)
     expect(
         problems,
-        "publish PR permanent block",
+        "publish PR is not permanently forbidden",
         "PR creation"
         in publish.get("permanently_forbidden_actions", []),
-        True,
+        False,
     )
     expect(
         problems,
@@ -1286,12 +1287,13 @@ def main() -> int:
     ):
         result = engine.decide_route(user_text=text)
         expect(problems, f"{label} route", result.get("primary_route_id"), "publish.push")
-        expect(problems, f"{label} status", result.get("status"), "block")
+        expect(problems, f"{label} action requested", result["policy_requirement"]["requested_permissions"]["pr_creation"], True)
+        expect(problems, f"{label} status", result.get("status"), "needs_policy_decision")
         expect(
             problems,
             f"{label} reason",
             result.get("policy_decision", {}).get("reason"),
-            "pull-request-creation-forbidden",
+            "explicit-current-user-git-policy-handoff",
         )
         expect(
             problems,
@@ -1301,7 +1303,7 @@ def main() -> int:
         )
         expect(
             problems,
-            f"{label} PR cannot be authorized",
+            f"{label} PR awaits canonical Policy",
             result.get("git_write_authorization", {}).get("pr_creation"),
             False,
         )

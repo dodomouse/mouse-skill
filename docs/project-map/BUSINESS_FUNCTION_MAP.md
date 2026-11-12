@@ -25,7 +25,7 @@ Registry、源码、schema 和测试为准。
 成本，而不是用 Skill 教模型如何思考。
 
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、无界完整历史或用通用 session
-archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、PR 创建或任何 force push。
+archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、未授权的 PR 创建或 force push。
 
 ## 公开能力（10）
 
@@ -57,7 +57,7 @@ xerj 随标准安装交付，不新增公开 Skill。Wizard 在相关工程任�
 | ID | 能力 | 用户价值 | 关键边界 |
 | --- | --- | --- | --- |
 | `I01` | Scope drift detector | Git worktree 与普通目录双模式 workspace observation、no-touch、workspace boundary 与 final actual diff | Dirty/expected paths 不是写入 ACL；Git clean tracked 不全量 hash；普通目录递归记录实际 entry，VCS/runtime metadata 按确定性边界处理；只阻断真实越界、no-touch 与 unrelated change |
-| `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | 高风险 Router 只返回待决策；force push/PR/secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断 |
+| `I02` | Policy Enforcer | 普通本地可逆动作默认 allow，真实外部/安全风险三态判定 | 高风险 Router 只返回待决策；force push/PR 分别核验明确授权，secret 永久 block；未请求生产/费用/不可逆/仓库外动作阻断 |
 | `I03` | Verification Gate | 可证明的 real command/oracle/local final diff/live Scope/risk-related completion | 唯一完成权限；mandatory review 的 requirement provenance 与 reviewer identity provenance 是两层条件；caller bool/Route JSON 不具用户意图权威，当前缺少绑定 current task instruction/requirement 的 Host attestation 与原生身份凭据，因此该链为 partial/unverified；未来必须绑定 instruction 摘要、requirement/policy、repository、task、Scope 并由 Verification 消费，同时证明独立身份与最终 diff；recommended 可回退，缓存 Scope 行只作诊断 |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | 运行产物管理 | 运行产物完整性、执行轨迹与知识修订建议 | Direct 默认不加载 |

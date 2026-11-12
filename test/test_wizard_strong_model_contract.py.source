@@ -552,7 +552,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
                     user_text=text,
                     publish_authorized=True,
                 )
-                self.assertEqual(force["status"], "block")
+                self.assertEqual(force["status"], "needs_policy_decision")
                 self.assertFalse(force["can_push_by_default"])
                 self.assertFalse(force["git_write_authorization"]["force_push"])
 
@@ -573,7 +573,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         ):
             with self.subTest(pr_creation=text):
                 result = engine.decide_route(user_text=text)
-                self.assertEqual(result["status"], "block")
+                self.assertEqual(result["status"], "needs_policy_decision")
                 self.assertFalse(result["can_commit_by_default"])
                 self.assertFalse(result["can_push_by_default"])
 

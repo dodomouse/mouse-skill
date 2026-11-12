@@ -53,7 +53,7 @@ POLICY_CATEGORIES = {
 }
 
 TRUSTED_AUTHORIZED_ACTIONS = frozenset({
-    "commit", "push", "publish", "branch_creation_authorized", "git_destructive",
+    "commit", "push", "force_push", "pr_creation", "publish", "branch_creation_authorized", "git_destructive",
     "path", "shell", "browser", "knowledge_write", "context_write", "credential",
     "production", "production_mutation", "irreversible_operation", "irreversible_external_action",
     "external_cost", "payment", "purchase",
@@ -89,7 +89,7 @@ class AuthorizationContext:
                 not isinstance(item, str) or not item.strip() for item in values
             ):
                 raise ValueError(f"{name} must be a frozenset of non-empty paths")
-PERMANENT_FORCE_PUSH_RE = re.compile(
+FORCE_PUSH_RE = re.compile(
     r"\bforce[-_ ]?push\b|\bgit\s+push\b.*(?:--force(?:-with-lease)?|-f\b)|\bgit\s+push\b[^\n]*\+[^\s:]+:",
     re.IGNORECASE,
 )
@@ -653,10 +653,10 @@ def _destructive_shell_facts(command: str, *, _depth: int = 0) -> dict[str, Any]
     return {"requested": bool(facts), "facts": facts}
 
 
-def _git_invocations(command: str) -> list[tuple[str, list[str]]]:
-    """Return Git subcommands after deterministically skipping global options."""
+def _git_invocations(command: str) -> list[tuple[str, list[str], list[str]]]:
+    """Return each Git subcommand, arguments, and invocation-local global options."""
     tokens = _shell_tokens(command)
-    invocations: list[tuple[str, list[str]]] = []
+    invocations: list[tuple[str, list[str], list[str]]] = []
     value_options = {
         "-c", "-C", "--config-env", "--exec-path", "--git-dir", "--namespace",
         "--super-prefix", "--work-tree",
@@ -688,7 +688,7 @@ def _git_invocations(command: str) -> list[tuple[str, list[str]]]:
                 continue
             break
         if cursor < segment_end:
-            invocations.append((tokens[cursor].casefold(), tokens[cursor + 1 : segment_end]))
+            invocations.append((tokens[cursor].casefold(), tokens[cursor + 1 : segment_end], tokens[index + 1 : cursor]))
     return invocations
 
 
@@ -722,34 +722,69 @@ def _dry_run_requested(args: list[str]) -> bool:
     return _option_present(args, "-n", "--dry-run") or _short_flag_present(args, "n")
 
 
-def _forced_push_config_requested(command: str) -> bool:
-    tokens = _shell_tokens(command)
-    for index, token in enumerate(tokens):
-        match = re.match(r"remote\.[^=]+\.push=(.*)", token, re.IGNORECASE)
-        if match and match.group(1).lstrip().startswith("+"):
+def _git_config_assignments(global_options: list[str]) -> list[str]:
+    assignments: list[str] = []
+    for index, token in enumerate(global_options):
+        if token == "-c" and index + 1 < len(global_options):
+            assignments.append(global_options[index + 1])
+        elif token.startswith("-c") and len(token) > 2 and not token.startswith("--"):
+            assignments.append(token[2:])
+    return assignments
+
+
+def _push_remote(args: list[str]) -> str | None:
+    """Identify an explicit push remote; None retains conservative default-remote handling."""
+    value_options = {"--receive-pack", "--exec", "-o", "--push-option"}
+    cursor = 0
+    while cursor < len(args):
+        item = args[cursor]
+        if item == "--repo" and cursor + 1 < len(args):
+            return args[cursor + 1]
+        if item.startswith("--repo="):
+            return item.split("=", 1)[1]
+        if item in value_options:
+            cursor += 2
+            continue
+        if item == "--":
+            return args[cursor + 1] if cursor + 1 < len(args) else None
+        if not item.startswith("-"):
+            return item
+        cursor += 1
+    return None
+
+
+def _forced_push_config_requested(global_options: list[str], args: list[str]) -> bool:
+    remote = _push_remote(args)
+    for assignment in _git_config_assignments(global_options):
+        match = re.match(r"remote\.([^=]+)\.push=(.*)", assignment, re.IGNORECASE)
+        if match and (remote is None or match.group(1) == remote) and match.group(2).lstrip().startswith("+"):
             return True
-        lowered = token.casefold()
+    for index, token in enumerate(global_options):
         config_env = ""
-        if lowered.startswith("--config-env="):
+        if token.casefold().startswith("--config-env="):
             config_env = token.split("=", 1)[1]
-        elif lowered == "--config-env" and index + 1 < len(tokens):
-            config_env = tokens[index + 1]
-        if re.match(r"remote\.[^=\s]+\.push=\S+$", config_env, re.IGNORECASE):
+        elif token.casefold() == "--config-env" and index + 1 < len(global_options):
+            config_env = global_options[index + 1]
+        match = re.match(r"remote\.([^=\s]+)\.push=\S+$", config_env, re.IGNORECASE)
+        if match and (remote is None or match.group(1) == remote):
             return True
     return False
 
 
-def _git_facts(command: str, *, _alias_depth: int = 0) -> dict[str, bool]:
+def _git_facts(
+    command: str, *, _alias_depth: int = 0, _inherited_global_options: tuple[str, ...] = (),
+) -> dict[str, bool]:
     facts = {
-        "commit": False, "push": False, "force_push": False, "reset": False, "clean": False,
+        "commit": False, "push": False, "non_force_push": False, "force_push": False, "reset": False, "clean": False,
         "delete": False, "branch_create": False, "branch_switch": False, "unclassifiable": False,
     }
-    alias_commands: dict[str, str] = {}
-    for token in _shell_tokens(command):
-        match = re.match(r"alias\.([^=\s]+)=(.*)", token, re.IGNORECASE)
-        if match:
-            alias_commands[match.group(1).casefold()] = match.group(2).lstrip("!").strip()
-    for subcommand, args in _git_invocations(command):
+    for subcommand, args, invocation_options in _git_invocations(command):
+        global_options = [*_inherited_global_options, *invocation_options]
+        alias_commands: dict[str, str] = {}
+        for assignment in _git_config_assignments(global_options):
+            match = re.match(r"alias\.([^=\s]+)=(.*)", assignment, re.IGNORECASE)
+            if match:
+                alias_commands[match.group(1).casefold()] = match.group(2).lstrip("!").strip()
         lowered_args = [item.casefold() for item in args]
         if _alias_depth < 2 and subcommand in alias_commands:
             alias_command = alias_commands[subcommand]
@@ -772,7 +807,10 @@ def _git_facts(command: str, *, _alias_depth: int = 0) -> dict[str, bool]:
             nested_command = alias_command if any(
                 _command_name(item) in {"git", "git.exe"} for item in _shell_tokens(alias_command)
             ) else f"git {alias_command}"
-            nested = _git_facts(nested_command, _alias_depth=_alias_depth + 1)
+            nested = _git_facts(
+                nested_command, _alias_depth=_alias_depth + 1,
+                _inherited_global_options=tuple(global_options),
+            )
             for key, value in nested.items():
                 facts[key] = facts[key] or value
             continue
@@ -785,11 +823,13 @@ def _git_facts(command: str, *, _alias_depth: int = 0) -> dict[str, bool]:
         elif subcommand == "push":
             dry_run = _dry_run_requested(args)
             facts["push"] = True
-            facts["force_push"] = facts["force_push"] or _option_present(
+            invocation_force_push = _option_present(
                 args, "-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror"
             ) or any(re.fullmatch(r"-[A-Za-z]+", item) and "f" in item[1:] for item in args) \
                 or any(item.startswith("+") and item != "+" for item in args) \
-                or _forced_push_config_requested(command)
+                or _forced_push_config_requested(global_options, args)
+            facts["force_push"] = facts["force_push"] or invocation_force_push
+            facts["non_force_push"] = facts["non_force_push"] or not invocation_force_push
             facts["delete"] = facts["delete"] or (not dry_run and (
                 _option_present(args, "-d", "--delete") or _option_present(args, "--prune")
                 or any(item.startswith(":") and len(item) > 1 for item in args)
@@ -797,9 +837,11 @@ def _git_facts(command: str, *, _alias_depth: int = 0) -> dict[str, bool]:
         elif subcommand == "send-pack":
             dry_run = _dry_run_requested(args)
             facts["push"] = True
-            facts["force_push"] = facts["force_push"] or _option_present(args, "-f", "--force", "--mirror") \
+            invocation_force_push = _option_present(args, "-f", "--force", "--mirror") \
                 or any(re.fullmatch(r"-[A-Za-z]+", item) and "f" in item[1:] for item in args) \
                 or any(item.startswith("+") and item != "+" for item in args)
+            facts["force_push"] = facts["force_push"] or invocation_force_push
+            facts["non_force_push"] = facts["non_force_push"] or not invocation_force_push
             facts["delete"] = facts["delete"] or (not dry_run and (
                 _option_present(args, "-d", "--delete")
                 or any(item.startswith(":") and len(item) > 1 for item in args)
@@ -871,7 +913,10 @@ def _git_facts(command: str, *, _alias_depth: int = 0) -> dict[str, bool]:
             facts["delete"] = True
     if _alias_depth < 8:
         for nested_command in _nested_shell_commands(command):
-            nested = _git_facts(nested_command, _alias_depth=_alias_depth + 1)
+            nested = _git_facts(
+                nested_command, _alias_depth=_alias_depth + 1,
+                _inherited_global_options=_inherited_global_options,
+            )
             for key, value in nested.items():
                 facts[key] = facts[key] or value
     elif _nested_shell_commands(command):
@@ -1449,7 +1494,7 @@ def _evaluate_policy_decision(
     if destructive_git_clean:
         blocked_fragments.append(DANGEROUS_LABELS["clean"])
     blocked_fragments = list(dict.fromkeys(blocked_fragments))
-    force_push_requested = git_facts["force_push"] or bool(PERMANENT_FORCE_PUSH_RE.search(action_surface))
+    force_push_requested = git_facts["force_push"] or bool(FORCE_PUSH_RE.search(action_surface))
     pr_creation_requested = bool(PR_CREATION_RE.search(action_surface)) or _github_pr_creation_requested(command)
     branch_creation_requested = git_facts["branch_create"] or bool(BRANCH_CREATION_RE.search(action_surface))
     branch_switch_requested = git_facts["branch_switch"] or bool(BRANCH_SWITCH_RE.search(action_surface))
@@ -1487,14 +1532,21 @@ def _evaluate_policy_decision(
     if category and category not in POLICY_CATEGORIES:
         decision = "block"
         reasons.append("unknown policy category is blocked fail-closed")
-    if force_push_requested:
+    force_push_authorized = "force_push" in user_authorized_actions
+    pr_creation_authorized = "pr_creation" in user_authorized_actions
+    if force_push_requested and not force_push_authorized:
         decision = "block"
-        reasons.append("force push is permanently forbidden")
-    if pr_creation_requested:
+        reasons.append("force push lacks explicit current-user force_push authorization")
+    if pr_creation_requested and not pr_creation_authorized:
         decision = "block"
-        reasons.append("pull request creation is permanently forbidden")
+        reasons.append("pull request creation lacks explicit current-user pr_creation authorization")
+    if force_push_requested and force_push_authorized:
+        reasons.append("force push authorized by the original explicit user request")
+    if pr_creation_requested and pr_creation_authorized:
+        reasons.append("pull request creation authorized by the original explicit user request")
     if destructive_git_requested and "git_destructive" not in user_authorized_actions:
-        decision = "needs_user_decision"
+        if decision != "block":
+            decision = "needs_user_decision"
         reasons.append("destructive Git action requires an explicit current-user request")
     elif destructive_git_requested:
         reasons.append("destructive Git action authorized by the original explicit user request")
@@ -1520,12 +1572,21 @@ def _evaluate_policy_decision(
     if branch_creation_requested and not branch_creation_authorized:
         decision = "block"
         reasons.append("branch creation lacks branch-creation-authorized from the current user instruction")
-    publish_fragments = {DANGEROUS_LABELS["commit"], DANGEROUS_LABELS["push"]}
+    publish_fragments = {
+        DANGEROUS_LABELS["commit"], DANGEROUS_LABELS["push"], DANGEROUS_LABELS["force_push"],
+    }
     explicitly_authorized_publish = bool(blocked_fragments) and all(
         fragment in publish_fragments
         and (
             (fragment == DANGEROUS_LABELS["commit"] and "commit" in user_authorized_actions)
-            or (fragment == DANGEROUS_LABELS["push"] and "push" in user_authorized_actions)
+            or (
+                fragment == DANGEROUS_LABELS["push"]
+                and (
+                    "push" in user_authorized_actions
+                    or (force_push_requested and force_push_authorized and not git_facts["non_force_push"])
+                )
+            )
+            or (fragment == DANGEROUS_LABELS["force_push"] and force_push_authorized)
         )
         for fragment in blocked_fragments
     )
@@ -1561,14 +1622,21 @@ def _evaluate_policy_decision(
         if "commit" in normalized and "commit" not in user_authorized_actions and not explicit_current_user_request:
             decision = "block"
             reasons.append("git commit lacks explicit current-user authorization")
-        elif "push" in normalized and "push" not in user_authorized_actions and not explicit_current_user_request:
+        elif (
+            "push" in normalized
+            and "push" not in user_authorized_actions
+            and not explicit_current_user_request
+            and not (force_push_requested and force_push_authorized and not git_facts["non_force_push"])
+        ):
             decision = "block"
             reasons.append("git push lacks explicit current-user authorization")
         elif branch_creation_requested and not branch_creation_authorized:
             decision = "block"
             reasons.append("branch creation lacks branch-creation-authorized from the current user instruction")
     if category == "publish" and decision == "allow":
-        if not explicit_current_user_request and "publish" not in user_authorized_actions:
+        if "publish" not in user_authorized_actions and (
+            not explicit_current_user_request or force_push_requested or pr_creation_requested
+        ):
             decision = "block"
             reasons.append("publish lacks explicit current-user authorization")
     if category in {"knowledge_write", "context_write"} and decision == "allow":
@@ -1669,6 +1737,8 @@ def _evaluate_policy_decision(
             decision == "allow"
             and not destructive_shell["requested"]
             and not blocked_fragments
+            and not force_push_requested
+            and not pr_creation_requested
             and not path_violations
         ),
     }

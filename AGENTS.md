@@ -120,10 +120,10 @@ caller provenance，也不把它视为 Host attestation。Worker 结果不能替
 
 ## 不可弱化的强约束
 
-- 永久禁止 force push；未经当前指令授权，阻断 commit、push、publish、新分支、仓库外写入、
+- 未经当前指令授权，阻断 commit、push、force push、PR 创建、publish、新分支、仓库外写入、
   生产变更、不可逆外部动作、外部费用和凭据导出。当前用户任务对其明确要求的动作已经授权，
   不得再要求第二次 confirmation。确定性决策只使用 `allow|block|needs_user_decision`。
-- 不得创建 PR。没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；也不得询问或推动创建。本仓库维护
+- 没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支；也不得询问或推动创建。本仓库维护
   默认且必须提交到 `main`；该规则不得传播到其他仓库。
 - 不把 secret、token、cookie、密码、私钥或私有 session 材料写入仓库。
 - 禁止浏览器启动 OpenTest/AutoTest 页面。只允许既有桌面客户端、用户指定的 `OpenTest.exe`、
@@ -169,8 +169,7 @@ changelog、审计报告或 legacy normalization 中保留旧名称，但不得�
 
 ## Git、验证与输出
 
-默认不 commit/push；用户点名即只授权点名动作。本仓库提交必须位于 `main`，禁止 force push
-和 PR。不得覆盖或清理用户已有 Dirty Patch。
+默认不 commit/push；用户点名即只授权点名动作。本仓库提交必须位于 `main`；force push 与 PR 创建分别要求当前用户明确授权。不得覆盖或清理用户已有 Dirty Patch。
 
 先发现仓库正式验证入口。默认使用 targeted tests 加相关 build/lint/typecheck；只有核心
 Scope/Policy/Verification、Registry/installer、跨模块基础设施、release readiness 或用户明确要求

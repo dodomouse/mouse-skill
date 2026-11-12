@@ -97,5 +97,5 @@
   implementation。旧 habit/loop/check-version 只返回集中 normalization 结果，不创建 artifact
   或第二套生命周期。
 - 任何脚本都不得自行 commit、push、publish、写 credential，或把 raw evidence 写入 Markdown
-  context。force push 永久禁止。
+  context。force push 与 PR 创建分别要求当前用户明确授权。
 - 运行时 foundation、schema、validator 与 adapter 不为目录整齐而注册成 Module。

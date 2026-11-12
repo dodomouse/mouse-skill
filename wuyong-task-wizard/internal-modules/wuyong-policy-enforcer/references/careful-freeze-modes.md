@@ -17,7 +17,7 @@
 规则：
 
 - 高风险动作默认 `needs_user_decision`。
-- force push 永远 `block`。
+- force push 与 PR creation 缺少各自当前用户明确授权时 `block`；授权绑定见 `git-policy.md`。
 - 需要列出 command/action、scope、allowed paths、no-touch、risk、rollback 和 evidence。
 - 不得把用户的概括性授权扩大成 destructive / external / credential 授权。
 

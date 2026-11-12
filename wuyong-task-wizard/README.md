@@ -65,7 +65,7 @@ BUILD/refresh/research/network。普通 README、格式化等无关任务不查�
 `invalid_scope_lock` 或要求用户移动文件。
 
 当前 user message 明确要求 commit/push 后，Wizard 只绑定并执行相应原生 Git 动作，不为发布补跑
-Verification、Scope finalization、review/test 或 `safe_commit.py`；force push、PR 和未授权分支仍禁止。
+Verification、Scope finalization、review/test 或 `safe_commit.py`；force push 与 PR 创建分别要求当前用户明确授权，新分支仍遵循显式创建指令限制。
 
 强限制：没有用户当前消息中的显式创建新分支命令，绝对不允许创建新分支。提交代码、隔离工作、并发协作、Worktree、PR 或发布流程都不能推导该授权；缺少 `branch-creation-authorized` 时必须直接 `block`，不得询问或建议创建分支。切换已有分支和只读查询不属于创建新分支。
 
