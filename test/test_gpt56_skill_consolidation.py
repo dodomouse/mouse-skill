@@ -48,7 +48,6 @@ def canonical_public_skill_names() -> set[str]:
 PUBLIC_SKILLS = canonical_public_skill_names()
 REGISTERED_MODULES = {
     "wuyong-artifact-provenance",
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-skill-maintenance",

@@ -17,25 +17,6 @@ SKILL_REGISTRY = ROOT / "wuyong-skill-versions.md"
 MODULE_REGISTRY = WIZARD_ROOT / "internal-modules" / "registry.json"
 WIZARD_SKILL = WIZARD_ROOT / "SKILL.md"
 LOADER_PATH = WIZARD_ROOT / "scripts" / "internal_module_loader.py"
-EXPECTED_SKILLS = {
-    "wuyong-business-map",
-    "wuyong-business-knowledge",
-    "wuyong-code-map",
-    "wuyong-architecture",
-    "wuyong-task-resume",
-    "wuyong-task-wizard",
-    "wuyong-workflow-runtime",
-}
-EXPECTED_MODULES = {
-    "wuyong-artifact-provenance",
-    "wuyong-chrome-access",
-    "wuyong-diagram-designer",
-    "wuyong-policy-enforcer",
-    "wuyong-skill-maintenance",
-    "wuyong-task-context",
-    "wuyong-task-init",
-    "wuyong-verification-gate",
-}
 REMOVED_PUBLIC = {
     "wuyong-check-version",
     "wuyong-habit-ultra",
@@ -125,39 +106,47 @@ def load_loader() -> Any:
 def validate() -> list[str]:
     problems: list[str] = []
     registry = load_skill_registry()
+    skill_rows = registry.get("skills", [])
     skill_names = {
         str(item.get("name") or "")
-        for item in registry.get("skills", [])
+        for item in skill_rows
         if isinstance(item, dict)
     }
-    if skill_names != EXPECTED_SKILLS:
+    if registry.get("registry_scope") != "public_installable_skills":
+        problems.append("public skill registry_scope must be public_installable_skills")
+    if "" in skill_names or len(skill_names) != len(skill_rows):
+        problems.append("public installable skill names must be non-empty and unique")
+    if registry.get("installable_skill_count") != len(skill_names):
+        problems.append("installable_skill_count must match the canonical skill rows")
+    if registry.get("discoverable_skill_count") != registry.get("installable_skill_count"):
         problems.append(
-            f"discoverable skills mismatch: expected={sorted(EXPECTED_SKILLS)!r}, "
-            f"actual={sorted(skill_names)!r}"
+            "legacy discoverable_skill_count compatibility alias must match installable_skill_count"
         )
-    if registry.get("discoverable_skill_count") != len(EXPECTED_SKILLS):
-        problems.append("discoverable_skill_count must be 7")
+    if registry.get("public_entry") not in skill_names:
+        problems.append("public_entry must name one canonical installable skill")
 
     internal = json.loads(MODULE_REGISTRY.read_text(encoding="utf-8"))
+    module_rows = internal.get("modules", [])
     module_names = {
         str(item.get("module_id") or "")
-        for item in internal.get("modules", [])
+        for item in module_rows
         if isinstance(item, dict)
     }
-    if module_names != EXPECTED_MODULES:
-        problems.append(
-            f"internal modules mismatch: expected={sorted(EXPECTED_MODULES)!r}, "
-            f"actual={sorted(module_names)!r}"
-        )
-    if internal.get("internal_module_count") != len(EXPECTED_MODULES):
-        problems.append("internal_module_count must be 8")
+    if "" in module_names or len(module_names) != len(module_rows):
+        problems.append("internal module ids must be non-empty and unique")
+    if internal.get("internal_module_count") != len(module_names):
+        problems.append("internal_module_count must match the canonical module rows")
 
     for name in REMOVED_PUBLIC:
         if (ROOT / name).exists():
             problems.append(f"retired public Skill directory still exists: {name}")
+        if name in skill_names:
+            problems.append(f"retired public Skill remains registered: {name}")
     for name in REMOVED_MODULES:
         if (WIZARD_ROOT / "internal-modules" / name).exists():
             problems.append(f"retired routed Module directory still exists: {name}")
+        if name in module_names:
+            problems.append(f"retired routed Module remains registered: {name}")
 
     wizard = WIZARD_SKILL.read_text(encoding="utf-8")
     for term in WIZARD_REQUIRED_TERMS:

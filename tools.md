@@ -23,38 +23,41 @@ oracle、输出完整性、风险相关 mapping 和最终 scope compliance。
 - Artifact Provenance：`wuyong-task-wizard/internal-modules/wuyong-artifact-provenance/`
 
 这些入口只在 admission、resume 或显式持久化时使用。Direct Execution 不加载它们，也不创建
-task id、context 或 artifact。
+task id 或 Managed state；每次激活的通用归档由
+`wuyong-task-wizard/internal-runtime/session-store/` 负责。
 
 ## 领域与外部适配
 
 - Code Map：`wuyong-code-map/scripts/`
 - Business Map：`wuyong-business-map/scripts/`
-- Chrome Access：`wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/`
+- 浏览器：`wuyong-task-wizard/internal-runtime/browser/moli_browser.py`（受管 Moli；不可用时回退已授权宿主浏览器）
 - Diagram Designer：`wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/`
 - Archify 新图默认绘制与交付入口：
   `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/run_bundled_archify.py`
-- Archify 内部运行位置解析库：
+- Archify 旧快照兼容校验库：
   `wuyong-task-wizard/internal-modules/wuyong-diagram-designer/scripts/bundled_archify_entrypoint.py`
 - Archify 配套副本安装器事实源：`wuyong-task-wizard/scripts/install_archify_companion.py.source`；
   固定运行投影：`wuyong-task-wizard/scripts/install_archify_companion.py`
 - Archify 固定快照更新器：`scripts/update_archify_snapshot.py`
 - Skill Maintenance/version audit：
   `wuyong-task-wizard/internal-modules/wuyong-skill-maintenance/scripts/check_versions.py`
-- CLI-Anything：可选外部 CLI 适配来源记录在 `EXTERNAL_SKILLS.md`；本仓不 vendor、不自动安装，
-  仅在宿主已提供对应能力且当前任务需要时使用。
+- CLI-Anything：固定版本的 harness 资源随 Wizard 合入
+  `wuyong-task-wizard/internal-runtime/cli-anything-integration/`，入口为 `operations.py`；
+  外置 Codex Skill 由标准安装核对，来源记录在 `EXTERNAL_SKILLS.md`。
 - GitHub CLI：命令为 `gh`；默认只做定向只读查询，任何 issue/release/publish 等外部写入必须
   先通过 Policy 和当前用户显式授权；创建 PR 需要独立的当前用户明确授权。
 - CodexMgr：现有 `codexmgr/` 是明确 `no_touch` 的外部管理服务；只处理本地进程、队列和
   metadata，不执行 shell、Git、浏览器、commit、push 或 publish。
 
-明确绘图意图命中后，`run_bundled_archify.py` 是新图默认绘制与交付入口。它优先尊重显式可执行
-文件或根目录配置；未配置时复用内部解析库，选择经校验的仓库快照或随 Wizard 安装的配套副本，
-再以参数列表调用 Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定 ID 修改和旧本地渲染器
+明确绘图意图命中后，`run_bundled_archify.py` 是新图默认绘制与交付入口。它通过 Provider Hub
+解析受管理的 Archify 运行位置并兼容旧 `.wuyong-third-party/archify`，不读取仓库快照，也不搜索
+`PATH`；显式可执行文件或根目录配置只在受管理候选完全不存在时作为开发覆盖。入口以参数列表调用
+Archify 的公开命令行接口。DiagramSpec（图形规格）校验、按稳定 ID 修改和旧本地渲染器
 只保留为内部检查或明确兼容工具，不能在 Archify 已经开始执行后掩盖失败。仓库保留完整上游工作
 树，但运行时不导入 Archify 内部模块，也不恢复已经退役的启动桥接、适配器或门面合同。
 
-第三方工程快照由 `scripts/update_archify_snapshot.py` 校验和更新；安装器把它放入实际 Skill 根下的
-`.wuyong-third-party/archify`。Node.js 18 或更高版本是运行要求，Chrome/Chromium 仅在执行
+仓库内完整快照由 `scripts/update_archify_snapshot.py` 校验和更新，用于离线审计和兼容回归；标准安装由
+Provider Manager 按激活锁下载固定提交归档，并安装到实际 Skill 根下的 `.wuyong-third-party/archify`。Node.js 18 或更高版本是运行要求，Chrome/Chromium 仅在执行
 `visual-check` 时需要。默认入口、固定快照解析与安装行为分别由
 `selftests/test_run_bundled_archify.py` 和 `selftests/test_bundled_archify_entrypoint.py` 覆盖；这些
 测试不等同于真实图形输出的人工视觉验收。
@@ -65,6 +68,7 @@ task id、context 或 artifact。
 - `python3 scripts/wuyong_skill_versions.py verify`
 - `python3 scripts/validate_skill_capabilities_source_adapter.py.source --schema --sync`
 - `python3 scripts/build_internal_module_registry.py --check`
+- `python3 scripts/source_pair_consistency.py`
 - `python3 scripts/build_skill_capability_registry_source_adapter.py.source --check`
 - `python3 scripts/docs_list.py`
 - POSIX/Linux/macOS：`python3 scripts/run_all_checks.py.source <canonical args>`

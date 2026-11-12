@@ -52,7 +52,6 @@ flowchart TD
     CM --> ARCH
     W --> BM[wuyong-business-map]
     BM --> BK[wuyong-business-knowledge]
-    W --> CA[Chrome Access]
     W -. 明确绘图意图 .-> IREG[internal-modules/registry.json]
     IREG --> DD[Diagram Designer]
     DD --> RUN[新图默认入口 run_bundled_archify.py]
@@ -131,31 +130,31 @@ flowchart TD
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Public/installable Skills（11）
+## Public/installable Skills（12）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.35.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.38.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
 | `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
 | `wuyong-code-map` | 1.8.1 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
 | `wuyong-business-map` | 1.5.0 | 业务事实与代码业务正式关联的唯一接纳负责人；保留 Candidate v2、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT 与 freshness 投影 |
 | `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
 | `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
-| `wuyong-answer-html` | 0.1.3 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
+| `wuyong-answer-html` | 0.1.5 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
 | `wuyong-simplified-technical-chinese` | 0.1.0 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
-| `wuyong-less-ai-tone` | 0.3.0 | 中英文自然表达、只读诊断与修订保护；保留固定 Lieflat 资源，新增三份 MIT 编辑材料、来源清单和离线核验，支持独立安装 |
+| `wuyong-less-ai-tone` | 0.5.0 | 中英文改写、逐条标注、全文审读与前后检测报告；完整合入四个固定上游编辑技能，保留各自许可证与来源摘要，支持独立安装 |
+| `wuyong-image` | 0.1.1 | 通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件、尺寸与透明度 |
 | `wuyong-workflow-runtime` | 3.7.3 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
-## Registered Internal Modules（8）
+## Registered Internal Modules（7）
 
 | Module | 当前边界 |
 | --- | --- |
-| `wuyong-chrome-access` | 登录态浏览器与 credential-sensitive host adapter |
-| `wuyong-diagram-designer` | 0.9.1；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
-| `wuyong-policy-enforcer` | 0.12；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
+| `wuyong-diagram-designer` | 0.10.1；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
+| `wuyong-policy-enforcer` | 0.13；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
 | `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
 | `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
@@ -251,8 +250,8 @@ admission 合同，v1 仅用于历史读取或确定性归一化。Pack 先形�
 owned file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
 staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
-committed canonical snapshot 重建的 projection。公开 Skill 为 11 个，Registered Internal Module 保持
-8 个。
+committed canonical snapshot 重建的 projection。公开 Skill 为 12 个，Registered Internal Module 为
+7 个。
 
 `foundation/` 1.4 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
 `scope-lock/{scope_guard.py,git_scope.py}` 是 Scope 的 canonical owner；`foundation/assets/runtime/`
@@ -275,21 +274,23 @@ identity、unknown outcome 与 redaction。它们不得出现在用户菜单或 
 根 Skill capability 的唯一 canonical 文件是 `skill.capability.json`；同步器在该文件上维护
 hybrid manual/generated 投影。无生成器、无生产消费者的 Workflow `skill.capability.json.source`
 sidecar 已删除，相关测试只读取 canonical JSON。SafeNet 所需的脚本 `.source` 不受此规则影响。
+`scripts/source_pair_consistency.py` 只读核对全部已跟踪 `.source` 与其同名文件的逻辑字节一致；有意不同的
+成对文件登记在 `registry/source-pair-exemptions.json`，固定同步工具只覆盖其中一部分。
 `skill_capability_lib.py.source` 是当前 capability 生成与校验语义的明文事实源；Registry 构建、
 capability 同步和 capability 校验分别通过三个固定 `.source` adapter，在导入既有受保护 CLI 外壳前
 加载该事实源，不复制构建、同步或校验逻辑。Verification Runtime 仅接受这三个 adapter 的精确只读
 参数，并拒绝旧 CLI。`validate_skills_shell_adapter.py.source` 只为 Windows 确定性发现本机 Git Bash 并把
 UTF-8 环境传给既有 validator，不把该结果表述为 Linux/macOS 原生实跑。
 `sync_wizard_routing_runtime.py.source` 只物化 Route 引擎的根级/安装包运行副本、Session Store、Wizard
-自测、安装包内 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归；十个映射固定且不接受调用方路径。
+自测、安装包内 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器及其两份入口回归和对应 Windows 安装回归；十二个映射固定且不接受调用方路径。
 Windows 根包装器、平台安装器与 Wizard 安装器只在任何安装写入前执行
 `--check`，维护者才可显式执行 `--write`。该同步器不处理 `run_all_checks.py`。
 `scripts/run_all_checks.py.source` 是人工维护的编排事实源，`scripts/run_all_checks.py` 是 SafeNet
 受保护的内部可执行镜像。`sync_protected_healthcheck_runtime.py.source` 只拥有外层启动器、runner、v3 sidecar、
-生效启动器、五份回归与聚合检查的十个固定投影；Windows 原位写入保持目标文件身份和属性，journal、backup 和 stage
+生效启动器、六份回归与聚合检查的十一个固定投影；Windows 原位写入保持目标文件身份和属性，journal、backup 和 stage
 均保存在当前用户的仓库外固定运行目录。受控失败只使用当前进程内存中采集的原始目标字节回滚；异常中断留下的既有事务
 不自动恢复，当前环境旧版临时目录中的同仓库事务也会被识别；维护写入、只读检查与正式执行都会阻断并要求人工处理。外层启动器、生效启动器和独立聚合检查
-复用共享读取、独占写入的仓库身份锁，启动检查前还要求十个投影完全一致。
+复用共享读取、独占写入的仓库身份锁，启动检查前还要求十一个投影完全一致。
 Linux、macOS 与普通 POSIX 的正式
 入口是 `python3 scripts/run_all_checks.py.source ...`；Windows SafeNet 的正式入口是
 `py -3 scripts/run_all_checks_protected.py ...`。Windows 命令行（CLI）通过固定启动器
@@ -299,7 +300,7 @@ Linux、macOS 与普通 POSIX 的正式
 取得并校验，必要时
 补入唯一的
 `decision-graph-selftest`。正式执行不导入或执行 `run_all_checks.py.source`；固定物化器只在维护者显式写模式
-逐一同步十个固定映射，并复核逻辑字节与目标身份；镜像
+逐一同步十一个固定映射，并复核逻辑字节与目标身份；镜像
 已经包含规范完全一致的 DG 检查时不再补入（no-op），原 `run_all_checks.py` 仍独占受保护路径的
 执行和结果摘要，但不是独立用户入口。
 `scripts/healthcheck_canonical_entry.py` 与 `run_healthcheck_canonical_entry_selftest.py` 只验证固定的
@@ -341,7 +342,7 @@ capability 的机器命令直接调用该入口；入口检测当前平台并选
     -> Direct: workspace baseline -> native execution -> final scope drift audit -> Verification Gate
     -> Managed: trusted Wizard decision + registered Policy object -> full binding -> Workflow Runtime
        -> Task Context / Artifact Provenance / internal runtime packages
-    -> explicit/high-risk: Policy / Chrome / Init / Maintenance
+    -> explicit/high-risk: Policy / Init / Maintenance
     -> 明确绘图意图: Diagram Designer -> run_bundled_archify.py（新图默认）
                                       -> Provider Hub -> 经核对的 managed Archify -> 公开命令行接口
                                       -> DiagramSpec 校验/修改（既有输入辅助）

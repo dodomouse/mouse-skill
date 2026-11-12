@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
@@ -193,7 +194,21 @@ def assert_case(case: ContractCase) -> None:
             raise AssertionError(f"merge conflict marker found in {case.path}")
         return
     if case.kind == "python_compiles":
-        subprocess.check_call([sys.executable, "-m", "py_compile", str(path)], cwd=ROOT)
+        # ``python -m py_compile`` always writes a cache next to the source. That
+        # leaves untracked files inside the vendored snapshots whose integrity
+        # other tests verify, so compile into a file outside the repository.
+        with tempfile.TemporaryDirectory(prefix="wuyong-contract-compile-") as temporary:
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    "-c",
+                    "import py_compile, sys; "
+                    "py_compile.compile(sys.argv[1], cfile=sys.argv[2], doraise=True)",
+                    str(path),
+                    str(Path(temporary) / "module.pyc"),
+                ],
+                cwd=ROOT,
+            )
         return
     if case.kind == "json_parses":
         json.loads(read_text(case.path))

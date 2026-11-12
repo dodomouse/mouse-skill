@@ -7,10 +7,6 @@ skill_dir="$(cd "$script_dir/../.." && pwd)"
 for relative in \
   SKILL.md \
   VERSION \
-  references/natural-prose.md \
-  internal-runtime/natural-prose/natural_prose.py \
-  internal-runtime/natural-prose/naturalness_rules.py \
-  internal-runtime/natural-prose/selftest.py \
   internal-runtime/agent-context/agent_context.py \
   internal-runtime/agent-context/agent-context-pack-v1.schema.json \
   internal-runtime/agent-context/selftest.py \
@@ -23,7 +19,6 @@ for relative in \
 done
 
 python3 "$skill_dir/internal-runtime/agent-context/selftest.py" >/dev/null
-python3 "$skill_dir/internal-runtime/natural-prose/selftest.py" >/dev/null
 python3 "$skill_dir/internal-runtime/session-store/selftest.py.source" >/dev/null
 
 python3 - "$skill_dir" <<'PY'

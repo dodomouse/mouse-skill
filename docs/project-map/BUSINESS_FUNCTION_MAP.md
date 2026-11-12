@@ -61,7 +61,6 @@ xerj 随标准安装交付，不新增公开 Skill。Wizard 在相关工程任�
 | `I03` | Verification Gate | 可证明的 real command/oracle/local final diff/live Scope/risk-related completion | 唯一完成权限；mandatory review 的 requirement provenance 与 reviewer identity provenance 是两层条件；caller bool/Route JSON 不具用户意图权威，当前缺少绑定 current task instruction/requirement 的 Host attestation 与原生身份凭据，因此该链为 partial/unverified；未来必须绑定 instruction 摘要、requirement/policy、repository、task、Scope 并由 Verification 消费，同时证明独立身份与最终 diff；recommended 可回退，缓存 Scope 行只作诊断 |
 | `I04` | Task Context | snapshot、CAS、lease、resume、跨平台安全存储 | 仅 admitted Managed |
 | `I05` | 运行产物管理 | 运行产物完整性、执行轨迹与知识修订建议 | Direct 默认不加载 |
-| `I06` | Chrome Access | 普通浏览器交互、下载定位与 credential-sensitive adapter | 当前页面任务授权普通输入；raw cookie/token/profile 仍禁止导出 |
 | `I07` | Diagram Designer（绘图模块） | 公共 Wizard 自动识别绘图意图；新图默认由 `run_bundled_archify.py` 验证并调用 Archify 绘制和交付，DiagramSpec（图形规格）校验、按稳定 ID 修改及旧渲染器仅作内部检查或明确兼容工具 | 用户无需选择内部模块或后端；普通任务不加载；显式外部配置可覆盖运行位置；Archify 失败不得由本地渲染掩盖，图形检查成功也不等于整个任务完成 |
 | `I08` | Task Init | 显式项目 initialize/refresh/validate | 当前初始化任务授权全部选定项目内产物；不授予未来无关写权限 |
 | `I09` | Skill Maintenance | Registry/capability/version 与外置 Git relation | 不自动升级/发布 |
@@ -69,7 +68,7 @@ xerj 随标准安装交付，不新增公开 Skill。Wizard 在相关工程任�
 | `I11` | Agent Map Context | 主 Agent/helper 按任务获得低 token 的实现、业务和外部知识切片 | 只读、临时、预算受控；不 BUILD/refresh/research，不替代三类 Map authority 或 Verification |
 | `I12` | Wizard Session Store | 每次激活在工作目录保存成对 bounded context/artifact，并自动清理最早有效组 | 保留最新 3 个已验证 pair；异常历史原样保留、报告警告且不阻断新任务；旧布局/Managed state 不删除；无 task id、Resume 或完成权限 |
 
-其中 I01、I10、I11 和 I12 是非注册 package；I02–I09 对应 8 个注册内部 Module。
+其中 I01、I10、I11 和 I12 是非注册 package；I02–I05 与 I07–I09 对应 7 个注册内部 Module（I06 已停用，编号不复用）。
 
 ## 关键用户场景
 
@@ -338,13 +337,13 @@ scan 不能被调用方自报绕过。仓库当前没有 restricted adapter，�
 
 ### 外部与宿主能力
 
-Chrome Access 允许根据任务复用或启动正常/隔离 Chrome，普通 click/type/hotkey/right-click 与
-任务明确要求的网页状态变化不再重复确认；下载与执行分离，zip/jar/js 等扩展名不因下载本身
-阻断。credential 原文不进入仓库或运行结果，OpenTest/AutoTest 仍禁止由浏览器启动。内部
+浏览器任务优先使用受管 Moli 的 fetch 与 CDP；明确指定的浏览器和已有登录态走已授权宿主浏览器，
+Moli 不可用或不支持目标功能时先报告原因再回退。credential 原文不进入仓库或运行结果，
+OpenTest/AutoTest 仍禁止由浏览器启动。内部
 execution adapter 对命令做参数级限制、timeout、截断、task-owned process identity、
 artifact 捕获、unknown outcome 与 redaction。宿主无 delegation 时自动单 Agent，不阻断。
 Diagram Designer 对明确绘图意图默认通过 `run_bundled_archify.py` 调用 Archify。Archify 是采用
-MIT 开源许可证的第三方图形引擎；统一 Provider Manager 按激活锁安装并核对 3.2.0 固定提交，Provider
+Apache-2.0 许可证的第三方图形引擎；统一 Provider Manager 按激活锁安装并核对 3.2.0 固定提交，Provider
 Hub 只解析受管理运行位置并调用公开命令行接口，不导入或修改上游内部实现。DiagramSpec 校验、修改
 和旧本地渲染器仅作内部检查或明确兼容工具。Archify 不注册为公开 Skill，也不进入 Mouse Skill 路由。
 

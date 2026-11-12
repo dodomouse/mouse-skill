@@ -180,6 +180,7 @@ Scope/Policy/Verification、Registry/installer、跨模块基础设施、release
 python3 scripts/validate_skills.py
 python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/sync_wizard_routing_runtime.py.source --check
+python3 scripts/source_pair_consistency.py
 python3 scripts/validate_skill_capabilities_source_adapter.py.source
 python3 scripts/build_internal_module_registry.py --check
 python3 scripts/build_skill_capability_registry_source_adapter.py.source --check

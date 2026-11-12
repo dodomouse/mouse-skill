@@ -243,7 +243,7 @@ UTF-8 source of truth 是 `scope_guard.py.source` 与 `git_scope.py.source`；�
 SafeNet-compatible 机械物化副本。Runtime Foundation 中的两份同名文件继续由
 `scripts/sync_scope_guard_runtime.py` 物化，`--check` 验证四份运行内容一致，并同步核对
 authoritative Scope 测试投影与该同步脚本自身的运行投影。Verification Gate Core 由
-Wizard routing runtime 的十项固定投影单独拥有，不在这里重复声明。
+Wizard routing runtime 的十二项固定投影单独拥有，不在这里重复声明。
 
 最低验证：
 

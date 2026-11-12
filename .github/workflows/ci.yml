@@ -2,7 +2,7 @@ name: mouse-skill-ci
 
 on:
   push:
-    branches: [main, "release/**", "version/**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

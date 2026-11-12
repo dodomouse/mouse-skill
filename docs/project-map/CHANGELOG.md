@@ -1,5 +1,14 @@
 # 工程地图变更记录
 
+## 2026-11-12：仓库精简与一致性修复（Wizard 4.38.0）
+
+- 退役路由不可达的 `wuyong-chrome-access` 内部 Module 及其两个压力场景；浏览器任务由受管 Moli 与已授权宿主浏览器承担。注册内部 Module 由 8 个减为 7 个。
+- 同步 15 对已分叉的 `.source` 成对文件，新增覆盖全部成对文件的 `source-pair-consistency-check`；两对有意不同的入口登记在 `registry/source-pair-exemptions.json`。
+- Quick 检查不再运行串行的 Provider 事务聚合自检，Full 保留；`validate-skills`、`docs-list` 与成对文件自检接入 Full。检查计划摘要、源码绑定和受保护镜像已重新签署。
+- 仓库只维护 `main`：删除 Forward Sync 工具及其自检，CI 只在 `main` 触发。删除无引用脚本、失效的会话续期自检、历史发布说明、`output/` 与 `playbooks/`。
+- 改正 Archify 的许可证（Apache-2.0）与固定版本陈述，以及 `CLAUDE.md`、`tools.md` 的过期内容；补齐结构地图中的公开 Skill 清单与版本，固定同步工具的映射数量改为实际的 11 与 12。
+- 修复 Wizard 三平台自检仍要求已迁出的 natural-prose 文件的问题，以及 `test_repository_contracts.py` 就地编译在上游快照里留下缓存文件的问题。
+
 ## 2026-11-12：移除 force push 与 PR 的永久禁令（Wizard 4.37.0）
 
 - Wizard、Router 与 Policy 改为核验 force push、PR 创建各自的当前用户明确授权；普通 push、publish 或序列化布尔值不能代替。

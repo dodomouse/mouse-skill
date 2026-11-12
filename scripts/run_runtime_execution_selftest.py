@@ -17,7 +17,7 @@ TEST = (
     / "internal-runtime"
     / "execution-adapter"
     / "selftests"
-    / "runtime_execution_boundary_cases.py"
+    / "runtime_execution_boundary_cases.py.source"
 )
 
 

@@ -19,7 +19,9 @@
 - `healthcheck_canonical_entry.py`：确定性核对固定的入口文档、CI、行为测试、测试清单与兼容调用；
   `run_healthcheck_canonical_entry_selftest.py` 是对应短测，不拥有检查计划或调度逻辑。
 - `validate_skills.py`：discoverable Skill 结构验证。
-- `validate_internal_modules.py`：8 个 lazy internal Module 结构与 Registry 验证。
+- `validate_internal_modules.py`：7 个 lazy internal Module 结构与 Registry 验证。
+- `source_pair_consistency.py`：只读核对全部已跟踪 `.source` 与其同名文件的逻辑字节一致；有意不同的
+  成对文件登记在 `registry/source-pair-exemptions.json` 并写明原因，未登记的差异直接失败。
 - `validate_skill_capabilities_source_adapter.py.source`：预载 canonical capability 库后复用既有 CLI，
   执行 schema、路径、marker 与同步验证；受保护旧 CLI 不再作为正式入口。
 - `wuyong_skill_versions.py`：公开版本 Registry 与 `VERSION` 一致性。
@@ -30,12 +32,12 @@
   Verification Runtime 只允许这个固定 `.source` 入口执行显式 `--check`，可选附加
   `--format json`；默认写模式、其他参数组合和旧受保护 builder 均拒绝。
 - `sync_wizard_routing_runtime.py.source`：负责 Route 引擎的两个运行副本、内部 Module loader、
-  Wizard Session Store、Wizard 自测、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器和对应 Windows 安装回归的十个固定投影；默认 `--check`，
+  Wizard Session Store、Wizard 自测、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器及其两份入口回归和对应 Windows 安装回归的十二个固定投影；默认 `--check`，
   维护者必须显式使用 `--write` 才会物化，且不接受外部路径。
-- `sync_protected_healthcheck_runtime.py.source`：只负责十个固定的 SafeNet 健康检查投影；Windows
+- `sync_protected_healthcheck_runtime.py.source`：只负责十一个固定的 SafeNet 健康检查投影；Windows
   原位写入并复核文件身份、属性和逻辑字节。当前进程的受控写入失败只使用本次内存中采集的原始目标字节回滚；
   已存在或异常中断留下的事务不自动信任，`--write`、只读 `--check` 与正式检查都会明确阻断并要求人工处理。
-  当前环境旧版临时目录中的同仓库事务也会被识别并阻断。正式检查执行前还会复核十个投影完全一致。
+  当前环境旧版临时目录中的同仓库事务也会被识别并阻断。正式检查执行前还会复核十一个投影完全一致。
 - `sync_skill_capabilities_source_adapter.py.source`：预载 canonical capability 库后，同步可确定生成的
   capability 字段与 source hash。
 - `run_gpt56_skill_consolidation_selftest.py`：public/internal 数量、alias、Direct 零开销和无悬空引用。
@@ -77,13 +79,14 @@
 - `skill-map.md` 由 `py -3 scripts/build_skill_map.py --write` 从公开 Skill 与内部 Module 注册表生成；
   提交前使用同一入口的 `--check` 复核，不手工修改该投影。
 - `.source` 文件是受保护生成脚本的 UTF-8 事实源；修改后必须运行对应的固定生成/同步检查，
-  不得直接改写受保护镜像，也不得用调用方路径扩张固定映射。
+  不得直接改写受保护镜像，也不得用调用方路径扩张固定映射。固定同步工具之外的成对文件由
+  `source_pair_consistency.py` 统一核对，改动任一侧后须同步另一侧。
 - 修改 `wuyong_route_engine.py.source`、`internal_module_loader.py.source`、并发激活回归、
   `verification_runtime.py.source`、`install_archify_companion.py.source` 或 Windows 安装回归后，使用
   `py -3 -X utf8 -B scripts/sync_wizard_routing_runtime.py.source --write` 物化固定运行副本，再用
   同命令的 `--check` 模式复核。该入口不处理 `run_all_checks.py`，也不是通用文件复制工具。
 - 修改健康检查编排、受保护计划适配器或其回归后，使用
-  `py -3 -X utf8 -B scripts/sync_protected_healthcheck_runtime.py.source --write` 物化十个固定投影，
+  `py -3 -X utf8 -B scripts/sync_protected_healthcheck_runtime.py.source --write` 物化十一个固定投影，
   再用 `--check` 复核；安装器只执行只读检查，不会自行物化。
 - 受保护健康检查（protected healthcheck）启动前以 sidecar 内固定的上述 SHA-256 绑定权威源码
   并在读取前后复核，同时只读解析源码内唯一的静态 AST literal，再据该 source-owned literal

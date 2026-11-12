@@ -1,78 +1,10 @@
 {
-  "internal_module_count": 8,
+  "internal_module_count": 7,
   "modules": [
-    {
-      "module_id": "wuyong-chrome-access",
-      "owner": "wuyong-task-wizard",
-      "version": "0.2",
-      "path": "wuyong-task-wizard/internal-modules/wuyong-chrome-access",
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
-      "capability": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
-      "public_discoverable": false,
-      "role": "execution-support",
-      "risk_level": "high",
-      "routes": [
-        "explicit-chrome-access"
-      ],
-      "dependencies": [],
-      "references": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/allowed-actions.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/credential-sensitive-read-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/download-policy.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/foreground-control-contract.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/platform-adapters.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/privacy-and-auth-boundary.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/readonly-worker-integration.md",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/references/wizard-integration.md"
-      ],
-      "templates": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-policy.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-access-result.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-action-plan.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-credential-inspection.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-download-manifest.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/chrome-readonly-worker-request.schema.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/templates/page-observation.md"
-      ],
-      "scripts": [
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/chrome_access.py",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/chrome_conservative_gate_selftest.py",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/linux/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/macos/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/windows/self-test.ps1",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-assisted-action-plan.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-blocked-sensitive-action.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-credential-inspection-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-download-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-page-observation.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-request.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-forbidden-inputs-ok.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-raw-token-blocked.json",
-        "wuyong-task-wizard/internal-modules/wuyong-chrome-access/selftests/sample-readonly-worker-request.json"
-      ],
-      "validation_commands": [
-        "bash wuyong-task-wizard/internal-modules/wuyong-chrome-access/scripts/self-test.sh"
-      ],
-      "when_to_load": [
-        "用户显式授权普通前台 Chrome 访问指定 URL 或 domain",
-        "任务需要使用当前 Chrome 登录态观察页面但不导出 credential 原文",
-        "任务需要在 allowed domain / allowed URL policy 下下载文件到 ARTIFACT_ROOT",
-        "任务需要把 page observation / download manifest / redacted credential metadata 交给 read-only worker"
-      ],
-      "when_not_to_load": [
-        "普通 task-wizard route 未显式请求 Chrome access",
-        "请求后台静默浏览、browser control-plane、HTTP server 或旧 Supervisor browser UI",
-        "请求导出 raw cookie、raw token、password、localStorage 或 sessionStorage 原文",
-        "请求未授权 URL / domain、默认表单提交、购买、支付、删除、发布、发消息或上传"
-      ]
-    },
     {
       "module_id": "wuyong-diagram-designer",
       "owner": "wuyong-task-wizard",
-      "version": "0.10.0",
+      "version": "0.10.1",
       "path": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
@@ -386,5 +318,5 @@
   ],
   "owner": "wuyong-task-wizard",
   "schema_version": "1.0",
-  "updated_at": "2026-08-24"
+  "updated_at": "2026-11-12"
 }

@@ -20,7 +20,6 @@ LOADER_PATH = WIZARD_ROOT / "scripts" / "internal_module_loader.py"
 LOADER_SOURCE = WIZARD_ROOT / "scripts" / "internal_module_loader.py.source"
 EXPECTED_MODULES = {
     "wuyong-artifact-provenance",
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-skill-maintenance",
@@ -29,6 +28,7 @@ EXPECTED_MODULES = {
     "wuyong-verification-gate",
 }
 REMOVED_MODULES = {
+    "wuyong-chrome-access",
     "wuyong-ci-adapter",
     "wuyong-closeout-sync",
     "wuyong-codereview",

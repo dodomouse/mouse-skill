@@ -38,7 +38,7 @@ weak_model_compatibility: best-effort
 Direct Execution 表示：
 
 - 只在内部形成必要计划，不显示、不保存，也不请求批准；
-- 创建 0 个任务编号和 0 个 artifact，包括不创建 `codex_context`、`codex_artifact` 或 runtime ledger；
+- 不创建任务编号、Managed snapshot 或 runtime ledger；每次 Wizard 激活只在工作目录的 `codex_context/wizard-sessions` 与 `codex_artifact/wizard-sessions` 保存一组 bounded Session Store 归档，保留最新 3 组，归档失败不阻断任务；
 - 连续完成仓库范围内的修改和本地验证，0 次额外确认；
 - 默认不启动 Managed Workflow、reviewer agent 或 worktree；
 - 只有真实业务歧义或实质风险边界需要用户决策时才询问。
@@ -52,7 +52,7 @@ Context。该切片只在内存/标准输出存在，不等于 Managed Task Cont
 
 ## 托管工作流（Managed Workflow）与 agent
 
-仅在显式 workflow、bounded loop 或持久化请求、跨会话恢复、多个真实独立且需要协调的 work units，或带持久化证据的有界恢复中使用 Managed Workflow。Direct Execution 保持无 artifact。
+仅在显式 workflow、bounded loop 或持久化请求、跨会话恢复、多个真实独立且需要协调的 work units，或带持久化证据的有界恢复中使用 Managed Workflow。Direct Execution 不创建 Managed state；通用 Session Store 归档不构成 Managed admission，也不提供恢复能力。
 
 并发只用于没有共享写状态或路径冲突的独立 work units。每次派发必须绑定 owned paths、dependencies、acceptance criteria、唯一 `assignment_id`，以及真实的 `runtime_agent_id` 或 `spawn_call_id`。
 
@@ -85,7 +85,7 @@ external_provider_called: false
 
 ## 仓库边界
 
-本仓库只维护根级 `wuyong-*` skill 源码，具体清单以 `wuyong-skill-versions.md` 为准。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码，也不得 vendor 第三方 skill。
+本仓库只维护根级 `wuyong-*` skill 源码，具体清单以 `wuyong-skill-versions.md` 为准。不得创建、恢复或搜索非 `wuyong-*` 本地 skill 源码。外部 Skill 的代码只能按 `CUSTOM_SKILL_SPEC.md` 的采用规则合入：以 `registry/external-skill-integrations.json` 为现役清单，放在所属 `wuyong-*` 的非发现目录，保留许可证、署名、固定提交和逐文件摘要，不成为第二个公开入口。
 
 Architecture Intelligence 使用一个根级公开 `wuyong-architecture` Skill 与 8 个按需 operation reference。Business Map、Code Map、Architecture、Workflow Runtime、Verification Gate 分别拥有业务事实、当前实现事实、目标架构意图、执行持久化和完成判定；不得互相覆盖事实源或复制生命周期。
 
@@ -120,6 +120,7 @@ python3 scripts/wuyong_skill_versions.py verify
 python3 scripts/validate_skill_capabilities_source_adapter.py.source
 python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 python3 scripts/sync_wizard_routing_runtime.py.source --check
+python3 scripts/source_pair_consistency.py
 python3 scripts/build_internal_module_registry.py --check
 python3 scripts/run_trigger_eval_selftest.py.source
 python3 scripts/run_routing_consistency_selftest.py.source
@@ -134,19 +135,11 @@ py -3 scripts/run_all_checks_protected.py --mode full --format json --summary-on
 
 存在 diff 时，在最终收口前检查其影响。完成声明必须列出实际运行的命令和结果。未运行验证时写明 `unverified`；不得把 partial、blocked、failed、waived 或缺少证据描述为 pass。
 
-## Git 与 release 策略
+## Git 策略
 
-默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。禁止 force push。
+默认不 commit、不 push。除非用户直接要求创建分支，否则不得创建分支。本仓库只维护 `main`，提交必须位于 `main`。force push 与 PR 创建分别要求当前用户明确授权。
 
 用户直接要求 commit、push 或两者，即只授权所点名的动作和范围。仅在 package 含义不清、包含未授权路径，或请求动作未获授权时再次询问。
-
-基于旧 `release/V*` 的修复在触及更高 release branch 前先运行 Forward Sync plan：
-
-```bash
-python3 scripts/wuyong_forward_sync.py plan --base <Vx.y>
-```
-
-未经明确授权，不得 checkout、cherry-pick、创建 worktree、commit 或 push 更高版本 release branch。
 
 ## 完成答复
 
@@ -157,4 +150,4 @@ python3 scripts/wuyong_forward_sync.py plan --base <Vx.y>
 - 验证命令和结果；
 - 存在时的剩余风险或 `unverified` 项。
 
-相关时说明 README 仍是 AI 第一入口、`wuyong-task-wizard` 仍是唯一公开入口，且未 vendor 第三方源码。
+相关时说明 README 仍是 AI 第一入口、`wuyong-task-wizard` 仍是唯一公开入口，且没有新增未登记的外部源码。

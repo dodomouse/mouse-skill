@@ -59,6 +59,8 @@ def run_cli(
     process = subprocess.run(
         [
             sys.executable,
+            "-X",
+            "utf8",
             str(CLI),
             command,
             "--project-root",
@@ -71,6 +73,8 @@ def run_cli(
         stderr=subprocess.PIPE,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="strict",
     )
     try:
         output = json.loads(process.stdout)
@@ -204,20 +208,36 @@ def case_module_structure_and_public_boundary() -> None:
             / "registry.json"
         ).read_text(encoding="utf-8")
     )
-    check(module_registry["internal_module_count"] == 8, "internal module count")
+    check(module_registry["internal_module_count"] == 7, "internal module count")
     task_init_rows = [
         item for item in module_registry["modules"] if item.get("module_id") == "wuyong-task-init"
     ]
     check(len(task_init_rows) == 1, "task-init registry row count")
     version_text = (REPOSITORY_ROOT / "wuyong-skill-versions.md").read_text(encoding="utf-8")
     match = re.search(r"```json\s*(\{.*?\})\s*```", version_text, re.DOTALL)
-    check(match is not None, "discoverable skill registry JSON block")
-    discoverable = json.loads(match.group(1))
-    check(discoverable["discoverable_skill_count"] == 7, "discoverable skill count")
-    check(discoverable["public_entry"] == "wuyong-task-wizard", "public entry")
+    check(match is not None, "installable skill registry JSON block")
+    installable = json.loads(match.group(1))
+    installable_rows = installable.get("skills")
+    check(isinstance(installable_rows, list), "installable skill rows")
+    installable_names = [
+        str(item.get("name") or "")
+        for item in installable_rows
+        if isinstance(item, dict)
+    ]
     check(
-        all(item["name"] != "wuyong-task-init" for item in discoverable["skills"]),
-        "task-init leaked into discoverable registry",
+        len(installable_names) == len(installable_rows)
+        and "" not in installable_names
+        and len(installable_names) == len(set(installable_names)),
+        "installable skill names are non-empty and unique",
+    )
+    check(
+        installable["installable_skill_count"] == len(installable_names),
+        "installable skill count matches canonical rows",
+    )
+    check(installable["public_entry"] == "wuyong-task-wizard", "public entry")
+    check(
+        all(item["name"] != "wuyong-task-init" for item in installable["skills"]),
+        "task-init leaked into installable registry",
     )
 
 
@@ -1185,6 +1205,8 @@ def case_scope_expansion_and_existing_target() -> None:
         unnormalized = subprocess.run(
             [
                 sys.executable,
+                "-X",
+                "utf8",
                 str(CLI),
                 "plan",
                 "--project-root",
@@ -1194,6 +1216,8 @@ def case_scope_expansion_and_existing_target() -> None:
             ],
             stdout=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="strict",
             check=False,
         )
         unnormalized_result = json.loads(unnormalized.stdout)
@@ -1619,6 +1643,8 @@ def case_schema_manifest_and_cli_failures() -> None:
         process = subprocess.run(
             [
                 sys.executable,
+                "-X",
+                "utf8",
                 str(CLI),
                 "refresh",
                 "--project-root",
@@ -1631,11 +1657,45 @@ def case_schema_manifest_and_cli_failures() -> None:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="strict",
             check=False,
         )
         check(process.returncode == 4, f"CLI parse exit is unstable: {process.returncode}")
         parsed = json.loads(process.stdout)
         check(parsed["status"] == "failed", f"CLI parse did not return failed JSON: {parsed}")
+
+
+def case_utf8_python_subprocess_protocol() -> None:
+    with tempfile.TemporaryDirectory(prefix="task-init-utf8-") as temporary:
+        root = Path(temporary) / "中文工程"
+        root.mkdir()
+        process = subprocess.run(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                "-c",
+                (
+                    "import json, pathlib, sys; "
+                    "print(json.dumps({'path': str(pathlib.Path.cwd()), 'text': '标准输出'}, "
+                    "ensure_ascii=False)); "
+                    "print('标准错误', file=sys.stderr)"
+                ),
+            ],
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="strict",
+            check=False,
+        )
+        check(process.returncode == 0, f"UTF-8 child failed: {process.stderr}")
+        payload = json.loads(process.stdout)
+        check(payload["text"] == "标准输出", "UTF-8 stdout was decoded incorrectly")
+        check("中文工程" in payload["path"], "non-ASCII child cwd was lost")
+        check(process.stderr.strip() == "标准错误", "UTF-8 stderr was decoded incorrectly")
 
 
 def case_strict_nested_schema_semantics() -> None:
@@ -2126,19 +2186,6 @@ def case_transaction_and_read_only_failure() -> None:
         check(not (root / "nested/new.txt").exists(), "transaction rollback left new file")
         check(not (root / "nested").exists(), "transaction rollback left created directory")
 
-        outside = root / "outside"
-        outside.mkdir()
-        project = root / "project"
-        project.mkdir()
-        (project / "escape").symlink_to(outside, target_is_directory=True)
-        try:
-            apply_transaction(project, {"escape/leak.txt": b"must not escape\n"})
-        except TaskInitError as exc:
-            check(exc.code == "output_path_escape", "symlink output escape reason")
-        else:
-            raise AcceptanceFailure("symlink output escape was accepted")
-        check(not (outside / "leak.txt").exists(), "transaction wrote outside project root")
-
         read_only = root / "read-only"
         read_only.mkdir()
         read_only.chmod(0o555)
@@ -2155,6 +2202,21 @@ def case_transaction_and_read_only_failure() -> None:
             check(not (read_only / "project.init-manifest.json").exists(), "read-only failure wrote manifest")
         finally:
             read_only.chmod(stat.S_IRWXU)
+
+        # Keep the Windows-optional symlink probe last: WinError 1314 must not
+        # prevent the required rollback and read-only assertions above.
+        outside = root / "outside"
+        outside.mkdir()
+        project = root / "project"
+        project.mkdir()
+        (project / "escape").symlink_to(outside, target_is_directory=True)
+        try:
+            apply_transaction(project, {"escape/leak.txt": b"must not escape\n"})
+        except TaskInitError as exc:
+            check(exc.code == "output_path_escape", "symlink output escape reason")
+        else:
+            raise AcceptanceFailure("symlink output escape was accepted")
+        check(not (outside / "leak.txt").exists(), "transaction wrote outside project root")
 
 
 def case_schema_and_partial_provider_failures() -> None:
@@ -2243,6 +2305,7 @@ CASES: list[tuple[str, Callable[[], None]]] = [
     ("domain-provider-contract", case_domain_provider_contract_and_freshness),
     ("business-map-custom-root", case_business_map_custom_root_and_bootstrap),
     ("schema-manifest-cli-failures", case_schema_manifest_and_cli_failures),
+    ("utf8-python-subprocess-protocol", case_utf8_python_subprocess_protocol),
     ("strict-nested-schema", case_strict_nested_schema_semantics),
     ("agents-managed-integrity", case_agents_outside_content_and_managed_integrity),
     ("business-map-authoritative-templates", case_business_map_authoritative_templates),
@@ -2255,8 +2318,8 @@ CASES: list[tuple[str, Callable[[], None]]] = [
 
 
 WINDOWS_SYMLINK_PRIVILEGE_CASES = {
-    "project-input-symlink-safety",
-    "transaction-read-only",
+    "project-input-symlink-safety": "project-input-symlink-safety",
+    "transaction-read-only": "transaction-output-symlink-safety",
 }
 
 
@@ -2271,13 +2334,16 @@ def is_windows_symlink_privilege_skip(name: str, exc: OSError) -> bool:
 def main() -> int:
     failures: list[str] = []
     skipped: list[str] = []
+    skipped_checks: list[str] = []
     for name, case in CASES:
         try:
             case()
         except OSError as exc:
             if is_windows_symlink_privilege_skip(name, exc):
-                skipped.append(f"{name}: Windows symlink privilege unavailable (WinError 1314)")
-                print(f"SKIP {name}: Windows symlink privilege unavailable (WinError 1314)")
+                skipped_name = WINDOWS_SYMLINK_PRIVILEGE_CASES[name]
+                skipped.append(f"{skipped_name}: Windows symlink privilege unavailable (WinError 1314)")
+                skipped_checks.append(skipped_name)
+                print(f"SKIP {skipped_name}: Windows symlink privilege unavailable (WinError 1314)")
             else:
                 failures.append(f"{name}: {type(exc).__name__}: {exc}")
                 print(f"FAIL {name}: {type(exc).__name__}: {exc}")
@@ -2288,6 +2354,18 @@ def main() -> int:
             print(f"PASS {name}")
     passed = len(CASES) - len(failures) - len(skipped)
     print(f"SUMMARY total={len(CASES)} passed={passed} failed={len(failures)} skipped={len(skipped)}")
+    print(
+        json.dumps(
+            {
+                "status": "FAIL" if failures else "PASS",
+                "skipped_checks": skipped_checks,
+                "coverage_complete": not failures and not skipped_checks,
+                "required_checks_complete": not failures,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )
     if failures:
         for failure in failures:
             print(f"- {failure}")

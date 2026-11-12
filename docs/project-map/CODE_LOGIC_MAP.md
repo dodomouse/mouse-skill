@@ -482,10 +482,11 @@ dispatcher 的 initialize/attempt/result facade。HMAC、预算、deadline、sta
 reconciliation 和 Verification 约束由这些 canonical runtime 与 Verification Gate suites 覆盖。
 验证编排分 Tier-1 Smoke、Targeted、Full。单一 canonical `CheckSpec` 集合通过平台 adapter 派生
 Windows/Linux/macOS 命令和条件，不维护三份完整静态列表；quick/full、顺序、命令、required 唯一性与
-protected projection 摘要均由同一规范校验。Quick 不嵌套完整 Scope/Verification/Task Context；Full
+protected projection 摘要均由同一规范校验。Quick 不嵌套完整 Scope/Verification/Task Context，也不运行串行的 Provider 事务聚合自检（只保留静态 Registry 检查）；Full
 保留全部 leaf 覆盖但去除 wrapper/aggregator 重跑。同一 suite 进程内，非 CPU resource class 使用
 进程全局锁，同 class 的 Git/index/process/global filesystem 检查串行；该锁不按 repo key 细分，
 也不协调外部同时启动的 suite。性能修复没有提高 outer timeout。
+`source-pair-consistency-check` 在 Quick 与 Full 中只读核对全部已跟踪 `.source` 成对文件，未登记的差异直接失败。
 并行检查完成为非 PASS 时，进度流立即输出既有 stdout/stderr 尾部，分别限制为 4000 字符并以
 JSON 转义；安静模式及成功检查不增加该输出。检查选择、调度、继续执行及最终结果判定不变。
 Architecture capability 的验证命令直接进入统一 Python 实现，由实现检测当前平台、选择兼容的
@@ -502,7 +503,7 @@ Full 的 `workflow-runtime-selftest` 先进入 `scripts/run_workflow_runtime_sel
 Windows SafeNet 路径由 `run_all_checks_protected.py` 创建仓库外字节码缓存，并把命令行（CLI）参数
 固定传给 `run_all_checks_effective_protected.py`；受保护的 `run_all_checks.py` 仍是唯一执行器、状态
 分类器和摘要生成器。外层启动器在读取生效启动器和运行镜像前，与
-`sync_protected_healthcheck_runtime.py.source` 使用共享读取、独占写入的仓库身份锁，先确认没有待处理事务且十个固定投影完全一致，
+`sync_protected_healthcheck_runtime.py.source` 使用共享读取、独占写入的仓库身份锁，先确认没有待处理事务且十一个固定投影完全一致，
 再以 sidecar 内固定的规范化换行后的
 UTF-8 整文件 SHA-256 绑定人工维护源码并在读取前后复核，同时以抽象语法树（AST）只读解析源码内
 唯一的静态投影 literal；受保护基础计划与生效计划摘要只从该 source-owned literal 取得并校验。它不导入或执行
@@ -716,7 +717,7 @@ staging；已有目标先 rename 为 backup，candidate promotion 失败时恢�
 Capability 同步、校验和 Registry 构建均先由固定 `.source` adapter 加载同一个 canonical library，
 再调用既有 CLI；正式验证只允许 adapter 的精确只读参数，旧受保护 CLI 不再是可接受的验证入口。
 Route、内部 Module loader、Verification Runtime、Verification Gate Core、并发激活回归、Archify 配套副本安装器或 Windows 安装回归的
-`.source` 变化后，维护者显式执行十项固定映射同步，再由独立进程
+`.source` 变化后，维护者显式执行十二项固定映射同步，再由独立进程
 `--check` 复核 Python 实际加载到的逻辑源码；Windows 根包装器、平台安装器与 Wizard 安装器在 external bootstrap、目标删除、
 复制、链接和配套组件安装之前重复该只读检查，漂移时零安装写入并立即失败。安装器从不自动执行
 `--write`，这条链也不扩展到受保护的健康检查运行器。

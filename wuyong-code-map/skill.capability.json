@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-05T02:35:54Z",
+    "last_synced_at": "2026-11-12T09:39:55Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -54,7 +54,7 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:64f8e0c3e4f628c6e2778f8a811a91d67e94066e190aa5d20bef7176eb8d8509",
+      "aggregate": "sha256:c273bfb8d8f83e41e03ac344e51a038e5bbaf5d06e3e4fecbfa1a089f0c19541",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:44cdc25ccc220ce837238195923678b49e946f5f81090baf69436abb34644dd9",
@@ -101,7 +101,7 @@
         "wuyong-code-map/scripts/macos/install.sh": "sha256:a36f9346756a38342fdd9f63b788de618605213a349dbef8a0f07a2741742f59",
         "wuyong-code-map/scripts/macos/self-test.sh": "sha256:6cdb6abb876f32921d41803e14b642b4ea4c9d12f80b4acbf49d7affcefc1983",
         "wuyong-code-map/scripts/project_scan_plan.py": "sha256:a06620a7039cddf3db7488f44467f3f20da46bb49354adc1b3d309f4332d034b",
-        "wuyong-code-map/scripts/project_scan_plan.py.source": "sha256:788aa88b1fbe140c4e887bd4da65c9a6ad36c7c8807122f50036b57b3d14a735",
+        "wuyong-code-map/scripts/project_scan_plan.py.source": "sha256:a06620a7039cddf3db7488f44467f3f20da46bb49354adc1b3d309f4332d034b",
         "wuyong-code-map/scripts/project_scan_result.py": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
         "wuyong-code-map/scripts/project_scan_result.py.source": "sha256:3fd2847e0049f642e913f54b304339c5cd5e027cfd32a6814cfaae818559b93e",
         "wuyong-code-map/scripts/provider_candidate_adapter.py": "sha256:7ac5fbff0c18cee6c207f213ebb3e0eba2a50258b4abcc61e4e969b3b27e3652",

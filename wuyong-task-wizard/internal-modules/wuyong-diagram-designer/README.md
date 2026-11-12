@@ -2,7 +2,7 @@
 
 由 `wuyong-task-wizard` 按绘图意图加载的通用内部图形生成与编辑模块，不是公开 Skill。
 
-新图默认由固定版本的 [Archify](https://github.com/tt-a1i/archify) Provider（外部能力提供方，MIT License）绘制和交付。`run_bundled_archify.py` 通过 Provider Hub（内部运行库）解析安装回执与受管理入口，再调用公开 Node.js 命令行入口；它不搜索全局 `PATH`。
+新图默认由固定版本的 [Archify](https://github.com/tt-a1i/archify) Provider（外部能力提供方，Apache-2.0）绘制和交付。`run_bundled_archify.py` 通过 Provider Hub（内部运行库）解析安装回执与受管理入口，再调用公开 Node.js 命令行入口；它不搜索全局 `PATH`。
 
 Archify 默认能力包括：
 

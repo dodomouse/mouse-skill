@@ -1,0 +1,13 @@
+{
+  "schema_version": "wuyong-source-pair-exemptions/v1",
+  "pairs": [
+    {
+      "source": "scripts/run_task_context_selftest.py.source",
+      "reason": "The .py twin is a compatibility entry that executes this source with runpy."
+    },
+    {
+      "source": "scripts/run_workflow_runtime_selftest.py.source",
+      "reason": "The .py twin is the platform self-test launcher; this source is the aggregate run by the check plan."
+    }
+  ]
+}

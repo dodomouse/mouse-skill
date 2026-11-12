@@ -1,6 +1,6 @@
 # Archify 受管运行与兼容边界
 
-状态：2026-10-14 当前合同。
+状态：2026-11-12 当前合同。
 
 Archify 是 Diagram Designer（绘图模块）使用的图形校验与交付引擎。它不是公开 Skill，不负责判断代码、业务或架构事实是否正确，也不拥有 Wizard 的任务生命周期。标准安装、更新、恢复和运行身份核对都由统一 Provider Manager（外部能力安装管理器）处理。
 
@@ -9,24 +9,24 @@ Archify 是 Diagram Designer（绘图模块）使用的图形校验与交付引�
 | 项目 | 当前值 |
 | --- | --- |
 | 官方仓库 | `https://github.com/tt-a1i/archify` |
-| 激活版本 | `3.1.0` |
-| 固定提交 | `1c2b42d660e4a7571813fb43839c79e3e9ca7720` |
-| Git 树 | `05a8194da98683b33b92e716fe4f34108cabd180` |
+| 激活版本 | `3.2.0` |
+| 固定提交 | `7e45f36c66de1254d5ad6ba1d878f6499ea269fd` |
+| Git 树 | `960efa12926bbe4bba96855629d72240f1c3b5c4` |
 | 运行要求 | Node.js `>=18`；标准 Provider 组合统一采用 `>=20 <25` |
-| 许可证 | MIT License（MIT 开源许可证） |
+| 许可证 | Apache-2.0；过渡前的贡献保留 MIT 授权 |
 | 适配器版本 | `1.1.0` |
 
 精确 artifact、文件数量、总字节数、依赖锁和摘要值由 `external-projects/provider-lock.json` 与 `3rd-project/archify.upstream.json` 记录。仓库内 `3rd-project/archify` 完整快照在迁移期继续保留，用于离线审计和兼容回归；标准安装不会直接把它作为新的运行来源，也不会执行上游 Skill 安装器或自更新命令。
 
 ## 安装顺序
 
-根安装器把 Archify 与 Graphify、code-review-graph、CodeGraph 放入同一 Provider 事务：
+根安装器把 Archify 与 Graphify、code-review-graph、CodeGraph、xerj、Moli 放入同一 Provider 事务：
 
 1. 在目标目录写入前检查运行时、路径预算、Catalog、Lock、兼容矩阵和事务占用情况。
 2. 下载或从受控离线缓存读取固定 Archify 归档，在事务私有目录解包并逐文件核对。
 3. 从事务目录运行 `doctor`、`validate` 和 `deliver` 小型检查。
-4. 四个必需 Provider 全部通过后，原子提交同一运行组合。
-5. 只有 Provider 正式位置再次握手成功后，才安装十个公开 Skill。
+4. 全部必需 Provider 通过后，原子提交同一运行组合。
+5. 只有 Provider 正式位置再次握手成功后，才安装公开 Skill。
 6. Skill 或最终交叉核对失败时，恢复本次事务前的 Provider 与 Skill 组合。
 
 Archify 保持兼容受管位置 `<SkillInstallRoot>/.wuyong-third-party/archify`。运行清单与安装回执保存完整版本、提交、入口、解释器和文件摘要；目录名称本身不是身份依据。
@@ -49,7 +49,7 @@ Archify 保持兼容受管位置 `<SkillInstallRoot>/.wuyong-third-party/archify
 
 - `source` 与 `manifest` 必须仍是仓库固定的旧参数值；自定义快照安装已经退役。
 - `link` 与 `copy` 只作为兼容参数保留，不再触发单 Provider 复制或链接事务。
-- 它要求四个 Provider 属于同一个已经提交的安装身份，并返回 Archify 的受管运行位置。
+- 它要求全部必需 Provider 属于同一个已经提交的安装身份，并返回 Archify 的受管运行位置。
 - 它不写入 Provider、Skill、用户配置或全局环境。
 
 因此兼容入口不会形成第二套安装、锁、回退或回执实现。旧的快照 copy/link、仓库运行时优先和 PATH 回退测试已迁移为上述兼容合同测试。
@@ -83,6 +83,6 @@ py -3 scripts/provider_manager.py activate --candidate-root <候选目录> --tar
 ## 验收与限制
 
 - `visual-check` 需要可用的 Chrome 或 Chromium；缺少浏览器时必须如实报告未验证。
-- `3.1.0` 的自动化交付以其公共 CLI 实际支持的格式为准，不能把交互查看器功能冒充命令行导出能力。
+- 当前固定版本的自动化交付以其公共 CLI 实际支持的格式为准，不能把交互查看器功能冒充命令行导出能力。
 - Windows、Linux、macOS 的工作流定义只是执行入口；只有对应远端任务实际完成后，才能把该平台记录为通过。
-- 迁移期完整快照增加约 57.1 MB 仓库占用；删除前必须再次证明网络安装、完整离线缓存、旧路径解析和失败回退均通过真实端到端测试。
+- 迁移期完整快照增加约 104 MB 仓库占用；删除前必须再次证明网络安装、完整离线缓存、旧路径解析和失败回退均通过真实端到端测试。

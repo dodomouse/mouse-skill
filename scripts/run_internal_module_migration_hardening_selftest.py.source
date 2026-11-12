@@ -20,7 +20,6 @@ from wuyong_skill_sets import (
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_REGISTRY = ROOT / "wuyong-skill-versions.md"
 INTERNAL_MODULE_SET = {
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-verification-gate",

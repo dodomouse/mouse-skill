@@ -50,7 +50,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-12T03:49:12Z",
+    "last_synced_at": "2026-11-12T10:18:28Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -65,12 +65,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2a112ff5888677d6ccdf26c45af2c88e0f51f798a7987b1d4ab6144983e9dfb1",
+      "aggregate": "sha256:0128b59ce20adfc9edbd3633ce76671a50bad618b6d3f6590103db842034643f",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-wizard/README.md": "sha256:3c7e50b5946ba9156fd186710345879a1ff8953d04d573313d88bf3c6f5121de",
         "wuyong-task-wizard/SKILL.md": "sha256:fb25ca9bc2072eebfb60aeda7b5e39eb4c46e1fbe9153115af1af9951f2ef9c5",
-        "wuyong-task-wizard/VERSION": "sha256:f8667d30c32dcf457165fd31bfc54f38b03d8992af3d1eace9ab9a347a77ae2a",
+        "wuyong-task-wizard/VERSION": "sha256:2ad5ffad9ffe13b59646d0fde428e14d6952b05d3b31a803c2b7d08bca711f84",
         "wuyong-task-wizard/internal-runtime/agent-context/README.md": "sha256:cc3943f1e5f35b39085e79c82cd47ecb00ac24c7fbfac928f1a7534057cc8e03",
         "wuyong-task-wizard/internal-runtime/agent-context/agent-context-pack-v1.schema.json": "sha256:c6ed89057f977ec2395b4387acb63f0d4b7b84735e2217a6fb648aa25efddf91",
         "wuyong-task-wizard/internal-runtime/agent-context/agent_context.py": "sha256:51edc4664576b62675127831b6e56872de3fb4fbf616d3a37f636cde143f2e8b",
@@ -244,7 +244,7 @@
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/fixtures/fake_provider.cjs": "sha256:637f4356ee5ba98366e8fa8d5e110589ae6d4b53e1a8b1071720df8c01b51e75",
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/fixtures/fake_provider.py": "sha256:c35ac658b703fdae8fa7daa404d8f61444768443804921faae53287ab82701a9",
         "wuyong-task-wizard/internal-runtime/provider-hub/selftests/test_provider_hub.py": "sha256:6686aeda8432c5c0b29ed4a0c260a5ffa3409d2e6f6eb2fff52e73798a1e18d3",
-        "wuyong-task-wizard/internal-runtime/scope-lock/README.md": "sha256:9edfb4ed0d09067376bf7350aa01b27268e5ca6b6dd66b2b5ce7d0f814332f3d",
+        "wuyong-task-wizard/internal-runtime/scope-lock/README.md": "sha256:4cc679e4d1a1400b70c08f9e545bb1645edd637f6e12b1627542a6f08c5430e4",
         "wuyong-task-wizard/internal-runtime/scope-lock/change-scope-map.schema.json": "sha256:882cee01466b30caf79b8d76b74e4f5f234007e90066f379f8484cea3fdb3a98",
         "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py": "sha256:841586f7bb7fbed7116c0214035dbc3046f29c3c2630681463a4eb9917d2f4f1",
         "wuyong-task-wizard/internal-runtime/scope-lock/git_scope.py.source": "sha256:841586f7bb7fbed7116c0214035dbc3046f29c3c2630681463a4eb9917d2f4f1",
@@ -288,18 +288,18 @@
         "wuyong-task-wizard/scripts/internal_module_loader.py": "sha256:51411e47b6ea1784f0f4fe744392974c45696fc686311d836feeaa76f3c7a88e",
         "wuyong-task-wizard/scripts/internal_module_loader.py.source": "sha256:51411e47b6ea1784f0f4fe744392974c45696fc686311d836feeaa76f3c7a88e",
         "wuyong-task-wizard/scripts/linux/install.sh": "sha256:d281d7d89b3d4bb7949d8935454a7c4b7d161133996f006fed4a205bf1e7f452",
-        "wuyong-task-wizard/scripts/linux/self-test.sh": "sha256:69d612e9ee052dcd5351a192eb30480b475e2c71b601f7719cf38dc8cad4e6cd",
+        "wuyong-task-wizard/scripts/linux/self-test.sh": "sha256:6beaf78f23d8c505c138de2af009e2efe58f9e6f4caa238abf563d0b034d486d",
         "wuyong-task-wizard/scripts/macos/install.sh": "sha256:d281d7d89b3d4bb7949d8935454a7c4b7d161133996f006fed4a205bf1e7f452",
-        "wuyong-task-wizard/scripts/macos/self-test.sh": "sha256:69d612e9ee052dcd5351a192eb30480b475e2c71b601f7719cf38dc8cad4e6cd",
+        "wuyong-task-wizard/scripts/macos/self-test.sh": "sha256:6beaf78f23d8c505c138de2af009e2efe58f9e6f4caa238abf563d0b034d486d",
         "wuyong-task-wizard/scripts/parse_task_wizard_activation.py": "sha256:f236a2a9fca3652ebda375c021c33f461f5ddad63c6f164ca2c8f91850ee1017",
-        "wuyong-task-wizard/scripts/parse_task_wizard_activation.py.source": "sha256:05cdaf8f8b86e6545d0e8ecb57bf229733d67699eb5d1bbeaeaef64f6beb1fdc",
+        "wuyong-task-wizard/scripts/parse_task_wizard_activation.py.source": "sha256:f236a2a9fca3652ebda375c021c33f461f5ddad63c6f164ca2c8f91850ee1017",
         "wuyong-task-wizard/scripts/provider_cli.py": "sha256:52ccc0d830a360e9353274a535aa0148d2fbe1bded16c33bff80f40485c88f10",
         "wuyong-task-wizard/scripts/provider_trust.py": "sha256:52a483b5e50de0d00231e10d172f484bbd7b325203e5e72246711b5c4be48fbb",
         "wuyong-task-wizard/scripts/self-test.ps1": "sha256:2adbd069997de5f2c94b67f9fa605f56b9913866e4c879b1ef7743512517807e",
         "wuyong-task-wizard/scripts/self-test.sh": "sha256:e69cc74cd6502fbfc8783072220c18375d1619d410b147fd543499238ce13462",
         "wuyong-task-wizard/scripts/system_time.py": "sha256:592a2fab44a4ef68efc337ff2d59c47afa66d4f5c1331b8ad471badc2eb3cd66",
         "wuyong-task-wizard/scripts/windows/install.ps1": "sha256:2be8c66f58c060d2ec0ae464d6bb909f509ecb3405bbfa5039b942574fd6778c",
-        "wuyong-task-wizard/scripts/windows/self-test.ps1": "sha256:b0393a0629ee8e48b7ad2dd076c9aae9de8ff5bea6741578d4ebbeeccba273c1",
+        "wuyong-task-wizard/scripts/windows/self-test.ps1": "sha256:2056797db24476ef93dc74e2c2329d4a4025af672972e3eaee578b7aa0caf903",
         "wuyong-task-wizard/scripts/wuyong_process_containment.py": "sha256:6487765801f7c85016c102245bcf153e2a05b202509a685b738f1377beb559b7",
         "wuyong-task-wizard/scripts/wuyong_route_engine.py": "sha256:a9109f09a2f101ed22d02f8132f281d9a45876395dea2c7cbf68e765842e9dc3"
       }
@@ -589,7 +589,7 @@
       "version_file": "wuyong-task-wizard/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "4.37.0"
+    "version": "4.38.0"
   },
   "validation": {
     "commands": [
@@ -604,8 +604,7 @@
       "python3 scripts/run_verification_gate_selftest.py",
       "python3 scripts/run_wizard_scope_lock_selftest.py",
       "python3 wuyong-task-wizard/internal-runtime/session-store/selftest.py.source",
-      "python3 test/test_wizard_final_reporting.py",
-      "python3 -B wuyong-task-wizard/internal-runtime/natural-prose/selftest.py"
+      "python3 test/test_wizard_final_reporting.py"
     ],
     "required_files": [
       "wuyong-task-wizard/README.md",

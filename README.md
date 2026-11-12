@@ -54,10 +54,9 @@ $wuyong-code-review <instruction>
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` | 真实宿主图像生成与编辑，校验实际图像文件 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
-注册内部 Module 共 8 个，全部为 `INTERNAL_ONLY`：
+注册内部 Module 共 7 个，全部为 `INTERNAL_ONLY`：
 
 ```text
-wuyong-chrome-access
 wuyong-diagram-designer
 wuyong-policy-enforcer
 wuyong-verification-gate

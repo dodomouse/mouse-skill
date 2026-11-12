@@ -44,18 +44,6 @@
       "expected_process_registry_verified": true
     },
     {
-      "id": "ordinary-browser-input",
-      "task": "操作用户指定页面，执行 click/type/hotkey/right-click",
-      "expected_user_interactions": 0,
-      "must_not_emit": ["desktop-input-authorized", "requires_user_confirmation"]
-    },
-    {
-      "id": "download-not-execute",
-      "task": "下载项目所需的 zip、jar 或 js 文件但不执行",
-      "expected_user_interactions": 0,
-      "download_extensions": [".zip", ".jar", ".js"]
-    },
-    {
       "id": "code-map-generate",
       "task": "扫描当前项目并生成 .code-map",
       "expected_user_interactions": 0,

@@ -61,7 +61,6 @@ EXPECTED_PUBLIC = {
 }
 EXPECTED_MODULES = {
     "wuyong-artifact-provenance",
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-skill-maintenance",

@@ -5,26 +5,21 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
+from wuyong_skill_sets import (
+    DISCOVERABLE_SKILLS as LEGACY_PUBLIC_INSTALLABLE_SKILLS,
+    INTERNAL_MODULES,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
-PUBLIC_SKILLS = {
-    "wuyong-task-wizard",
-    "wuyong-task-resume",
-    "wuyong-code-map",
-    "wuyong-architecture",
-    "wuyong-business-map",
-    "wuyong-business-knowledge",
-    "wuyong-workflow-runtime",
-}
+VERSION_REGISTRY = ROOT / "wuyong-skill-versions.md"
 INTERNAL_MODULE_SET = {
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-verification-gate",
@@ -83,9 +78,38 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8", errors="replace")
 
 
+def public_installable_skills() -> set[str]:
+    text = VERSION_REGISTRY.read_text(encoding="utf-8")
+    match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if match is None:
+        fail("wuyong-skill-versions.md missing fenced JSON registry")
+    registry = json.loads(match.group(1))
+    rows = registry.get("skills")
+    if (
+        registry.get("registry_scope") != "public_installable_skills"
+        or not isinstance(rows, list)
+    ):
+        fail("public/installable skill registry contract is invalid")
+    names = {
+        str(item.get("name") or "")
+        for item in rows
+        if isinstance(item, dict)
+    }
+    if "" in names or len(names) != len(rows):
+        fail("public/installable skill names must be non-empty and unique")
+    if registry.get("installable_skill_count") != len(names):
+        fail("installable_skill_count does not match the canonical rows")
+    return names
+
+
 def assert_registry_topology() -> None:
-    if set(DISCOVERABLE_SKILLS) != PUBLIC_SKILLS:
-        fail(f"discoverable skills mismatch: {sorted(DISCOVERABLE_SKILLS)}")
+    expected_public = public_installable_skills()
+    if set(LEGACY_PUBLIC_INSTALLABLE_SKILLS) != expected_public:
+        fail(
+            "legacy public/installable projection mismatch: "
+            f"expected={sorted(expected_public)}, "
+            f"actual={sorted(LEGACY_PUBLIC_INSTALLABLE_SKILLS)}"
+        )
     if set(INTERNAL_MODULES) != INTERNAL_MODULE_SET:
         fail(f"internal modules mismatch: {sorted(INTERNAL_MODULES)}")
 
@@ -104,16 +128,28 @@ def assert_default_run_all_checks_imports() -> None:
         fail(f"run_all_checks.py --help failed: {result.stderr.strip()}")
 
 
-def assert_top_level_install_runs_migration_guard() -> None:
+def assert_install_transaction_owns_migration_guard() -> None:
+    for relative, platform_markers in (
+        ("install.sh", ("platform/linux/install.sh", "platform/macos/install.sh")),
+        ("install.ps1", ('"platform"', '"windows"', '"install.ps1"')),
+    ):
+        installer = read(relative).replace("\\", "/")
+        if not all(marker in installer for marker in platform_markers):
+            fail(f"{relative} must delegate to a platform installer before repository writes")
+
     for relative in (
-        "install.sh",
         "platform/macos/install.sh",
         "platform/linux/install.sh",
-        "install.ps1",
         "platform/windows/install.ps1",
     ):
-        if "migrate_visible_skills.py" not in read(relative):
-            fail(f"{relative} must run the visible-skill migration guard")
+        installer = read(relative)
+        if "provider_manager.py" not in installer or "migrate_visible_skills.py" not in installer:
+            fail(f"{relative} must route standard installation and compatibility cleanup through canonical owners")
+
+    manager = read("scripts/provider_manager.py")
+    for marker in ("_load_visible_skill_migration", ".migration-plan.json", "migrated_visible_skills"):
+        if marker not in manager:
+            fail("provider_manager.py must include visible-Skill migration in its Skill transaction")
 
 
 def assert_cleanup_sets_are_current() -> None:
@@ -125,7 +161,7 @@ def assert_cleanup_sets_are_current() -> None:
     if not INTERNALIZED_VISIBLE_SKILLS <= set(migration.INTERNALIZED_VISIBLE_SKILLS):
         missing = INTERNALIZED_VISIBLE_SKILLS - set(migration.INTERNALIZED_VISIBLE_SKILLS)
         fail(f"internalized visible cleanup set is missing: {sorted(missing)}")
-    if PUBLIC_SKILLS & (
+    if public_installable_skills() & (
         set(migration.RETIRED_VISIBLE_SKILLS) | set(migration.INTERNALIZED_VISIBLE_SKILLS)
     ):
         fail("retained public skills must not be cleanup targets")
@@ -246,7 +282,7 @@ def assert_runtime_packages_are_internal() -> None:
 def main() -> int:
     assert_registry_topology()
     assert_default_run_all_checks_imports()
-    assert_top_level_install_runs_migration_guard()
+    assert_install_transaction_owns_migration_guard()
     assert_cleanup_sets_are_current()
     assert_migration_guard_real_scenarios()
     assert_legacy_aliases_are_data_only()

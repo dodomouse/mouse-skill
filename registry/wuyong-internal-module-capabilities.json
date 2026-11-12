@@ -1,36 +1,6 @@
 {
   "modules": [
     {
-      "capability_path": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/module.capability.json",
-      "dependencies": [],
-      "entry": "wuyong-task-wizard/internal-modules/wuyong-chrome-access/MODULE.md",
-      "governance": {
-        "behavior_delta": {
-          "evidence": [],
-          "measurement_status": "not_measured"
-        },
-        "deterministic_value": "high",
-        "native_capability_overlap": "low"
-      },
-      "invocation": {
-        "internal_only": true,
-        "model_discoverable": false,
-        "user_entry": false
-      },
-      "module_id": "wuyong-chrome-access",
-      "owner": "wuyong-task-wizard",
-      "public_discoverable": false,
-      "risk_level": "high",
-      "role": "execution-support",
-      "routes": [
-        "explicit-chrome-access"
-      ],
-      "version": "0.2",
-      "wizard_branches": [
-        "explicit-chrome-access"
-      ]
-    },
-    {
       "capability_path": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/module.capability.json",
       "dependencies": [],
       "entry": "wuyong-task-wizard/internal-modules/wuyong-diagram-designer/MODULE.md",
@@ -58,7 +28,7 @@
         "DRAW_BEHAVIOR",
         "DRAW_ARCHITECTURE_DELTA"
       ],
-      "version": "0.10.0",
+      "version": "0.10.1",
       "wizard_branches": [
         "diagram",
         "DRAW_ARCHITECTURE",
@@ -263,7 +233,7 @@
       ]
     }
   ],
-  "modules_count": 8,
+  "modules_count": 7,
   "schema_version": "1.0",
   "source_of_truth": {
     "registry": "wuyong-task-wizard/internal-modules/registry.json"

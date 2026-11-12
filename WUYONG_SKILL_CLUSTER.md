@@ -60,7 +60,6 @@ Only `model_discoverable=true` descriptions pay catalog context cost; user-only 
 
 | Capability | Invocation | Role |
 | --- | --- | --- |
-| `wuyong-chrome-access` | `INTERNAL_ONLY` | `execution-support` |
 | `wuyong-diagram-designer` | `INTERNAL_ONLY` | `communication-artifact` |
 | `wuyong-policy-enforcer` | `INTERNAL_ONLY` | `internal-support` |
 | `wuyong-verification-gate` | `INTERNAL_ONLY` | `internal-support` |

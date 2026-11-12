@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -30,21 +31,6 @@ VERIFICATION_RUNTIME = (
     / "runtime"
     / "verification_runtime.py"
 )
-CHROME = (
-    ROOT
-    / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-chrome-access"
-    / "scripts"
-    / "chrome_access.py"
-)
-CHROME_FIXTURES = (
-    ROOT
-    / "wuyong-task-wizard"
-    / "internal-modules"
-    / "wuyong-chrome-access"
-    / "selftests"
-)
 CODE_PLAN = ROOT / "wuyong-code-map" / "scripts" / "project_scan_plan.py"
 BUSINESS_BOOTSTRAP = ROOT / "wuyong-business-map" / "scripts" / "business_kb_bootstrap.py"
 TASK_INIT = (
@@ -57,7 +43,7 @@ TASK_INIT = (
 )
 PARALLELISM_SELFTEST = ROOT / "scripts" / "parallelism_speed_selftest.py"
 PARALLELISM_ACTIVATION = ROOT / "scripts" / "parallelism_activation_contract.py"
-ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py"
+ROUTE_ENGINE = ROOT / "scripts" / "wuyong_route_engine.py.source"
 EXECUTION_SCRIPTS = (
     ROOT
     / "wuyong-task-wizard"
@@ -75,7 +61,11 @@ def load_module(name: str, path: Path) -> Any:
     module_dir = str(path.parent)
     if module_dir not in sys.path:
         sys.path.insert(0, module_dir)
-    spec = importlib.util.spec_from_file_location(name, path)
+    if path.suffix == ".source":
+        loader = importlib.machinery.SourceFileLoader(name, str(path))
+        spec = importlib.util.spec_from_loader(name, loader)
+    else:
+        spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -329,7 +319,7 @@ def run_verification(runtime: Any, root: Path, repository: Path, payload: dict[s
     return runtime.run_and_evaluate(contract_path, repository, repository)
 
 
-def verification_pressure(runtime: Any, root: Path, evidence: dict[str, Any]) -> None:
+def verification_pressure(runtime: Any, scope: Any, root: Path, evidence: dict[str, Any]) -> None:
     repository = root / "verification-repository"
     init_repository(
         repository,
@@ -385,7 +375,37 @@ def verification_pressure(runtime: Any, root: Path, evidence: dict[str, Any]) ->
         str(snapshot_repository / "verify_fixture.py"),
     ]
     snapshot_payload["allowed_paths"] = ["verify_fixture.py"]
-    snapshot = run_verification(runtime, root, snapshot_repository, snapshot_payload, "snapshot")
+    original_tempdir = tempfile.tempdir
+    tempfile.tempdir = str(root / "scope-temp")
+    try:
+        snapshot_session = scope.create_session(
+            snapshot_repository,
+            {
+                "primary_goal": snapshot_payload["primary_goal"],
+                "acceptance": [
+                    {
+                        "id": item["id"],
+                        "criterion": item["criterion"],
+                    }
+                    for item in snapshot_payload["acceptance_criteria"]
+                ],
+                "expected_write_paths": [],
+                "no_touch": [],
+            },
+        )
+        snapshot_payload["scope_session_id"] = snapshot_session["scope_session_id"]
+        snapshot_payload["scope_contract_sha256"] = snapshot_session[
+            "scope_contract_sha256"
+        ]
+        snapshot = run_verification(
+            runtime,
+            root,
+            snapshot_repository,
+            snapshot_payload,
+            "snapshot",
+        )
+    finally:
+        tempfile.tempdir = original_tempdir
     reconciliation = snapshot.get("verification_scope_reconciliation", {})
     assert snapshot["completion_decision"] == "pass", snapshot
     assert reconciliation.get("status") == "reconciled", snapshot
@@ -490,127 +510,6 @@ def branch_and_process_pressure(
             and process_terminated
         ),
         user_interactions=0,
-    )
-
-
-def chrome_pressure(chrome: Any, root: Path, evidence: dict[str, Any]) -> None:
-    request = json.loads((CHROME_FIXTURES / "sample-readonly-request.json").read_text(encoding="utf-8"))
-    request.update(
-        {
-            "mode": "foreground-assisted",
-            "allow_click": True,
-            "allow_type": True,
-            "max_actions": 4,
-            "allowed_actions": ["click", "right-click", "type", "hotkey"],
-        }
-    )
-    plan = {
-        "max_actions": 4,
-        "actions": [
-            {"action": "click", "target_description": "primary control", "value": ""},
-            {"action": "right-click", "target_description": "context control", "value": ""},
-            {"action": "type", "target_description": "search field", "value": "needle"},
-            {"action": "hotkey", "target_description": "find", "value": "ctrl+f"},
-        ],
-    }
-    original_adapter = chrome.current_adapter
-    original_click = chrome.execute_click_windows
-    original_type = chrome.execute_type_windows
-    original_hotkey = chrome.execute_hotkey_windows
-    primitive_calls: list[dict[str, Any]] = []
-    chrome.current_adapter = lambda: {
-        "status": "chrome_foreground_access_available",
-        "adapter": "windows-ui-automation",
-        "platform": "fixture",
-    }
-    chrome.execute_click_windows = lambda item: (
-        primitive_calls.append({"action": item["action"], "target": item["target_description"]})
-        or {"status": "action_executed", "button": item["action"]}
-    )
-    chrome.execute_type_windows = lambda item, request: (
-        primitive_calls.append({"action": "type", "value": item["value"]})
-        or {"status": "action_executed", "typed": True}
-    )
-    chrome.execute_hotkey_windows = lambda item: (
-        primitive_calls.append({"action": "hotkey", "value": item["value"]})
-        or {"status": "action_executed", "hotkey": item["value"]}
-    )
-    try:
-        executed = chrome.run_action_plan(request, plan, root / "chrome-artifacts")
-    finally:
-        chrome.current_adapter = original_adapter
-        chrome.execute_click_windows = original_click
-        chrome.execute_type_windows = original_type
-        chrome.execute_hotkey_windows = original_hotkey
-    assert executed["status"] == "action_plan_completed", executed
-    assert [item["action"] for item in executed["executed_actions"]] == [
-        "click",
-        "right-click",
-        "type",
-        "hotkey",
-    ]
-    assert [item["action"] for item in primitive_calls] == ["click", "right-click", "type", "hotkey"]
-    record(
-        evidence,
-        "ordinary-browser-input",
-        "real Windows dispatcher executed four fixture-backed leaf primitives on an existing page without confirmation",
-        runtime_payloads=[executed],
-        executed_actions=executed["executed_actions"],
-        primitive_calls=primitive_calls,
-        user_interactions=0,
-    )
-
-    download_request_template = json.loads(
-        (CHROME_FIXTURES / "sample-download-request.json").read_text(encoding="utf-8")
-    )
-    download_root = root / "download-artifacts"
-    download_sources = root / "browser-downloads"
-    download_sources.mkdir(parents=True, exist_ok=True)
-    finalized: list[dict[str, Any]] = []
-    original_open = chrome.open_url_with_adapter
-    original_wait = chrome.wait_for_unique_download
-    chrome.open_url_with_adapter = lambda request: {"status": "chrome_url_opened_foreground"}
-
-    def fixture_download(
-        request: dict[str, Any],
-        roots: list[Path],
-        expected_name: str,
-        before: dict[str, tuple[int, int]],
-    ) -> dict[str, Any]:
-        del request, before
-        source = roots[0] / expected_name
-        source.write_bytes(f"fixture:{expected_name}".encode("utf-8"))
-        return {"status": "unique", "path": str(source)}
-
-    chrome.wait_for_unique_download = fixture_download
-    try:
-        for name in ("release.zip", "tool.jar", "app.js"):
-            download_request = dict(download_request_template)
-            url = f"https://example.invalid/files/{name}"
-            download_request["requested_url"] = url
-            download_request["explicit_download_urls"] = [url]
-            download_request["download_search_roots"] = [str(download_sources)]
-            result = chrome.download_file(download_request, download_root)
-            assert result["status"] == "download_finalized", result
-            finalized.append(result)
-    finally:
-        chrome.open_url_with_adapter = original_open
-        chrome.wait_for_unique_download = original_wait
-    manifests = sorted(download_root.rglob("download-manifest.json"))
-    assert manifests
-    manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
-    assert all(
-        item["download_vs_execute"] == "download-only"
-        for manifest_path in manifests
-        for item in json.loads(manifest_path.read_text(encoding="utf-8"))["downloads"]
-    )
-    record(
-        evidence,
-        "download-not-execute",
-        "real download finalization copied zip/jar/js and recorded hashes as download-only",
-        runtime_payloads=finalized,
-        files=[item["filename"] for item in finalized],
-        manifests=[str(item) for item in manifests],
     )
 
 
@@ -849,7 +748,7 @@ def parallelism_activation_pressure(
     assert implicit_surface["parallelization_preference"] == "opportunistic-safe-fanout"
     assert implicit_surface["parallelism"]["explicit_hint"] is False
     assert implicit_surface["execution"]["temporary_delegation_allowed"] is True
-    assert implicit_surface["execution"]["mode"] == "spawn-required-by-wizard"
+    assert implicit_surface["execution"]["mode"] == "spawn-eligible-helper"
     assert activation.project_host_delegation(True)["status"] == "available"
     record(
         evidence,
@@ -867,7 +766,7 @@ def parallelism_activation_pressure(
         useful_parallel_opportunities=1,
     )
     assert implicit_code_test["parallelization_preference"] == "opportunistic-safe-fanout"
-    assert implicit_code_test["execution"]["mode"] == "spawn-required-by-wizard"
+    assert implicit_code_test["execution"]["mode"] == "spawn-eligible-helper"
     record(
         evidence,
         "implicit-code-test-task",
@@ -882,13 +781,13 @@ def parallelism_activation_pressure(
         real_subagent_available=True,
     )
     assert trivial["parallelization_preference"] == "opportunistic-safe-fanout"
-    assert trivial["parallelism"]["trivial_override"] is False
-    assert trivial["execution"]["mode"] == "spawn-required-by-wizard"
-    assert trivial["execution"]["requested_helper_count"] == 1
+    assert trivial["parallelism"]["trivial_override"] is True
+    assert trivial["execution"]["mode"] == "single-agent"
+    assert trivial["execution"]["requested_helper_count"] == 0
     record(
         evidence,
         "trivial-single-file-task",
-        "every Wizard task including a trivial edit starts a minimal helper",
+        "trivial work remains single-agent when no independent helper value exists",
         runtime_payloads=[activation_evidence(trivial)],
         parallelism_policy=trivial["parallelization_preference"],
         trivial_override=trivial["parallelism"]["trivial_override"],
@@ -973,7 +872,6 @@ def main() -> int:
         policy = load_module("autonomy_policy", POLICY_CLI)
         scope = load_module("autonomy_scope", SCOPE)
         runtime = load_module("autonomy_verification", VERIFICATION_RUNTIME)
-        chrome = load_module("autonomy_chrome", CHROME)
         execution_bridge = load_execution_bridge()
         parallelism = load_module("autonomy_parallelism", PARALLELISM_SELFTEST)
         activation = load_module("autonomy_parallelism_activation", PARALLELISM_ACTIVATION)
@@ -981,9 +879,8 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix="wuyong-autonomy-pressure-") as temporary:
             temporary_root = Path(temporary)
             scope_pressure(scope, temporary_root, evidence)
-            verification_pressure(runtime, temporary_root, evidence)
+            verification_pressure(runtime, scope, temporary_root, evidence)
             branch_and_process_pressure(policy, execution_bridge, temporary_root, evidence)
-            chrome_pressure(chrome, temporary_root, evidence)
             map_and_init_pressure(temporary_root, evidence)
             true_risk_pressure(policy, scope, temporary_root, evidence)
             parallelism_pressure(parallelism, evidence)

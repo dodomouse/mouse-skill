@@ -23,7 +23,6 @@ DIRECT_ROUTES = (
 )
 MANAGED_ONLY = {"wuyong-task-context"}
 EXPLICIT_ONLY = {
-    "wuyong-chrome-access",
     "wuyong-diagram-designer",
     "wuyong-policy-enforcer",
     "wuyong-skill-maintenance",
@@ -71,7 +70,6 @@ def run_selftest() -> dict[str, Any]:
         )
 
     explicit_expectations = {
-        "explicit-chrome-access": {"wuyong-chrome-access"},
         "diagram": {"wuyong-diagram-designer"},
         "high-risk-policy": {"wuyong-policy-enforcer"},
         "skill-maintenance": {"wuyong-skill-maintenance"},

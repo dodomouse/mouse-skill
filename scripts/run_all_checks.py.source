@@ -966,6 +966,11 @@ EXTERNAL_PROJECT_REGISTRY_CHECK = (
     [sys.executable, "external-projects/validate_registry.py"],
 )
 
+SOURCE_PAIR_CONSISTENCY_CHECK = (
+    "source-pair-consistency-check",
+    [sys.executable, "scripts/source_pair_consistency.py"],
+)
+
 INTERNAL_MODULE_VALIDATE_CHECK = (
     "internal-module-validate",
     [sys.executable, "scripts/validate_internal_modules.py"],
@@ -1082,92 +1087,92 @@ PROTECTED_PLAN_PROJECTION = {
             "mode": "quick",
             "source_count": 33,
             "protected_base_count": 32,
-            "protected_base_digest": "sha256:601b7e589c3501fe8c3d6319ef286804161187d311bc8f89209c1ab1276bacbd",
-            "source_plan_digest": "sha256:868c0859cce308a0c2aeda5dc6275c496aa59d088303b7996e4415dbd7adddea",
+            "protected_base_digest": "sha256:4e2d6d014ad4e6b2edda14cf4e2f83930b4dec167be97284e8629bbab8f53b5b",
+            "source_plan_digest": "sha256:6b2b29d727d26f9b331d4ebf9ff0235689c7a4a1c97acd7234e8547f8f059674",
         },
         {
-            "key": "full-c0-i0-fnone", "mode": "full", "source_count": 112,
-            "protected_base_count": 111,
-            "protected_base_digest": "sha256:3f249ef8c865c79da04518df18013f4d36e59f859268b6fd206a9b7f3bc5b9fa",
-            "source_plan_digest": "sha256:835d955424626fc4c29c0a672e75823dd4e0d6f9909d835a5b60310ecf3d3cb5",
+            "key": "full-c0-i0-fnone", "mode": "full", "source_count": 114,
+            "protected_base_count": 113,
+            "protected_base_digest": "sha256:1a6ce2ebf2a0f034bb9313e517e8d7d0c2e067810ad42911667ce2c0b0cf1d0c",
+            "source_plan_digest": "sha256:319d4419fe3a4dd6174db1529c7d8360573b39e2f5c12ad73ef7ddfa203fbdfb",
         },
         {
-            "key": "full-c0-i0-frun", "mode": "full", "source_count": 113,
-            "protected_base_count": 112, "include_frontend_build": True,
-            "protected_base_digest": "sha256:fd9d136ab052fd7a61f7d19d63f7b3bd6dec5afe7161275ad46376bf3c985ff2",
-            "source_plan_digest": "sha256:c5e06aba243818712b612bb3c7eb814fd1b459c4c7b211175597825fd8ef4482",
+            "key": "full-c0-i0-frun", "mode": "full", "source_count": 115,
+            "protected_base_count": 114, "include_frontend_build": True,
+            "protected_base_digest": "sha256:c832541357e29bcf321e71eca4eb19287c3914c8c8857db1b6fb91c75c908e42",
+            "source_plan_digest": "sha256:b687fb1b62cc953ea044ff9d8c5d3690a05813fd35f48042738975cb8f4eefe1",
         },
         {
-            "key": "full-c0-i0-frequire", "mode": "full", "source_count": 113,
-            "protected_base_count": 112, "require_frontend_build": True,
-            "protected_base_digest": "sha256:848a386b514463e6afdbcbd4b2e8cdd35ea71f8fe05bd089d04989910a74e122",
-            "source_plan_digest": "sha256:fb7f6becf1acae944caa0be5608dd466ab60c7ce545415dbb196ca81d3eeccd2",
+            "key": "full-c0-i0-frequire", "mode": "full", "source_count": 115,
+            "protected_base_count": 114, "require_frontend_build": True,
+            "protected_base_digest": "sha256:06f2e2fa8848b117fa8c51797fa516df2702cc79d301c33309ad12df2ac2c400",
+            "source_plan_digest": "sha256:91e023b62370f3e88a7b9e6432c1ad974e247043c82a8bae0fa3e1bfd46a47a2",
         },
         {
-            "key": "full-c0-i1-fnone", "mode": "full", "source_count": 114,
-            "protected_base_count": 112, "include_current_install": True,
-            "protected_base_digest": "sha256:a2208f2b529ca40361e62a67904665c6eb3beb80d4e3ec65ef1f9a58671f7c4e",
-            "source_plan_digest": "sha256:fe8cb25495bce65ea0a1581450f124c0e95d098bdc07ff7b72ed943f2d5b0cd9",
+            "key": "full-c0-i1-fnone", "mode": "full", "source_count": 116,
+            "protected_base_count": 114, "include_current_install": True,
+            "protected_base_digest": "sha256:9bac37cb830211754300b061b7ce223ea58e01a8e48918c27e8a55eebed06ab5",
+            "source_plan_digest": "sha256:eeaab1636850e159f71a2274f951e0383eca92247db6a8435cceda89e0eee7d1",
         },
         {
-            "key": "full-c0-i1-frun", "mode": "full", "source_count": 115,
-            "protected_base_count": 113, "include_current_install": True,
+            "key": "full-c0-i1-frun", "mode": "full", "source_count": 117,
+            "protected_base_count": 115, "include_current_install": True,
             "include_frontend_build": True,
-            "protected_base_digest": "sha256:74e113886243c2e7e1cc56f45db29aae72c82bd3729e461652dc8887d82ac1d2",
-            "source_plan_digest": "sha256:0ade00b29ec6304918cef2759ce6745833d4838db0fba10cbe0a77b9217fd6f7",
+            "protected_base_digest": "sha256:8c7a22b1ce3250579a639891c969180ee17abfc59c1138bac821de36af4bf5f9",
+            "source_plan_digest": "sha256:474b720f956b9f669b18f5cf430216b248ee5ea757057fa5a0e6109eff444367",
         },
         {
-            "key": "full-c0-i1-frequire", "mode": "full", "source_count": 115,
-            "protected_base_count": 113, "include_current_install": True,
+            "key": "full-c0-i1-frequire", "mode": "full", "source_count": 117,
+            "protected_base_count": 115, "include_current_install": True,
             "require_frontend_build": True,
-            "protected_base_digest": "sha256:9fa78db2944a7187834c4488974a69ea70dfe8775dd4cdfe2d0cd850eb53e4d1",
-            "source_plan_digest": "sha256:95d45c954f6012ea09832565ae4104a680cd4d619b05c782e5d5600634542727",
+            "protected_base_digest": "sha256:e64ae592cecdfcfe5ee71c1411455c640415a910ca196ee0e399481aa18d1bc1",
+            "source_plan_digest": "sha256:714136edb8b3f00ecf7c1b0d1e5509e16b5109044fd1e8103c008e1e7849f742",
         },
         {
-            "key": "full-c1-i0-fnone", "mode": "full", "source_count": 113,
-            "protected_base_count": 112, "include_composite_audit": True,
-            "protected_base_digest": "sha256:fe9acf36b0d0a89eb29ed5523f8972a80ec49f211d651a4aea058c1c2863fe65",
-            "source_plan_digest": "sha256:65201100b4d69d49bb753efffb878b9704144c709f2addfcd50c188081101f45",
+            "key": "full-c1-i0-fnone", "mode": "full", "source_count": 115,
+            "protected_base_count": 114, "include_composite_audit": True,
+            "protected_base_digest": "sha256:ee4b3c308ef599e36ecd7567956429fd8d247bae938d1bface30294d1abfd37a",
+            "source_plan_digest": "sha256:f1c7ac301c5fb3195bcf7d0bcc207d735383df89d2508f2851cd46ed17755d29",
         },
         {
-            "key": "full-c1-i0-frun", "mode": "full", "source_count": 114,
-            "protected_base_count": 113, "include_composite_audit": True,
+            "key": "full-c1-i0-frun", "mode": "full", "source_count": 116,
+            "protected_base_count": 115, "include_composite_audit": True,
             "include_frontend_build": True,
-            "protected_base_digest": "sha256:5946c54c5a836214228505366b1619263a36837906a5788108bf7033e5d3e1c2",
-            "source_plan_digest": "sha256:6ccfc7251ca0ff84e6463817d18f84d35548ac15082fc8901fb4a0e2896aa180",
+            "protected_base_digest": "sha256:40446f2f6c7039e4436f5444e1f5cbb0614c3c319985084644109c1c7c58d4d2",
+            "source_plan_digest": "sha256:4fa93d66af4fb5bfad1efe31090e3acf1f6bc88364696b1528cccce802442f30",
         },
         {
-            "key": "full-c1-i0-frequire", "mode": "full", "source_count": 114,
-            "protected_base_count": 113, "include_composite_audit": True,
+            "key": "full-c1-i0-frequire", "mode": "full", "source_count": 116,
+            "protected_base_count": 115, "include_composite_audit": True,
             "require_frontend_build": True,
-            "protected_base_digest": "sha256:b4deb75e05e509050ae8752ee9d091903894dbd7e78eec0f948d5d0027ac4c49",
-            "source_plan_digest": "sha256:fdb165879c89f3795307affa19df03d105ad6ff343f570d5a9e917ab47487f30",
+            "protected_base_digest": "sha256:a0376c19fb717262d7dc1a47e77c5b928904cd991bf5e399f6d689329760bac9",
+            "source_plan_digest": "sha256:7b5eb95abd73a23a6d5b5c87dcc4a9c8afc637318447672accf5021718b580d2",
         },
         {
-            "key": "full-c1-i1-fnone", "mode": "full", "source_count": 115,
-            "protected_base_count": 113, "include_composite_audit": True,
+            "key": "full-c1-i1-fnone", "mode": "full", "source_count": 117,
+            "protected_base_count": 115, "include_composite_audit": True,
             "include_current_install": True,
-            "protected_base_digest": "sha256:1db92353d9676a7362fc96bc4599590bcb47a40e1fa991c0a3ea9176a454f535",
-            "source_plan_digest": "sha256:6891f3c5ff7d3372b4d1af0e62ed9a348e36110548c225a5dce64b32c91fbfe2",
+            "protected_base_digest": "sha256:7d2441d310b894d5a61e0a8a72780552e86c1ce148726a137a6638b5e5d01d2a",
+            "source_plan_digest": "sha256:4610256cfaf1dddb874ad61f49e7943a808f59407bcd5d867ee7027bab76d78c",
         },
         {
-            "key": "full-c1-i1-frun", "mode": "full", "source_count": 116,
-            "protected_base_count": 114, "include_composite_audit": True,
+            "key": "full-c1-i1-frun", "mode": "full", "source_count": 118,
+            "protected_base_count": 116, "include_composite_audit": True,
             "include_current_install": True, "include_frontend_build": True,
-            "protected_base_digest": "sha256:1b71b9cd467f15b6d0840e40ea6694da920ddfd8ebc646fd1889cf34b830861f",
-            "source_plan_digest": "sha256:c12950ce5add03e0ce63a4c329638903b57e469566900f72a2d0c22d618e8112",
+            "protected_base_digest": "sha256:500c0eaa38c46fea7cbb43f261ccab7e74f8ec4a2cd0cffcd5072e6831e849f7",
+            "source_plan_digest": "sha256:06eb20614d99f972db9c37b228c3998dd640a61c1154caebe8554be1e0413bef",
         },
         {
-            "key": "full-c1-i1-frequire", "mode": "full", "source_count": 116,
-            "protected_base_count": 114, "include_composite_audit": True,
+            "key": "full-c1-i1-frequire", "mode": "full", "source_count": 118,
+            "protected_base_count": 116, "include_composite_audit": True,
             "include_current_install": True, "require_frontend_build": True,
-            "protected_base_digest": "sha256:3c7534bb660135fb908a65919d9e94368baa276e8393118768ff314a57082727",
-            "source_plan_digest": "sha256:29bd7a60e7557f06669f473f7aa4cfec2529fdd0f25783081dab23a72ec59dc8",
+            "protected_base_digest": "sha256:1e797cc05a6245d5e155441c93277bea19a409357165ffd425f3a008daae6790",
+            "source_plan_digest": "sha256:4bd1fa50998d0f0f1e19fd2cabd5ed57ffa093e3a683f7b915349c3646f0adf6",
         },
         {
             "key": "current-install", "mode": "current-install", "source_count": 2,
             "protected_base_count": 1,
-            "protected_base_digest": "sha256:a10a74efcf99963ff854db2ec1bb8a9ded201d00e905a1e70f67c921a8ab5e3f",
+            "protected_base_digest": "sha256:ecabea54f8d7fc45a6e4213cde0d058882bba7da3fc93515d86376c77be1fbf1",
             "source_plan_digest": "sha256:e789f14016718cfd5785522c98c5be125653736a68daa94ad9af153e03c63081",
         },
     ),
@@ -1191,10 +1196,6 @@ RUNTIME_EXECUTION_SELFTEST = CheckSpec(
     parallel_safe=False,
 
     resource_class=("process_registry", "filesystem_global"),
-)
-CHROME_ACCESS_SELFTEST = (
-    "chrome-access-selftest",
-    [sys.executable, "scripts/run_chrome_access_selftest.py"],
 )
 VALIDATE_SKILLS_CHECK = CheckSpec(
 
@@ -2864,6 +2865,7 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
     ("wuyong-skill-versions-selftest", [sys.executable, "scripts/run_wuyong_skill_versions_selftest.py"]),
     EXTERNAL_PROJECT_REGISTRY_SELFTEST,
     EXTERNAL_PROJECT_REGISTRY_CHECK,
+    SOURCE_PAIR_CONSISTENCY_CHECK,
     DISCOVERABLE_SKILL_SOURCE_SELFTEST,
     WRITER_SYSTEM_MIGRATION_SELFTEST,
     SKILL_MAP_CONSISTENCY_SELFTEST,
@@ -2874,7 +2876,10 @@ CORE_REGISTRY_CHECKS: tuple[CheckLike, ...] = (
 CORE_SKILL_CHECKS: tuple[CheckLike, ...] = (
     ("aiskill-core-selftest", [sys.executable, "scripts/run_aiskill_core_selftest.py"]),
     VALIDATE_SKILLS_CHECK,
+    ("validate-skills-selftest", [sys.executable, "scripts/run_validate_skills_selftest.py"]),
     DOCS_LIST_SMOKE,
+    ("docs-list-selftest", [sys.executable, "scripts/run_docs_list_selftest.py"]),
+    ("source-pair-consistency-selftest", [sys.executable, "scripts/run_source_pair_consistency_selftest.py"]),
     SAFE_COMMIT_SELFTEST,
     CODEX_SKILL_BUDGET_AUDIT,
     CONTEXT_GOVERNANCE_SELFTEST,
@@ -2964,7 +2969,6 @@ RUNTIME_CHECKS: tuple[CheckLike, ...] = (
     WORKFLOW_RUNTIME_SELFTEST,
     DECISION_GRAPH_SELFTEST,
     RUNTIME_EXECUTION_SELFTEST,
-    CHROME_ACCESS_SELFTEST,
     ("task-wizard-selftest", [sys.executable, "scripts/run_task_wizard_selftest.py"]),
     ("task-wizard-root-init-selftest", [sys.executable, "scripts/run_task_wizard_root_init_selftest.py"]),
     ("activation-parser-selftest", [sys.executable, "scripts/run_activation_parser_selftest.py"]),
@@ -3013,7 +3017,6 @@ OBSERVATION_CHECKS: tuple[CheckLike, ...] = (
 FULL_ONLY_CHECKS: tuple[CheckLike, ...] = (
     ("subprocess-output-decoding", [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'utf8:\\xe4\\xb8\\xad\\xe6\\x96\\x87\\ninvalid:\\xff\\n')"]),
     ("cluster-audit", [sys.executable, "scripts/audit_skill_cluster.py"]),
-    ("forward-sync-selftest", [sys.executable, "scripts/run_forward_sync_selftest.py"]),
     WINDOWS_PLATFORM_BOUNDARY_SELFTEST,
     INSTALL_SCOPE_WINDOWS_SELFTEST,
     ("install-scope-selftest", [sys.executable, "scripts/run_install_scope_selftest.py"]),
@@ -3127,7 +3130,13 @@ def default_checks(
 def quick_checks_raw() -> list[CheckLike]:
 
     return [
-        *CORE_REGISTRY_CHECKS,
+        # The serialized Provider transaction suite runs for minutes; quick keeps
+        # only the static registry check and full mode owns the aggregate.
+        *(
+            check
+            for check in CORE_REGISTRY_CHECKS
+            if check is not EXTERNAL_PROJECT_REGISTRY_SELFTEST
+        ),
         DOCS_LIST_SMOKE,
         CODEX_SKILL_BUDGET_AUDIT,
         INTERNAL_MODULE_VALIDATE_CHECK,

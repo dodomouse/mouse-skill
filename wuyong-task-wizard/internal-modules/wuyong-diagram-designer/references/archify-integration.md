@@ -2,7 +2,7 @@
 
 ## 定位
 
-[tt-a1i/archify](https://github.com/tt-a1i/archify) 是独立的第三方绘图引擎（MIT License）。标准安装从 active Lock 指定的固定提交归档准备受管理副本，在四个必需 Provider 全部核对成功后才提交到技能安装根；普通任务不下载或升级它。
+[tt-a1i/archify](https://github.com/tt-a1i/archify) 是独立的第三方绘图引擎（Apache-2.0；过渡前的贡献保留 MIT 授权）。标准安装从 active Lock 指定的固定提交归档准备受管理副本，在全部必需 Provider 核对成功后才提交到技能安装根；普通任务不下载或升级它。
 
 本模块只调用 Archify 的公开命令行入口，不导入、不修改其内部实现。Archify 是新图默认绘制与交付引擎；DiagramSpec 的验证和稳定 ID（不会随重绘变化的对象标识）修改只作为既有输入的辅助能力保留。
 

@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
   "owner": "wuyong-task-wizard",
-  "updated_at": "2026-08-06",
+  "updated_at": "2026-11-12",
   "telemetry": "none",
   "deprecation": {
     "notice": "Legacy aliases are normalization-only and are not installed, registered, loaded, or recommended.",
@@ -57,6 +57,7 @@
     }
   },
   "retired_internal_names": [
+    "wuyong-chrome-access",
     "wuyong-ci-adapter",
     "wuyong-closeout-sync",
     "wuyong-codereview",

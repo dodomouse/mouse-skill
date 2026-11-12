@@ -53,7 +53,7 @@ DiagramSpec 与 Archify Typed IR 是两套不同格式。本模块不会把 Diag
 
 ## 固定 Archify 伴随组件
 
-[tt-a1i/archify](https://github.com/tt-a1i/archify) 是一个独立的第三方绘图引擎（MIT License）。仓库保存其固定版本快照，Wizard 安装器会把同一快照作为伴随组件一并安装。
+[tt-a1i/archify](https://github.com/tt-a1i/archify) 是一个独立的第三方绘图引擎（Apache-2.0；过渡前的贡献保留 MIT 授权）。仓库保存其固定版本快照用于审计和兼容回归；标准安装由 Provider Manager 按激活锁安装同一固定提交。
 
 `run_bundled_archify.py` 是新图默认绘制与交付入口。它通过 Provider Hub 解析受管理 Archify 和旧安装位置，再通过 Node.js 调用公开命令行入口；不搜索全局 `PATH`。`bundled_archify_entrypoint.py` 仅保留为旧快照兼容校验库，末尾的历史 `main` 不得直接调用，也不登记为执行入口。
 

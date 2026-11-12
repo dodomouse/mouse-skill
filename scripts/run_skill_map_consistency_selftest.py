@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -101,10 +102,10 @@ def expected_skill_versions() -> tuple[list[str], dict[str, str]]:
     skills = registry.get("skills")
     if not isinstance(skills, list):
         fail("wuyong-skill-versions.md registry missing skills list")
-    declared_count = registry.get("discoverable_skill_count")
+    declared_count = registry.get("installable_skill_count")
     if declared_count != len(skills):
         fail(
-            "discoverable_skill_count mismatch: "
+            "installable_skill_count mismatch: "
             f"declared={declared_count!r}, actual={len(skills)}"
         )
     names: list[str] = []
@@ -158,6 +159,17 @@ def assert_source_of_truth_markers(text: str) -> None:
             fail(f"skill-map.md missing source marker: {marker}")
 
 
+def assert_generated_projection(text: str) -> None:
+    generator_path = ROOT / "scripts" / "build_skill_map.py"
+    spec = importlib.util.spec_from_file_location("_wuyong_skill_map_generator", generator_path)
+    if spec is None or spec.loader is None:
+        fail("skill-map generator is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if module.render() != text:
+        fail("skill-map.md differs from scripts/build_skill_map.py output")
+
+
 def assert_no_legacy_or_menu_drift(text: str) -> None:
     if LEGACY_SKILL in text:
         fail(f"skill-map.md must not contain retired discoverable skill: {LEGACY_SKILL}")
@@ -167,20 +179,20 @@ def assert_no_legacy_or_menu_drift(text: str) -> None:
             fail(f"skill-map.md contains retired menu wording: {match.group(0)!r}")
 
 
-def assert_discoverable_skill_inventory(text: str) -> None:
+def assert_public_installable_skill_inventory(text: str) -> None:
     expected_order, _expected_versions = expected_skill_versions()
-    rows = table_rows(section(text, "Public discovery (7)"), 2)
+    rows = table_rows(section(text, f"Public/installable Skills ({len(expected_order)})"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(
-            "Public discovery order/names mismatch: "
+            "Public/installable order/names mismatch: "
             f"expected={expected_order!r}, actual={actual_order!r}"
         )
 
 
 def assert_internal_module_inventory(text: str) -> None:
     expected_order, _expected_modules = expected_internal_modules()
-    rows = table_rows(section(text, "Registered internal modules (8)"), 2)
+    rows = table_rows(section(text, f"Registered internal modules ({len(expected_order)})"), 2)
     actual_order = [row[0] for row in rows]
     if actual_order != expected_order:
         fail(
@@ -192,8 +204,9 @@ def assert_internal_module_inventory(text: str) -> None:
 def main() -> int:
     text = read_text(SKILL_MAP)
     assert_source_of_truth_markers(text)
+    assert_generated_projection(text)
     assert_no_legacy_or_menu_drift(text)
-    assert_discoverable_skill_inventory(text)
+    assert_public_installable_skill_inventory(text)
     assert_internal_module_inventory(text)
     print("PASS: skill-map consistency selftest")
     return 0

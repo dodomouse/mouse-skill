@@ -20,13 +20,13 @@
 ## 当前快照
 
 ```yaml
-snapshot_date: 2026-11-06
+snapshot_date: 2026-11-12
 baseline_commit: 880ca1c8323436e9cb526d0f04750096721fc4a5
 repository: mouse-skill
 public_entry: wuyong-task-wizard
 installable_skill_count: 12
-internal_module_count: 8
-runtime_companions: [graphify, code-review-graph, codegraph, archify]
+internal_module_count: 7
+runtime_companions: [graphify, code-review-graph, codegraph, archify, xerj, moli]
 ```
 
 `baseline_commit` 是本目录首次建立时的读取基线。后续事实新鲜度以 Git 历史、
@@ -84,6 +84,6 @@ runtime_companions: [graphify, code-review-graph, codegraph, archify]
 - symbol/file 级影响分析由 `wuyong-code-map` 的确定性图谱工具承担。
 - `codex_context/`、`codex_artifact/` 和 `output/` 是运行或历史产物，不是当前产品合同的
   默认事实源。
-- `RELEASE_NOTES_*`、`upstream-audits/` 只用于追溯，不能覆盖当前入口和 registry。
+- `upstream-audits/`、`reports/` 只用于追溯，不能覆盖当前入口和 registry。
 - 静态源码能证明实现存在，但不能自动证明真实运行、业务效果或外部集成已验证。
 - 地图不得保存 secret、cookie、token、私钥、私有 session 或 raw evidence。

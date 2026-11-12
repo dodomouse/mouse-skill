@@ -881,16 +881,6 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
             f"python3 {path_value}/scripts/business_knowledge_selftest.py",
         ]
 
-    if str(item.get("name") or "") == "wuyong-chrome-access":
-        return [
-            f"bash {path_value}/scripts/self-test.sh",
-            "python3 scripts/run_chrome_access_selftest.py",
-            "python3 scripts/validate_skills.py",
-            "python3 scripts/wuyong_skill_versions.py verify",
-            "python3 scripts/validate_skill_capabilities_source_adapter.py.source",
-            "python3 scripts/build_skill_capability_registry_source_adapter.py.source --check",
-        ]
-
     if (skill_path / "scripts" / "self-test.sh").exists():
 
         return [f"bash {path_value}/scripts/self-test.sh"]

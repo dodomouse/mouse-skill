@@ -39,6 +39,10 @@ def main() -> int:
         ("source/claim/no-vendor", BUSINESS / "scripts" / "consolidated_intake_selftest.py"),
         ("knowledge lifecycle", BUSINESS / "scripts" / "business_map_lifecycle_selftest.py"),
         ("context projection", BUSINESS / "scripts" / "business_context_projection_selftest.py"),
+        (
+            "code-business link admission",
+            BUSINESS / "scripts" / "code_business_link_admission_selftest.py",
+        ),
     ):
         code, stdout, stderr = run(script)
         if code:

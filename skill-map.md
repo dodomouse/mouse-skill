@@ -25,11 +25,10 @@
 
 用户任务仍从 Wizard 进入；本表表示可安装清单，模型发现与直接调用规则由能力注册表表达。
 
-## Registered internal modules (8)
+## Registered internal modules (7)
 
 | Module | 加载职责 |
 | --- | --- |
-| `wuyong-chrome-access` | `execution-support` |
 | `wuyong-diagram-designer` | `communication-artifact` |
 | `wuyong-policy-enforcer` | `internal-support` |
 | `wuyong-verification-gate` | `internal-support` |

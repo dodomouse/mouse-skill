@@ -208,7 +208,7 @@ def case_module_structure_and_public_boundary() -> None:
             / "registry.json"
         ).read_text(encoding="utf-8")
     )
-    check(module_registry["internal_module_count"] == 8, "internal module count")
+    check(module_registry["internal_module_count"] == 7, "internal module count")
     task_init_rows = [
         item for item in module_registry["modules"] if item.get("module_id") == "wuyong-task-init"
     ]

@@ -82,6 +82,10 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/run_all_checks.py": frozenset(
         {
+            # Reviewed 5c117c1 runtime before the 2026-11-12 plan cleanup,
+            # repository LF and Windows CRLF forms.
+            "458fdb6432657c770625ede3d3ebcbb76a9def44232da6ec05dc556323525834",
+            "456b0972ed3607c5ef030b3a0232c798a16d8d58ed36e13bf2fb95dbb0b36df2",
             # Reviewed prior runtime for bounded failure-progress projection.
             "c57a0b908f4da23d58ab3aa5d9fdfa0568cfcd5dd64867e99032f1cc6a8ce657",
             # Reviewed 667556ef Provider budget update, raw checkout and LF views.
@@ -107,6 +111,10 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/protected_healthcheck_plan.py": frozenset(
         {
+            # Reviewed 5c117c1 runtime before the 2026-11-12 plan cleanup,
+            # repository LF and Windows CRLF forms.
+            "8b8073c5e061f9bad77eb50aac8656c7c19407b05db6e3b834628773e4632795",
+            "1e4d677759926a347efe9a251e9976a1e7682e77db35b4b995a45f0f7b280617",
             # Reviewed prior runtime for bounded failure-progress projection.
             "b32576893e0f59e14907353c109ba4aa85bdc22609f7ac3d487f286135e610b5",
             # Reviewed 667556ef Provider budget update, raw checkout and LF views.
@@ -171,6 +179,10 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "scripts/audit_skill_cluster.py": frozenset(
         {
+            # Reviewed 5c117c1 runtime before the 2026-11-12 plan cleanup,
+            # repository LF and Windows CRLF forms.
+            "b826ec38233317a06f47e6b78318ccc4b362454562528d0fb54fec1f4a716b6a",
+            "d38fd63648da180f965070ad226e51daee04bb8b270809120d6a4e892cb45fa9",
             "9f9e0a4fae0e9b3dc78bebcd2c43f2c0130a440529968ef4cac9424e3e0dfc8b",
             "460269b7aaf6d4b1cbb30e60678b9805f025ad4e4da3e33825a0d6433a6bcd61",
             "49a5608a68a685637bbf469adceb3fa7a20172ba4e6fa9e9b6f8f59526b4fac7",
