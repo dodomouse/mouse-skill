@@ -1,5 +1,19 @@
 # 工程地图变更记录
 
+## 2026-11-25：移除 `wuyong-answer-html` 及 `answer-me-with-html` 上游快照
+
+- 删除根级公开 Skill `wuyong-answer-html`、`3rd-project/answer-me-with-html` 固定源码快照与 `.upstream.json` 清单、`scripts/update_answer_html_snapshot.py` 及其快照回归测试。
+- 从版本注册表、能力元数据注册表、外部技能整合清单（现役来源 `9 -> 8`）、Wizard 激活归一化与路由分支移除 `wuyong-answer-html` / `answer-html` 现役条目；公开可安装 Skill 由 12 个减为 11 个。
+- 同步更新 `3rd-project/README.md`、`EXTERNAL_SKILLS.md`、`README.md`、`WUYONG_SKILL_CLUSTER.md` 及 `docs/project-map/{README,CODE_STRUCTURE_MAP,CODE_LOGIC_MAP,BUSINESS_FUNCTION_MAP}.md`；验证入口涵盖 `scripts/validate_skills.py`、`scripts/wuyong_skill_versions.py verify`、`scripts/validate_skill_capabilities_source_adapter.py.source`、`scripts/build_skill_capability_registry_source_adapter.py.source --check` 与 `scripts/run_all_checks.py.source`。
+
+## 2026-11-25：Codex、Claude Opus 与 Gemini 三宿主统一适配（Wizard 4.39.0）
+
+- 根安装器、平台脚本、12 个公开 Skill 子安装器、卸载器、遗留可见技能迁移器与版本检查器新增 `claude-home`（`${CLAUDE_CONFIG_DIR:-~/.claude}/skills`）与 `gemini-home`（`${GEMINI_CLI_HOME:-~/.gemini}/skills`）范围，保留 `user`（`~/.agents/skills`）跨宿主默认根与 `codex-home`；副作用探针补充 Gemini 宿主配置快照比较。
+- 新增根级 `GEMINI.md` 宿主规则入口，与 `CLAUDE.md` 并列绑定至唯一共享执行规则事实源 `AGENTS.md`；模型基线 `optimized_for` 与 capability schema 扩展为 `gpt-5.6-sol`、`claude-opus`、`gemini`、`stronger-successor-models` 及 `supported_hosts: [codex, claude-code, gemini]`。
+- Wizard 激活解析器补齐全部 12 个公开 Skill 归一化目标，并与路由引擎同步支持 `$wuyong-*`、`/wuyong-*`、`@wuyong-*` 多宿主显式调用前缀，排除文件路径误匹配；`wuyong-image` 0.2.0 声明三宿主原生生图与看图工具映射。
+- `secure_control_file.py` 的 POSIX 路径遍历对中间祖先目录优先采用 `O_SEARCH | O_DIRECTORY | O_NOFOLLOW`、目标父目录保持 `O_RDONLY` 以持有 `flock`，兼容 Codex、Claude Code 与 Gemini/Antigravity 在 macOS Seatbelt 沙箱下对 `/private` 等祖先目录的仅遍历权限；Session Store 自检补充沙箱 `EPERM/EACCES` 非法字节符号链接探测的诚实跳过分类。
+- 同步 12 个公开 Skill 版本、能力注册表、架构投影、Context Cost 基线与 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`。
+
 ## 2026-11-12：仓库精简与一致性修复（Wizard 4.38.0）
 
 - 退役路由不可达的 `wuyong-chrome-access` 内部 Module 及其两个压力场景；浏览器任务由受管 Moli 与已授权宿主浏览器承担。注册内部 Module 由 8 个减为 7 个。

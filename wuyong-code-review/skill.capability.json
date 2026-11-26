@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-09-04T12:51:20Z",
+    "last_synced_at": "2026-11-26T03:24:47Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,25 +40,25 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:b78c70e36bcb5fe8656f3528f2638fb7aa5ee19997d01fcea33cef642970cb73",
+      "aggregate": "sha256:c781dd9a2c98a748fbf3f74d96fa048096bb41a607a3f1c97333b566c52ac0fc",
       "algorithm": "sha256",
       "files": {
-        "wuyong-code-review/SKILL.md": "sha256:a1314d34c76db2956cb76ff49da00f65c775dd0c35aedd277cffa75e518186b1",
-        "wuyong-code-review/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-code-review/SKILL.md": "sha256:6a10f57caecd65109bc75be6d144d654e60e073a78af510f0e78aa818f24ae0b",
+        "wuyong-code-review/VERSION": "sha256:80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
         "wuyong-code-review/references/delta-review.md": "sha256:0822fe3af23809dce5ef659422c97ad3e7ecc5ebd2125626c3b73be6655b491e",
         "wuyong-code-review/references/full-review.md": "sha256:8253210707378c1b5a53d9aa41781947b8ae2364f3f7cfd082a17746da70c0e0",
         "wuyong-code-review/references/targeted-review.md": "sha256:fc20bc7b783ed982bc556900fd3f46d9f7ec7e77b35b5bf6d6376bc6d7393f7b",
         "wuyong-code-review/scripts/finding_normalizer.py": "sha256:179a4291c1c39a6bbdbd2b85d780634b944b2f84c32874ca1c908f21f274ab3b",
         "wuyong-code-review/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
         "wuyong-code-review/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
-        "wuyong-code-review/scripts/linux/install.sh": "sha256:adc9180a93a3ae9353d474d984a73c8a9bccd4a3fbb9fbb7041afa8b4f0c76f5",
+        "wuyong-code-review/scripts/linux/install.sh": "sha256:60c313f9ace968110a615dd8a740e9d4d811b79c2f89a49c5d0e2e789315cb68",
         "wuyong-code-review/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-code-review/scripts/macos/install.sh": "sha256:596644a6815abb8a8218c9b684e362b58d903d65ab2f82d199bf1a7e1f816eb7",
         "wuyong-code-review/scripts/macos/self-test.sh": "sha256:6cdb6abb876f32921d41803e14b642b4ea4c9d12f80b4acbf49d7affcefc1983",
         "wuyong-code-review/scripts/review_run.py": "sha256:959fca255a959b7550e297ad2488fc04f8d29d90f62125f0dc0500397d0a3bbf",
         "wuyong-code-review/scripts/self-test.ps1": "sha256:6c8a2d43fa3b012bf89ac9918634b27493bd972c0dbf3a9f39d87ea5f0dfbbe8",
         "wuyong-code-review/scripts/self-test.sh": "sha256:eec23ac1352b7122104532a37de0c85e9e38fccfe146ba274332814d0213ef68",
-        "wuyong-code-review/scripts/windows/install.ps1": "sha256:9633f75263425739609eaeeee714498890ef019bdcc6371af2e83e6ffed9019a",
+        "wuyong-code-review/scripts/windows/install.ps1": "sha256:b98edf1d604ff4e6d597d2b59681ae31b7a8c339f732ea5628bd25f8d9d5786d",
         "wuyong-code-review/scripts/windows/self-test.ps1": "sha256:b61a6e404ce553dee81619a9bf83080252adf74c03c27b4eaa0f17f1f984b77c"
       }
     },
@@ -195,7 +195,7 @@
       "version_file": "wuyong-code-review/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "validation": {
     "commands": [

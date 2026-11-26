@@ -1736,8 +1736,9 @@ def _require_secure_storage_platform() -> None:
         )
 
 
-def _directory_open_flags() -> int:
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+def _directory_open_flags(*, traverse_only: bool = False) -> int:
+    access = getattr(os, "O_SEARCH", os.O_RDONLY) if traverse_only else os.O_RDONLY
+    flags = access | os.O_DIRECTORY | os.O_NOFOLLOW
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
     return flags
@@ -1786,6 +1787,7 @@ def _open_root_fd(
     *,
     create_children: bool = False,
     create_files: bool = False,
+    traverse_only: bool = False,
 ) -> tuple[Any, Any]:
     _require_secure_storage_platform()
     if _using_windows_storage():
@@ -1817,7 +1819,7 @@ def _open_root_fd(
             if descriptor is not None:
                 _close_directory_descriptor(descriptor)
     try:
-        descriptor = os.open(root, _directory_open_flags())
+        descriptor = os.open(root, _directory_open_flags(traverse_only=traverse_only))
     except OSError as exc:
         raise SnapshotError("cannot securely open implementation_root without following links") from exc
     try:
@@ -1841,6 +1843,7 @@ def _open_child_directory(
     label: str,
     child_create_dirs: bool = False,
     child_create_files: bool = False,
+    traverse_only: bool = False,
 ) -> tuple[Any | None, bool]:
     if _using_windows_storage():
         try:
@@ -1864,8 +1867,9 @@ def _open_child_directory(
         return descriptor, created
 
     created = False
+    open_flags = _directory_open_flags(traverse_only=traverse_only and not create)
     try:
-        descriptor = os.open(name, _directory_open_flags(), dir_fd=parent_fd)
+        descriptor = os.open(name, open_flags, dir_fd=parent_fd)
     except FileNotFoundError:
         if not create:
             return None, False
@@ -1878,7 +1882,7 @@ def _open_child_directory(
         except OSError as exc:
             raise SnapshotError(f"cannot create secure project-context directory: {label}") from exc
         try:
-            descriptor = os.open(name, _directory_open_flags(), dir_fd=parent_fd)
+            descriptor = os.open(name, open_flags, dir_fd=parent_fd)
         except OSError as exc:
             raise SnapshotError(f"cannot securely open newly created directory: {label}") from exc
     except OSError as exc:
@@ -3906,7 +3910,7 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
     directory_links: list[tuple[Any, str, Any, tuple[int, int]]] = []
     file_fd: int | None = None
     try:
-        root_fd, _ = _open_root_fd(anchor)
+        root_fd, _ = _open_root_fd(anchor, traverse_only=True)
         directory_fds.append(root_fd)
         parent_fd = root_fd
         for index, part in enumerate(parts[:-1]):
@@ -3916,6 +3920,7 @@ def _read_bounded_snapshot_file(path_value: str) -> str:
                 part,
                 create=False,
                 label=f"snapshot input parent {index}",
+                traverse_only=True,
             )
             if child_fd is None:
                 raise FileNotFoundError(part)

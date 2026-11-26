@@ -54,6 +54,16 @@ def codex_home() -> Path:
     return Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
 
+def claude_home() -> Path:
+    configured = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(configured).expanduser() if configured else user_home() / ".claude"
+
+
+def gemini_home() -> Path:
+    configured = os.environ.get("GEMINI_CLI_HOME")
+    return Path(configured).expanduser() if configured else user_home() / ".gemini"
+
+
 def user_home() -> Path:
     return Path(os.environ.get("USERPROFILE") or os.environ.get("HOME") or Path.home())
 
@@ -62,12 +72,20 @@ def user_skills_root() -> Path:
     return Path(os.environ.get("AISKILL_SKILLS_ROOT") or user_home() / ".agents" / "skills")
 
 
-def visible_skill_roots() -> list[Path]:
+def installed_skills_root() -> Path:
+    return user_skills_root()
+
+
+def known_skill_roots() -> list[Path]:
     candidates = [
         user_skills_root(),
         codex_home() / "skills",
+        claude_home() / "skills",
+        gemini_home() / "skills",
         user_home() / ".agents" / "skills",
         user_home() / ".codex" / "skills",
+        user_home() / ".claude" / "skills",
+        user_home() / ".gemini" / "skills",
     ]
     roots: list[Path] = []
     seen: set[str] = set()
@@ -78,6 +96,10 @@ def visible_skill_roots() -> list[Path]:
         seen.add(key)
         roots.append(candidate)
     return roots
+
+
+def visible_skill_roots() -> list[Path]:
+    return known_skill_roots()
 
 
 def installed_skill_dirs(name: str) -> list[Path]:

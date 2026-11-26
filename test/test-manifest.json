@@ -1168,25 +1168,6 @@
       ]
     },
     {
-      "case_id": "answer-html-adapter-001",
-      "type": "behavior",
-      "acceptance": [
-        "HTML defaults to cwd/output and explicit file/directory overrides win.",
-        "The installed skill renders without an upstream checkout.",
-        "Fixed snapshot and distributed CLI retain verified byte identity."
-      ],
-      "command": "python3 wuyong-answer-html/scripts/selftest.py",
-      "evidence": "codex_artifact/answer-html-selftest.txt",
-      "test_files": [
-        "wuyong-answer-html/scripts/selftest.py",
-        "test/test_answer_html_snapshot.py"
-      ],
-      "source_change": [
-        "wuyong-answer-html/scripts/am.mjs",
-        "scripts/update_answer_html_snapshot.py"
-      ]
-    },
-    {
       "case_id": "simplified-technical-chinese-adapter-001",
       "type": "behavior",
       "acceptance": [

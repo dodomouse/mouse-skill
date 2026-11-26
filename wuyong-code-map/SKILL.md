@@ -5,6 +5,12 @@ description: 确定性代码地图：建立跨层影响、业务行为、架构�
 
 # wuyong-code-map
 
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
+weak_model_compatibility: best-effort
+```
+
 ## 定位
 
 `wuyong-code-map` 是通用领域能力，不绑定具体项目，也不接管 workflow、任务 lifecycle、代码评审或 Verification Gate。它提供 code-map schema、边界受控扫描、静态图谱构建、deterministic impact query、证据与置信度治理。

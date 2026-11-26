@@ -129,7 +129,7 @@
         "project-resume",
         "resume"
       ],
-      "version": "0.22.1",
+      "version": "0.22.2",
       "wizard_branches": [
         "managed-workflow",
         "project-resume",
@@ -161,7 +161,7 @@
       "routes": [
         "project-init"
       ],
-      "version": "0.5",
+      "version": "0.5.1",
       "wizard_branches": [
         "project-init"
       ]

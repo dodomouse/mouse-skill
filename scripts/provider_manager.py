@@ -2867,13 +2867,31 @@ def _resolve_target_root(scope: str, explicit: str | None) -> Path | None:
         if not home:
             raise ProviderError("AISKILL_SKILLS_ROOT or a user home directory is required")
         return Path(os.path.abspath(Path(home) / ".agents" / "skills"))
-    configured = os.environ.get("CODEX_HOME")
-    if configured:
-        return Path(os.path.abspath(Path(configured).expanduser() / "skills"))
-    home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
-    if not home:
-        raise ProviderError("CODEX_HOME or a user home directory is required")
-    return Path(os.path.abspath(Path(home) / ".codex" / "skills"))
+    if scope == "claude-home":
+        configured = os.environ.get("CLAUDE_CONFIG_DIR")
+        if configured:
+            return Path(os.path.abspath(Path(configured).expanduser() / "skills"))
+        home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
+        if not home:
+            raise ProviderError("CLAUDE_CONFIG_DIR or a user home directory is required")
+        return Path(os.path.abspath(Path(home) / ".claude" / "skills"))
+    if scope == "gemini-home":
+        configured = os.environ.get("GEMINI_CLI_HOME")
+        if configured:
+            return Path(os.path.abspath(Path(configured).expanduser() / "skills"))
+        home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
+        if not home:
+            raise ProviderError("GEMINI_CLI_HOME or a user home directory is required")
+        return Path(os.path.abspath(Path(home) / ".gemini" / "skills"))
+    if scope == "codex-home":
+        configured = os.environ.get("CODEX_HOME")
+        if configured:
+            return Path(os.path.abspath(Path(configured).expanduser() / "skills"))
+        home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
+        if not home:
+            raise ProviderError("CODEX_HOME or a user home directory is required")
+        return Path(os.path.abspath(Path(home) / ".codex" / "skills"))
+    raise ProviderError(f"Unsupported --scope: {scope}")
 
 
 def _artifact_identity(spec: ProviderSpec) -> dict[str, Any]:
@@ -4960,19 +4978,40 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
     expected_skills = {row["name"]: row for row in skills}
     receipt_skills = receipt.get("skills")
     expected_skill_names = [row["name"] for row in skills]
+    migration = _load_visible_skill_migration()
+    retired_skill_names = set(getattr(migration, "RETIRED_VISIBLE_SKILLS", ())) - set(expected_skills)
     if (
         not expected_skills
         or len(expected_skills) != len(skills)
         or "wuyong-code-review" not in expected_skills
         or not isinstance(receipt_skills, list)
-        or len(receipt_skills) != len(skills)
-        or [str(row.get("name") or "") for row in receipt_skills if isinstance(row, dict)] != expected_skill_names
+        or not all(isinstance(row, dict) for row in receipt_skills)
     ):
         raise ProviderError("existing install receipt does not bind the canonical public Skill set")
-    for expected, observed in zip(skills, receipt_skills):
+    receipt_names = [str(row.get("name") or "") for row in receipt_skills]
+    if len(receipt_names) != len(set(receipt_names)):
+        raise ProviderError("existing install receipt does not bind the canonical public Skill set")
+    retained_receipt_skills = [row for row in receipt_skills if str(row.get("name") or "") not in retired_skill_names]
+    retired_receipt_skills = [row for row in receipt_skills if str(row.get("name") or "") in retired_skill_names]
+    if [str(row.get("name") or "") for row in retained_receipt_skills] != expected_skill_names:
+        raise ProviderError("existing install receipt does not bind the canonical public Skill set")
+    for expected, observed in zip(skills, retained_receipt_skills):
         if (
             not isinstance(observed, dict)
             or any(observed.get(key) != expected[key] for key in ("name", "path"))
+            or not isinstance(observed.get("version"), str)
+            or not observed["version"]
+            or observed.get("install_kind") not in {
+                "copy-transaction",
+                "copy-fallback-transaction",
+                "symlink-transaction",
+            }
+        ):
+            raise ProviderError("existing install receipt Skill identity is malformed")
+    for observed in retired_receipt_skills:
+        observed_name = str(observed.get("name") or "")
+        if (
+            observed.get("path") != observed_name
             or not isinstance(observed.get("version"), str)
             or not observed["version"]
             or observed.get("install_kind") not in {
@@ -4986,7 +5025,7 @@ def _active_installation(target_root: Path, skills: list[dict[str, str]]) -> dic
     if not isinstance(cross, dict) or cross.get("status") != "pass":
         raise ProviderError("existing install receipt has no successful cross verification")
     skill_rows: list[dict[str, Any]] = []
-    installed_skills = {row["name"]: row for row in receipt_skills}
+    installed_skills = {row["name"]: row for row in retained_receipt_skills}
     for name in sorted(expected_skills):
         source = target_root / name
         installed = installed_skills[name]
@@ -13202,7 +13241,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("action", nargs="?", choices=("install", "check", "dry-run", "doctor", "validate", "check-upstream", "prepare-candidate", "compatibility-test", "activate", "rollback", "cache-status", "cache-verify", "cache-prepare", "cache-prune"))
     parser.add_argument("--mode", choices=("ensure", "check", "plan"))
-    parser.add_argument("--scope", choices=("user", "codex-home", "repo"), default="user")
+    parser.add_argument(
+        "--scope",
+        choices=("user", "codex-home", "claude-home", "gemini-home", "repo"),
+        default="user",
+        help="Skill installation root scope: user, codex-home, claude-home, gemini-home, or repo.",
+    )
     parser.add_argument("--target-root")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--offline-cache")

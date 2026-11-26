@@ -2,13 +2,13 @@
 
 ## 仓库定位与入口
 
-本仓库维护吴勇自管理的根级 `wuyong-*` Codex skill 及其确定性运行支持。环境是事实源：按任务读取 registry、schema、源码与验证入口，不把 `README.md` 设为每次启动必读；只有 Claude Code 专属任务才读 `CLAUDE.md`。
+本仓库维护吴勇自管理的根级多宿主 `wuyong-*` skill 及其确定性运行支持，统一支持 `Codex`、`Claude Opus（Claude Code）` 与 `Gemini（Gemini CLI / Antigravity）`。环境是事实源：按任务读取 registry、schema、源码与验证入口，不把 `README.md` 设为每次启动必读；`AGENTS.md` 是唯一权威执行规则事实源，Claude Code 宿主适配见 `CLAUDE.md`，Gemini CLI / Antigravity 宿主适配见 `GEMINI.md`（仅在对应宿主专属任务时按需读取）。
 
 仓库面向强自主工程模型：
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
-optimized_for: [gpt-5.6-sol, stronger-successor-models]
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
 weak_model_compatibility: best-effort
 ```
 
@@ -27,14 +27,17 @@ weak_model_compatibility: best-effort
 
 ## 公开入口
 
-唯一公开任务入口是：
+唯一公开任务入口（按宿主前缀等价调用）是：
 
 ```text
-$wuyong-task-wizard <task>
+$wuyong-task-wizard <task>   # Codex
+/wuyong-task-wizard <task>   # Claude Code / Gemini CLI
+@wuyong-task-wizard <task>   # Gemini / Antigravity（或渐进式 Skill 激活）
 ```
 
-唯一恢复别名是 `$wuyong-task-resume [<task_id>]`。它只读校验当前工程 canonical snapshot，
-并回到同一 Wizard 生命周期；不是第二套状态机，也不是 Codex 原生 `/resume`。
+唯一恢复别名是 `$wuyong-task-resume [<task_id>]`（或 `/wuyong-task-resume`、`@wuyong-task-resume`）。它只读校验当前工程 canonical snapshot，
+并回到同一 Wizard 生命周期；不是第二套状态机，也不是各宿主原生 `/resume`。
+安装范围支持 `--scope user|codex-home|claude-home|gemini-home|repo`（`user` 默认 `~/.agents/skills` 由 Codex 与 Antigravity/Gemini 共享，`claude-home` 为 `${CLAUDE_CONFIG_DIR:-~/.claude}/skills`，`gemini-home` 为 `${GEMINI_CLI_HOME:-~/.gemini}/skills`）；`codex_context` 与 `codex_artifact` 保持为跨宿主稳定的工程本地运行目录名。
 
 Wizard 恰好负责：Instruction Analysis、Risk Classification、Authorization Boundary、
 Optional Runtime Admission、Verification Gate、Final Reporting。普通任务由模型原生执行；

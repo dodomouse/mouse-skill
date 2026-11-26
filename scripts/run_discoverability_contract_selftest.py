@@ -20,7 +20,6 @@ EXPECTED = {
     "wuyong-business-map": (False, True, True, False, True, False, "task-wizard+route_modifier=business-map"),
     "wuyong-business-knowledge": (False, True, True, False, True, False, "task-wizard+route_modifier=business-knowledge"),
     "wuyong-code-review": (False, True, True, False, True, False, "task-wizard+route_modifier=code-review"),
-    "wuyong-answer-html": (False, True, True, False, True, False, "task-wizard+route_modifier=answer-html"),
     "wuyong-workflow-runtime": (False, True, True, False, True, True, "task-wizard+route_modifier=workflow-runtime"),
 }
 

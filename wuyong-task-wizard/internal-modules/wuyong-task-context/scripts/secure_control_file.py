@@ -114,16 +114,16 @@ def _read_posix(path: Path, *, limit: int, label: str) -> bytes:
     directories: list[int] = []
     links: list[tuple[int, str, int, tuple[int, int]]] = []
     descriptor: int | None = None
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    traverse_flags = getattr(os, "O_SEARCH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
     if hasattr(os, "O_CLOEXEC"):
-        directory_flags |= os.O_CLOEXEC
+        traverse_flags |= os.O_CLOEXEC
     try:
-        root = os.open(os.sep, directory_flags)
+        root = os.open(os.sep, traverse_flags)
         directories.append(root)
         parent = root
         for part in path.parts[1:-1]:
             path_before = os.stat(part, dir_fd=parent, follow_symlinks=False)
-            child = os.open(part, directory_flags, dir_fd=parent)
+            child = os.open(part, traverse_flags, dir_fd=parent)
             opened = os.fstat(child)
             if not stat.S_ISDIR(path_before.st_mode) or not stat.S_ISDIR(opened.st_mode):
                 os.close(child)
@@ -333,10 +333,12 @@ def atomic_write_secure_bytes(
             required = ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK")
             if os.name != "posix" or fcntl is None or any(not hasattr(os, name) for name in required):
                 raise SecureControlFileError("unsupported secure control-file platform")
-            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            traverse_flags = getattr(os, "O_SEARCH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+            parent_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             if hasattr(os, "O_CLOEXEC"):
-                flags |= os.O_CLOEXEC
-            parent = os.open(os.sep, flags)
+                traverse_flags |= os.O_CLOEXEC
+                parent_flags |= os.O_CLOEXEC
+            parent = os.open(os.sep, traverse_flags)
             anchor_stat = os.fstat(parent)
             directories.append(parent)
 
@@ -366,16 +368,21 @@ def atomic_write_secure_bytes(
                 opened = storage.stat_directory(child)
                 path_stat = storage.stat_child(parent, part)
             else:
+                step_flags = (
+                    parent_flags
+                    if index == len(directory_parts) - 1
+                    else traverse_flags
+                )
                 try:
                     path_stat = os.stat(part, dir_fd=parent, follow_symlinks=False)
-                    child = os.open(part, flags, dir_fd=parent)
+                    child = os.open(part, step_flags, dir_fd=parent)
                 except FileNotFoundError:
                     if not may_create:
                         raise
                     os.mkdir(part, 0o700, dir_fd=parent)
                     os.fsync(parent)
                     path_stat = os.stat(part, dir_fd=parent, follow_symlinks=False)
-                    child = os.open(part, flags, dir_fd=parent)
+                    child = os.open(part, step_flags, dir_fd=parent)
                 opened = os.fstat(child)
             if not stat.S_ISDIR(opened.st_mode) or not stat.S_ISDIR(path_stat.st_mode):
                 if storage is not None:

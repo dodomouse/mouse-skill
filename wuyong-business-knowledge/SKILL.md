@@ -11,6 +11,8 @@ description: 当用户要从已有 Business Map 联网研究外部标准与行�
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 business_map_required: true

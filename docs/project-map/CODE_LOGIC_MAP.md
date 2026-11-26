@@ -374,7 +374,7 @@ Runtime；准入后正常 project-local context/artifact checkpoint 自动允许
 authorization 副本不再是准入条件；完整工作边界由 admission v2 的 canonical
 required/missing boundaries 校验。
 
-POSIX 使用 anchored descriptor、`O_NOFOLLOW`、flock 与 inode revalidation；Windows 使用
+POSIX 使用 anchored descriptor（中间祖先目录优先采用 `O_SEARCH | O_DIRECTORY | O_NOFOLLOW` 以兼容 macOS Seatbelt 沙箱对根外祖先目录的仅遍历权限，目标父目录使用 `O_RDONLY` 以持有 `flock`）、`O_NOFOLLOW`、flock 与 inode revalidation；Windows 使用
 verified-parent handles、reparse rejection、named mutex 与 handle-based atomic replace。
 缺少安全原语时 fail closed。Resume candidate discovery 安全读取轻量 snapshot metadata inventory；
 存在 unfinished shortlist 时，completed history 不逐个完整加载 workflow state，只有 shortlist 和
@@ -640,9 +640,9 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 ## Registry、安装与生成
 
 根 `install.bat` 选择 Windows PowerShell 后转发 `install.ps1`；`install.sh` 保留已有 macOS/Linux
-分派。两个根安装入口在收到帮助参数时提前退出，不执行同步或安装。`uninstall.bat` 经
+分派。两个根安装入口在收到帮助参数时提前退出，不执行同步或安装。安装范围支持 `user`（默认 `~/.agents/skills`，Codex 与 Gemini/Antigravity 共用）、`codex-home`（`${CODEX_HOME:-~/.codex}/skills`）、`claude-home`（`${CLAUDE_CONFIG_DIR:-~/.claude}/skills`）、`gemini-home`（`${GEMINI_CLI_HOME:-~/.gemini}/skills`）与 `repo`。`uninstall.bat` 经
 `uninstall.ps1`、`uninstall.sh` 直接调用同一 `scripts/uninstall.py`：先枚举安装根、确认路径与软件
-归属，再删除已确认项目；`--dry-run` 只输出计划。`--scope all` 检查当前用户各个已知技能根，
+归属，再删除已确认项目；`--dry-run` 只输出计划。`--scope all` 检查当前用户各个已知宿主技能根（`.agents`、`.codex`、`.claude`、`.gemini` 及环境变量覆盖根），
 不带 `--target-root` 时，`--scope repo` 只提供使用说明；显式目标根优先于单根 scope，不能与 all 合用。卸载不跟随技能末端链接，不删除源码、其他技能或共享
 运行时；活动安装和无法确认归属的对象保留并报告。卸载入口不调用故障恢复或创建恢复状态。
 
@@ -654,7 +654,7 @@ component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、六个 Provider
-暂存与逐个握手、Provider 原子认领、12 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
+暂存与逐个握手、Provider 原子认领、11 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
@@ -763,14 +763,6 @@ canonical Policy allow 后也不把发布动作重新包装为 Verification Gate
 
 执行链、状态机、数据流、授权边界、持久化、恢复、并发、失败语义、Verification 或发布规则
 发生变化时，同一提交更新本文件和 `CHANGELOG.md`。
-
-## HTML 输出与上游同步
-
-明确 HTML 解释页面请求或 `$wuyong-answer-html` 归一化到 `answer-html`，复用 Wizard 生命周期。
-适配器调用固定 bundle：render/video 默认解析到调用 cwd/output，显式文件或目录优先；patch 原位修改输入页。
-状态目录放在输出文件旁；默认关闭浏览器和上游联网更新，视频默认无语音。
-升级先验证旧快照和 bundle 未被修改，再从指定本地 Git 提交导出全树、核对并替换；失败恢复旧文件，
-进程中断遗留暂存需检查后恢复。正常页面生成不执行升级，不依赖源 checkout。
 
 ## 简明技术中文与上游同步
 

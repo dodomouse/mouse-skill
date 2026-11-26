@@ -583,7 +583,6 @@ def run_constant_contract_case() -> tuple[str, bool, str]:
         "wuyong-image": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=image"},
         "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
         "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
-        "wuyong-answer-html": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=answer-html"},
         "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
         "wuyong-task-resume": {"model_discoverable": False, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=project-resume"},
         "wuyong-code-map": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=code-map"},

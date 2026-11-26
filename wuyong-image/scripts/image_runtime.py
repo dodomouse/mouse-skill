@@ -30,6 +30,12 @@ MAX_PIXELS = 16 * 1024 * 1024
 SIZES = {"auto", "square", "landscape", "portrait", "tall"}
 STYLES = {"anime", "cinematic", "realistic"}
 FORMATS = {"PNG": {".png"}, "JPEG": {".jpg", ".jpeg"}, "WEBP": {".webp"}}
+HOST_TOOLS = {"image_gen__imagegen", "image-generator", "mcp-imagegen"}
+HOST_BACKENDS = {
+    "codex": {"generate_tool": "image_gen__imagegen", "inspect_tool": "view_image"},
+    "claude-code": {"generate_tool": "mcp_or_authorized_api", "inspect_tool": "Read"},
+    "gemini": {"generate_tool": "image-generator", "inspect_tool": "read_file"},
+}
 API_BASE_URL = "https://api.openai.com/v1"
 POLICY_ENGINE_PATH = (Path(__file__).absolute().parents[2] / "wuyong-task-wizard/internal-modules/"
                       "wuyong-policy-enforcer/scripts/policy_engine.py")
@@ -203,7 +209,7 @@ def image_info(data: bytes) -> dict:
 
 
 def prepare(workspace, *, operation, prompt, output, references=(), transparent=False,
-            size="auto", exact_size=None, style=None) -> dict:
+            size="auto", exact_size=None, style=None, tool="image_gen__imagegen") -> dict:
     workspace = path_safe(Path(workspace))
     if not workspace.is_dir():
         raise ImageError("workspace must be an existing directory")
@@ -213,6 +219,8 @@ def prepare(workspace, *, operation, prompt, output, references=(), transparent=
         raise ImageError("prompt exceeds its text budget")
     if type(transparent) is not bool or size not in SIZES or (style is not None and style not in STYLES):
         raise ImageError("invalid transparency, framing or style")
+    if tool not in HOST_TOOLS:
+        raise ImageError("unsupported Host image tool")
     if exact_size is not None:
         if not isinstance(exact_size, str) or not re.fullmatch(r"[1-9][0-9]{0,3}x[1-9][0-9]{0,3}", exact_size):
             raise ImageError("exact size must be WIDTHxHEIGHT")
@@ -246,7 +254,8 @@ def prepare(workspace, *, operation, prompt, output, references=(), transparent=
     request = {"schema_version": "wuyong-image-request/v1", "status": "prepared", "workspace": str(workspace),
                "operation": operation, "output": str(target), "references": inputs,
                "constraints": {"transparent": transparent, "framing": size, "exact_size": exact_size},
-               "tool": "image_gen__imagegen", "tool_arguments": arguments,
+               "tool": tool, "tool_arguments": arguments,
+               "host_backends": {host: dict(spec) for host, spec in HOST_BACKENDS.items()},
                "size_policy": "Host framing hint; exact dimensions are enforced only when explicitly requested",
                "completion": "request preparation is not image generation"}
     request["request_sha256"] = sha(stable(request))
@@ -260,8 +269,10 @@ def validate_request(request: dict) -> dict:
     if sha(stable(payload)) != request.get("request_sha256"):
         raise ImageError("image request digest mismatch")
     workspace = path_safe(Path(request["workspace"]))
-    if not workspace.is_dir() or request.get("tool") != "image_gen__imagegen" or request.get("status") != "prepared":
+    if not workspace.is_dir() or request.get("tool") not in HOST_TOOLS or request.get("status") != "prepared":
         raise ImageError("invalid prepared Host request")
+    if request.get("host_backends") != HOST_BACKENDS:
+        raise ImageError("invalid prepared Host backends")
     if request.get("operation") not in {"generate", "edit"}:
         raise ImageError("invalid operation")
     references = request.get("references")
@@ -512,10 +523,16 @@ def main(argv=None) -> int:
     prepare_cli.add_argument("--size", choices=sorted(SIZES), default="auto")
     prepare_cli.add_argument("--exact-size")
     prepare_cli.add_argument("--style", choices=sorted(STYLES))
+    prepare_cli.add_argument("--tool", choices=sorted(HOST_TOOLS), default="image_gen__imagegen")
     receiver = commands.add_parser("receive")
     receiver.add_argument("--request", required=True)
     receiver.add_argument("--source-file", required=True)
-    receiver.add_argument("--backend", choices=("host-imagegen",), default="host-imagegen")
+    receiver.add_argument(
+        "--backend",
+        choices=("host-imagegen",),
+        default="host-imagegen",
+        help="Host image backend (Codex image_gen__imagegen, Gemini/Antigravity image-generator, or Claude host image tool)",
+    )
     api = commands.add_parser("api")
     api.add_argument("--request", required=True)
     api.add_argument("--model", required=True)
@@ -525,7 +542,7 @@ def main(argv=None) -> int:
         if args.command == "prepare":
             result = prepare(args.workspace, operation=args.operation, prompt=args.prompt, output=args.output,
                              references=args.reference, transparent=args.transparent, size=args.size,
-                             exact_size=args.exact_size, style=args.style)
+                             exact_size=args.exact_size, style=args.style, tool=args.tool)
         else:
             request = json.loads(read_bytes(Path(args.request), MAX_REQUEST_BYTES).decode("utf-8"))
             if args.command == "receive":

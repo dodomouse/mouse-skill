@@ -18,7 +18,7 @@
       "module_registry": "wuyong-task-wizard/internal-modules/registry.json",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-init/VERSION"
     },
-    "version": "0.5"
+    "version": "0.5.1"
   },
   "notes": {
     "human_summary": "Wizard 内部项目初始化、刷新和新鲜度检查模块；在五个基础配置内以互斥 role/authoritySource 表达 Business Map projection、用户维护术语输入与重要决策引用。",

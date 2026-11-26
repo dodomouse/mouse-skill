@@ -4,8 +4,7 @@
 
 Diagram Design 可读取 draw.io、Mermaid、Excalidraw 和 PlantUML 原始文本，提取结果仍须经设计与交付验收。
 中文编辑增加显式修订模式：返回可复算的修改及撤销清单，默认改写方式保持既有选择。
-Humanizer 4.0.0 的完整编辑规则与 shuorenhua 2.7.0 修订指令进入 Less AI Tone；
-Answer HTML 使用更新后的完整 bundle，覆盖当前 state、class 与 API 页面渲染。
+Humanizer 4.0.0 的完整编辑规则与 shuorenhua 2.7.0 修订指令进入 Less AI Tone。
 更新来源不会改写用户仓库外的现有安装；参考型 TACO、RTK 和 Understand-Anything 仍不安装运行代码。
 
 
@@ -27,7 +26,7 @@ Registry、源码、schema 和测试为准。
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、无界完整历史或用通用 session
 archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、未授权的 PR 创建或 force push。
 
-## 公开能力（10）
+## 公开能力（11）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
@@ -38,11 +37,12 @@ archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知�
 | `F04` | 从空项目建设、增量维护、晋升并投影可追溯 Business Map | `wuyong-business-map` | 显式调用或明确领域意图 |
 | `F05` | 从 Business Map 研究外部领域知识，生成业务复核材料与离线 Knowledge Site | `wuyong-business-knowledge` | 仅显式或明确研究意图 |
 | `F08` | 对实际差异、全量代码或指定故障线索执行可核对范围、覆盖率和验证状态的代码审查 | `wuyong-code-review` | 显式调用或明确审查意图；归一化到同一 Wizard 生命周期 |
-| `F09` | 把解释、对比或分析保存成离线 HTML，默认 cwd/output、显式路径优先 | `wuyong-answer-html` | 显式调用或明确 HTML 页面意图 |
 | `F10` | 用简明技术中文撰写／改写技术说明、操作步骤和接口文档，检查受控词汇与句法 | `wuyong-simplified-technical-chinese` | 显式调用或中文技术文稿写作意图；普通聊天不自动触发 |
+| `F11` | 中英文文稿去 AI 味改写、逐条标注、两遍审读及 Lieflat 前后检测与报告 | `wuyong-less-ai-tone` | 显式调用或文稿自然表达／去 AI 味意图 |
+| `F12` | 通过真实宿主或已授权后端生成与编辑栅格图片，校验实际产物文件、尺寸与透明度 | `wuyong-image` | 显式调用或明确栅格图片生成／编辑意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
-Wizard 是唯一任务生命周期入口。Architecture、Code Map、Business Map、Business Knowledge、Code Review、Answer HTML、Simplified Technical Chinese、Workflow Runtime 仅因 Codex 领域
+Wizard 是唯一任务生命周期入口，支持 Codex（`$wuyong-*`）、Claude Opus / Claude Code（`/wuyong-*`）与 Gemini CLI / Antigravity（`/wuyong-*`、`@wuyong-*` 或按需激活）三种宿主的统一调用归一化。公开可安装 Skill 共 11 个（`F09` 已退役，编号不复用），仅因多宿主领域
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 
@@ -268,7 +268,7 @@ Business Map 支持从空目录建立、增量维护、候选晋升、冲突保�
 
 Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
 先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph、Archify、xerj 和 Moli，再安装版本
-注册表中的 12 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
+注册表中的 11 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
 用户可通过 Windows 的 `install.bat`、`uninstall.bat`，或 macOS/Linux 的 `install.sh`、
@@ -420,13 +420,6 @@ Provider 返回成功、风险分数较高或图谱已建立，都不能单独�
 持久化与恢复语义、Code/Business Map/Business Knowledge 归属、Provider 适配或重要验证缺口变化时，
 同一提交更新本文件和 CHANGELOG。
 
-## 离线 HTML 解释页
-
-Answer HTML 自带上游 0.5.11 固定渲染 bundle，可在 Node.js 20+ 环境直接运行；支持扩展 Markdown、主题、局部页面修改和变更标记。
-用户可指定输出文件或目录，内容与运行状态不默认写入用户 home。默认不联网检查更新、不打开浏览器。
-完整源码、许可证与同步入口保留在仓库，升级不覆盖本地路径适配规则；实际浏览器、视频导出和付费语音
-能力仍需按当前平台和授权验证。
-
 ## 简明技术中文文稿
 
 用户可独立调用 `wuyong-simplified-technical-chinese`，Wizard 在中文技术文稿撰写或改写时按需接入。
@@ -437,6 +430,6 @@ Answer HTML 自带上游 0.5.11 固定渲染 bundle，可在 Node.js 20+ 环境�
 
 ## 当前外部技能与实际产物
 
-用户通过 Wizard 使用完整中英文改稿／标注／审读、Lieflat 检测与对照报告、真实图片生成／编辑、HTML/PDF/PNG/WebM 输出、45 类图形设计合同和实际导入／导出、自有 CLI harness 开发。现役 9 来源已分别固定版本、提交／制品摘要、合入文件与实际执行入口，历史 Skill 不纳入升级整合。
+用户通过 Wizard 使用完整中英文改稿／标注／审读、Lieflat 检测与对照报告、真实图片生成／编辑、简明技术中文只读检查、45 类图形设计合同和实际导入／导出、自有 CLI harness 开发。现役 8 来源已分别固定版本、提交／制品摘要、合入文件与实际执行入口，历史 Skill 不纳入升级整合。
 
-结构、阶段与完整性检查不证明语义正确或文风收益；图像效果需要实际查看。只有实际运行的类型／后端算已验证；MP4、付费 API、生产安全审计及未运行的平台／图类型保留各自 unverified 边界。
+结构、阶段与完整性检查不证明语义正确或文风收益；图像效果需要实际查看。只有实际运行的类型／后端算已验证；付费 API、生产安全审计及未运行的平台／图类型保留各自 unverified 边界。

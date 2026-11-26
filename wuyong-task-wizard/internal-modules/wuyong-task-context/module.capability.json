@@ -14,7 +14,7 @@
     "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
     "public_discoverable": false,
     "role": "execution-mode",
-    "version": "0.22.1",
+    "version": "0.22.2",
     "source_of_truth": {
       "module_md": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "version_file": "wuyong-task-wizard/internal-modules/wuyong-task-context/VERSION",

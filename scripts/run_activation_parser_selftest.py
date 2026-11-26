@@ -16,7 +16,6 @@ WIZARD_PARSER = ROOT / "wuyong-task-wizard" / "scripts" / "parse_task_wizard_act
 CANONICAL_TARGETS = {
     "wuyong-less-ai-tone": ("task-wizard+route_modifier=less-ai-tone", ["less-ai-tone"]),
     "wuyong-simplified-technical-chinese": ("task-wizard+route_modifier=simplified-technical-chinese", ["simplified-technical-chinese"]),
-    "wuyong-answer-html": ("task-wizard+route_modifier=answer-html", ["answer-html"]),
     "wuyong-task-wizard": ("task-wizard", []),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", ["code-map"]),
     "wuyong-architecture": ("task-wizard+route_modifier=architecture", ["architecture"]),
@@ -172,7 +171,7 @@ def main() -> int:
     ) is not None:
         problems.append("negative Superpowers wording must not activate legacy handling")
 
-    for removed in ("wuyong-optimize-test", "wuyong-unknown-skill"):
+    for removed in ("wuyong-answer-html", "wuyong-optimize-test", "wuyong-unknown-skill"):
         if root.parse_activation_text(f"${removed}").get("canonical_entry") is not None:
             problems.append(f"{removed}: unknown/retired skill must not activate Wizard")
 

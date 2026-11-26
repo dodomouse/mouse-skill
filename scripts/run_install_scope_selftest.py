@@ -103,6 +103,10 @@ def run_install(
 
     env["CODEX_HOME"] = str(tmpdir / "codex-home")
 
+    env.pop("CLAUDE_CONFIG_DIR", None)
+
+    env.pop("GEMINI_CLI_HOME", None)
+
     if explicit_user_root:
 
         env["AISKILL_SKILLS_ROOT"] = str(tmpdir / "explicit-user-skills")
@@ -330,6 +334,10 @@ def case_static_all_installers_have_scope_contract() -> None:
         "--scope=*",
         "AISKILL_SKILLS_ROOT",
         "codex-home",
+        "claude-home",
+        "gemini-home",
+        "CLAUDE_CONFIG_DIR",
+        "GEMINI_CLI_HOME",
         "Repo-scope install is intentionally not automatic.",
     )
     for installer in installers:
@@ -353,6 +361,9 @@ def case_static_all_installers_have_scope_contract() -> None:
         for pattern in required_patterns:
             if pattern not in text:
                 problems.append(f"{installer.relative_to(ROOT).as_posix()}: missing {pattern}")
+        if installer.name == "install.sh" and 'exec bash "$script_dir/../linux/install.sh" "$@"' not in text:
+            if "Codex, Claude Code, or Gemini" not in text:
+                problems.append(f"{installer.relative_to(ROOT).as_posix()}: missing multi-host guidance")
     assert_true(not problems, "\n".join(problems))
 
 
@@ -427,6 +438,120 @@ def case_scope_codex_home() -> None:
         assert_installed_exact(tmpdir / "codex-home" / "skills", expected, "--scope codex-home install")
 
         assert_no_wuyong_skills(tmpdir / "home" / ".agents" / "skills", "--scope codex-home user root")
+
+        assert_no_wuyong_skills(tmpdir / "home" / ".claude" / "skills", "--scope codex-home claude root")
+
+        assert_no_wuyong_skills(tmpdir / "home" / ".gemini" / "skills", "--scope codex-home gemini root")
+
+
+def case_scope_claude_home() -> None:
+    expected = expected_skill_names()
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-claude-default-") as tmp:
+        tmpdir = Path(tmp)
+        run_install(tmpdir, "--scope", "claude-home")
+        assert_installed_exact(tmpdir / "home" / ".claude" / "skills", expected, "--scope claude-home default install")
+        assert_no_wuyong_skills(tmpdir / "home" / ".agents" / "skills", "--scope claude-home user root")
+        assert_no_wuyong_skills(tmpdir / "codex-home" / "skills", "--scope claude-home CODEX_HOME/skills")
+        assert_no_wuyong_skills(tmpdir / "home" / ".gemini" / "skills", "--scope claude-home gemini root")
+
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-claude-explicit-") as tmp:
+        tmpdir = Path(tmp)
+        explicit_claude = tmpdir / "claude-config"
+        run_install(
+            tmpdir,
+            "--scope",
+            "claude-home",
+            env_overrides={"CLAUDE_CONFIG_DIR": str(explicit_claude)},
+        )
+        assert_installed_exact(explicit_claude / "skills", expected, "--scope claude-home CLAUDE_CONFIG_DIR install")
+        assert_no_wuyong_skills(tmpdir / "home" / ".claude" / "skills", "--scope claude-home fallback root")
+        assert_no_wuyong_skills(tmpdir / "home" / ".agents" / "skills", "--scope claude-home user root")
+
+
+def case_scope_gemini_home() -> None:
+    expected = expected_skill_names()
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-gemini-default-") as tmp:
+        tmpdir = Path(tmp)
+        run_install(tmpdir, "--scope", "gemini-home")
+        assert_installed_exact(tmpdir / "home" / ".gemini" / "skills", expected, "--scope gemini-home default install")
+        assert_no_wuyong_skills(tmpdir / "home" / ".agents" / "skills", "--scope gemini-home user root")
+        assert_no_wuyong_skills(tmpdir / "codex-home" / "skills", "--scope gemini-home CODEX_HOME/skills")
+        assert_no_wuyong_skills(tmpdir / "home" / ".claude" / "skills", "--scope gemini-home claude root")
+
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-gemini-explicit-") as tmp:
+        tmpdir = Path(tmp)
+        explicit_gemini = tmpdir / "gemini-cli-home"
+        run_install(
+            tmpdir,
+            "--scope",
+            "gemini-home",
+            env_overrides={"GEMINI_CLI_HOME": str(explicit_gemini)},
+        )
+        assert_installed_exact(explicit_gemini / "skills", expected, "--scope gemini-home GEMINI_CLI_HOME install")
+        assert_no_wuyong_skills(tmpdir / "home" / ".gemini" / "skills", "--scope gemini-home fallback root")
+        assert_no_wuyong_skills(tmpdir / "home" / ".agents" / "skills", "--scope gemini-home user root")
+
+
+def case_child_installers_claude_and_gemini_scopes() -> None:
+    platform_name = "macos" if sys.platform == "darwin" else "linux"
+    for scope_name, env_var, dot_dir in (
+        ("claude-home", "CLAUDE_CONFIG_DIR", ".claude"),
+        ("gemini-home", "GEMINI_CLI_HOME", ".gemini"),
+    ):
+        for explicit in (False, True):
+            with tempfile.TemporaryDirectory(prefix=f"aiskill-child-{scope_name}-") as tmp:
+                tmpdir = Path(tmp)
+                home_dir = tmpdir / "home"
+                home_dir.mkdir(parents=True, exist_ok=True)
+                explicit_root = tmpdir / f"explicit-{scope_name}"
+                env = os.environ.copy()
+                env["HOME"] = str(home_dir)
+                env["CODEX_HOME"] = str(tmpdir / "codex-home")
+                env["WUYONG_SKIP_EXTERNAL_DEPENDENCIES"] = "1"
+                env.pop("AISKILL_SKILLS_ROOT", None)
+                env.pop("CLAUDE_CONFIG_DIR", None)
+                env.pop("GEMINI_CLI_HOME", None)
+                if explicit:
+                    env[env_var] = str(explicit_root)
+                    expected_root = explicit_root / "skills"
+                else:
+                    expected_root = home_dir / dot_dir / "skills"
+
+                ordered_skills = ["wuyong-task-wizard"] + [
+                    name for name in DISCOVERABLE_SKILLS if name != "wuyong-task-wizard"
+                ]
+                for idx, skill_name in enumerate(ordered_skills):
+                    installer = ROOT / skill_name / "scripts" / platform_name / "install.sh"
+                    scope_args = [f"--scope={scope_name}"] if idx % 2 else ["--scope", scope_name]
+                    result = subprocess.run(
+                        ["bash", str(installer), *scope_args, "--link"],
+                        cwd=ROOT,
+                        env=env,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        capture_output=True,
+                        check=False,
+                    )
+                    assert_true(
+                        result.returncode == 0,
+                        f"child installer {skill_name} ({scope_name}, explicit={explicit}) failed: "
+                        f"stdout={result.stdout} stderr={result.stderr}",
+                    )
+                assert_installed_exact(
+                    expected_root,
+                    sorted(DISCOVERABLE_SKILLS),
+                    f"child installers {scope_name} (explicit={explicit})",
+                )
+                if explicit:
+                    assert_no_wuyong_skills(
+                        home_dir / dot_dir / "skills",
+                        f"child installers {scope_name} fallback root when {env_var} is set",
+                    )
+                assert_no_wuyong_skills(
+                    home_dir / ".agents" / "skills",
+                    f"child installers {scope_name} user root",
+                )
 
 
 
@@ -837,6 +962,12 @@ def main() -> int:
     case_scope_user_ignores_codex_home()
 
     case_scope_codex_home()
+
+    case_scope_claude_home()
+
+    case_scope_gemini_home()
+
+    case_child_installers_claude_and_gemini_scopes()
 
     case_scope_repo_is_readonly()
 

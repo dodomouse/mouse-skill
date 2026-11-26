@@ -4,7 +4,7 @@
 
 `wuyong-task-init` 是项目级初始化、刷新和检查模块。它不接管任务生命周期，不替代
 Wizard，不替代 `wuyong-code-map`，不替代 `wuyong-business-map`，也不直接修改产品源码。
-所有用户请求仍由 `$wuyong-task-wizard <task>` 接收并在内部归一化为：
+所有用户请求仍由 `$wuyong-task-wizard <task>`（或 `/wuyong-task-wizard`、`@wuyong-task-wizard`）接收并在内部归一化为：
 
 ```yaml
 route: project-init
@@ -24,6 +24,8 @@ Verification Gate 的完成权限仍属于 Wizard。
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 ```
@@ -59,7 +61,7 @@ validate:
 - 用户要求给已有工程补代码地图、背景知识和开发约束；
 - 用户要求刷新已有工程基线、工程画像、代码地图或背景知识；
 - 用户要求检查项目画像、工程资料或 Agent 开发约束是否过期；
-- 用户要求把新项目初始化为适合强 Agent / Codex 长期开发的工程；
+- 用户要求把新项目初始化为适合强 Agent（Codex / Claude Code / Gemini）长期开发的工程；
 - 用户要求建立防止 Agent 扩大修改范围的项目级约束。
 
 不应加载：

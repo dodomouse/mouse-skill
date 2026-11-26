@@ -75,6 +75,7 @@ LEGACY_ALIASES = {
     },
 }
 REMOVED_PUBLIC_SKILLS = {
+    "wuyong-answer-html",
     "wuyong-check-version",
     "wuyong-habit-ultra",
     "wuyong-loop-task",

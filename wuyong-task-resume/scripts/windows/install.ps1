@@ -7,7 +7,7 @@ $scope = "user"
 $mode = "link"
 
 function Show-Usage {
-    Write-Host "Usage: install.ps1 [--scope user|codex-home|repo] [--link|--copy]"
+    Write-Host "Usage: install.ps1 [--scope user|codex-home|claude-home|gemini-home|repo] [--link|--copy]"
     Write-Host "Install wuyong-task-wizard beside this alias so the canonical snapshot tool is available."
 }
 
@@ -15,7 +15,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $arg = [string]$args[$i]
     if ($arg -eq "--scope") {
         $i++
-        if ($i -ge $args.Count) { throw "--scope requires user, codex-home, or repo" }
+        if ($i -ge $args.Count) { throw "--scope requires user, codex-home, claude-home, gemini-home, or repo" }
         $scope = [string]$args[$i]
     } elseif ($arg.StartsWith("--scope=")) {
         $scope = $arg.Substring("--scope=".Length)
@@ -45,13 +45,31 @@ function Codex-Home-Skills-Root {
     throw "CODEX_HOME or a user home directory must be set"
 }
 
+function Claude-Home-Skills-Root {
+    if ($env:CLAUDE_CONFIG_DIR) { return (Join-Path $env:CLAUDE_CONFIG_DIR "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".claude") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".claude") "skills") }
+    throw "CLAUDE_CONFIG_DIR or a user home directory must be set"
+}
+
+function Gemini-Home-Skills-Root {
+    if ($env:GEMINI_CLI_HOME) { return (Join-Path $env:GEMINI_CLI_HOME "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".gemini") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".gemini") "skills") }
+    throw "GEMINI_CLI_HOME or a user home directory must be set"
+}
+
 if ($scope -eq "user") {
     $destRoot = User-Skills-Root
 } elseif ($scope -eq "codex-home") {
     $destRoot = Codex-Home-Skills-Root
+} elseif ($scope -eq "claude-home") {
+    $destRoot = Claude-Home-Skills-Root
+} elseif ($scope -eq "gemini-home") {
+    $destRoot = Gemini-Home-Skills-Root
 } elseif ($scope -eq "repo") {
     Write-Host "Repo-scope install is intentionally not automatic."
-    Write-Host "Point Codex/agent tooling at: $skillDir"
+    Write-Host "Point Codex, Claude Code, or Gemini at: $skillDir"
     exit 0
 } else {
     throw "Unsupported --scope: $scope"
@@ -108,4 +126,4 @@ if ($mode -eq "copy") {
 }
 
 Write-Host "Installed $skillName to: $destDir ($installKind, scope=$scope)"
-Write-Host "Ensure wuyong-task-wizard is installed beside it, then restart Codex."
+Write-Host "Ensure wuyong-task-wizard is installed beside it, then restart Codex, Claude Code, or Gemini."

@@ -8,7 +8,7 @@ for arg in "$@"; do
 用法：bash install.sh [选项]
 
 安装本工程的公开技能及固定版本配套软件。
-  --scope user|codex-home|repo    安装范围，默认 user
+  --scope user|codex-home|claude-home|gemini-home|repo  安装范围，默认 user
   --copy                        复制技能文件
   --link                        链接技能源码，默认方式
   --check-external-dependencies  只读检查现有安装
@@ -31,7 +31,7 @@ for ((i = 0; i < ${#scan_args[@]}; i++)); do
   case "${scan_args[$i]}" in
     --scope)
       if ((i + 1 >= ${#scan_args[@]})); then
-        echo "--scope requires user, codex-home, or repo" >&2
+        echo "--scope requires user, codex-home, claude-home, gemini-home, or repo" >&2
         exit 2
       fi
       install_scope="${scan_args[$((i + 1))]}"
@@ -47,7 +47,7 @@ for ((i = 0; i < ${#scan_args[@]}; i++)); do
 done
 
 case "$install_scope" in
-  user|codex-home|repo)
+  user|codex-home|claude-home|gemini-home|repo)
     ;;
   *)
     echo "Unsupported --scope: $install_scope" >&2

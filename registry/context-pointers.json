@@ -16,9 +16,6 @@
     "wuyong-simplified-technical-chinese": [
       {"path": "wuyong-simplified-technical-chinese/references/upstream.md", "load_when": "upgrading the fixed simplified-technical-chinese snapshot, inspecting provenance/license, or diagnosing installation", "role": "upstream provenance and maintenance contract"}
     ],
-    "wuyong-answer-html": [
-      {"path": "wuyong-answer-html/references/upstream.md", "load_when": "upgrading the fixed answer-me-with-html snapshot, inspecting provenance/license, or diagnosing installation", "role": "upstream provenance and maintenance contract"}
-    ],
     "wuyong-business-knowledge": [
       {"path": "wuyong-business-knowledge/references/research-contract.md", "load_when": "plan, research or update needs external-source research and claim admission rules", "role": "research evidence contract"},
       {"path": "wuyong-business-knowledge/references/review-readiness-contract.md", "load_when": "plan, validate or render evaluates Review Ready coverage", "role": "review readiness contract"},

@@ -391,56 +391,6 @@ def main() -> int:
             ["wuyong-less-ai-tone"],
         ),
         (
-            "explicit answer-html activation",
-            "$wuyong-answer-html 解释缓存失效。",
-            ["wuyong-answer-html"],
-        ),
-        (
-            "answer-html explanation page",
-            "把缓存失效的技术解释生成可离线打开的 HTML 页面。",
-            ["wuyong-answer-html"],
-        ),
-        (
-            "answer-html comparison output",
-            "用 HTML 对比 TCP 和 UDP。",
-            ["wuyong-answer-html"],
-        ),
-        (
-            "answer-html English explanation",
-            "Explain caching as a standalone HTML page.",
-            ["wuyong-answer-html"],
-        ),
-        (
-            "answer-html path mention",
-            "修复 wuyong-answer-html/scripts/selftest.py 的单元测试。",
-            [],
-        ),
-        (
-            "answer-html format teaching is not artifact intent",
-            "解释 HTML 中的语义标签。",
-            [],
-        ),
-        (
-            "answer-html ordinary website exclusion",
-            "制作产品官网，用 HTML 页面介绍功能。",
-            [],
-        ),
-        (
-            "answer-html existing page fix exclusion",
-            "分析并修复 HTML 说明页面的显示问题。",
-            [],
-        ),
-        (
-            "answer-html negative suppression",
-            "解释缓存失效，不要生成 HTML 页面。",
-            [],
-        ),
-        (
-            "answer-html ordinary diagram exclusion",
-            "画一张流程图解释缓存失效。",
-            [],
-        ),
-        (
             "frontend source composite",
             "分析这个前端项目的页面、路由、组件、依赖、控件和测试候选，并保留源码证据。",
             ["wuyong-code-map"],
@@ -528,15 +478,6 @@ def main() -> int:
             "optional_discoverable_skills"
         ),
         [],
-    )
-
-    expect(
-        problems,
-        "answer-html task intent",
-        engine.decide_route(task_intent="answer-html").get(
-            "optional_discoverable_skills"
-        ),
-        ["wuyong-answer-html"],
     )
 
     expect(
@@ -1458,7 +1399,7 @@ def main() -> int:
         expect(problems, f"model metadata {key}", bugfix.get(key), expected)
 
     serialized = str(engine.decide_route(user_text="修复 bug"))
-    for forbidden in REMOVED_MODULES | {"wuyong-optimize-test"}:
+    for forbidden in REMOVED_MODULES | {"wuyong-optimize-test", "wuyong-answer-html"}:
         if forbidden in serialized:
             problems.append(f"route output retains removed capability: {forbidden}")
 

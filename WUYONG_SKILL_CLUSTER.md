@@ -5,7 +5,7 @@
 ## Design boundary
 
 ```text
-Native GPT-5.6 Sol+ engineering
+Native GPT-5.6 Sol / Claude Opus / Gemini+ engineering
         │
         ▼
 Wizard: instruction / risk / authorization / admission / verification / report
@@ -16,6 +16,8 @@ Wizard: instruction / risk / authorization / admission / verification / report
         │
         └─ admitted Managed Workflow ─ Context / Runtime / Artifact / Decision Graph
 ```
+
+集群统一支持 `Codex`（`$wuyong-*`）、`Claude Opus / Claude Code`（`/wuyong-*`）与 `Gemini CLI / Antigravity`（`/wuyong-*`、`@wuyong-*` 或渐进式 Skill 发现），模型基线为 `[gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]`。共享执行规则由 `AGENTS.md` 唯一权威维护，`CLAUDE.md` 与 `GEMINI.md` 仅承载对应宿主绑定；安装范围支持 `--scope user|codex-home|claude-home|gemini-home|repo`（`user` `~/.agents/skills` 由 Codex 与 Antigravity/Gemini 共享，`claude-home` 为 `${CLAUDE_CONFIG_DIR:-~/.claude}/skills`，`gemini-home` 为 `${GEMINI_CLI_HOME:-~/.gemini}/skills`），`codex_context` 与 `codex_artifact` 保持为宿主中立的稳定工程本地运行目录名。
 
 Skill 不再教授普通任务理解、计划、切片、接口设计、测试整理、环境诊断、普通 Review、并发判断或总结，也不把普通本地可逆操作包装成授权事件。当前任务直接授权必要的项目内读写、测试、构建、代码生成、支持文件和 task-owned process 生命周期；保留面只包括用户硬约束、真实 workspace/no-touch/secret/外部风险边界、可复现验收、项目持久化、跨会话恢复、宿主 adapter、可复算地图和运行产物完整性。
 
@@ -44,7 +46,6 @@ Archify 3.1.0 的受管安装，再调用其公开命令行接口。DiagramSpec�
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` |
-| `wuyong-answer-html` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` |

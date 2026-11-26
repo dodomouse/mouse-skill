@@ -1,10 +1,11 @@
 # 自定义 Skill 规范
 
-本文档定义本仓库后续新增或维护吴勇个人自维护 skill 的规则。当前仓库只保留 `wuyong-*` skill 源码；互联网第三方 skill 只记录在 [EXTERNAL_SKILLS.md](./EXTERNAL_SKILLS.md)，不在本仓库存放源码。
+本文档定义本仓库后续新增或维护吴勇个人自维护多宿主（`Codex`、`Claude Opus (Claude Code)`、`Gemini (Gemini CLI / Antigravity)`）skill 的规则。当前仓库只保留 `wuyong-*` skill 源码；互联网第三方 skill 只记录在 [EXTERNAL_SKILLS.md](./EXTERNAL_SKILLS.md)，不在本仓库存放源码。
 
 ## 适用范围
 
-- 仅适用于本仓库内以 `wuyong-` 开头的个人自维护 skill。
+- 仅适用于本仓库内以 `wuyong-` 开头的个人自维护多宿主 skill（支持 `$wuyong-*`、`/wuyong-*`、`@wuyong-*` 及渐进式目录发现，安装范围覆盖 `--scope user|codex-home|claude-home|gemini-home|repo`）。
+- 仓库共享执行规则由 `AGENTS.md` 唯一权威持有，宿主适配分别位于 `CLAUDE.md`（Claude Opus / Claude Code）与 `GEMINI.md`（Gemini CLI / Antigravity）；`codex_context` 与 `codex_artifact` 保持为宿主中立的工程本地运行目录名。
 - 当前保留的本地 skill 以 `wuyong-skill-versions.md` 的 fenced JSON 注册表为准，不在本文维护可能漂移的名称示例。
 - 新增本地 skill 时，目录必须放在仓库根目录，且名称必须以 `wuyong-` 开头。
 - 外部第三方 skill 只维护说明、来源链接和安装命令，不放源码目录。
@@ -81,6 +82,8 @@ description: 当用户需要...
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 ```

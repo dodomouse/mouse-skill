@@ -36,6 +36,19 @@ EXPECTED_CODEX_FUNCTION = """function Codex-Home-Skills-Root {
     if ($HOME) { return (Join-Path (Join-Path $HOME ".codex") "skills") }
     throw "CODEX_HOME or a user home directory must be set"
 }"""
+EXPECTED_CLAUDE_FUNCTION = """function Claude-Home-Skills-Root {
+    if ($env:CLAUDE_CONFIG_DIR) { return (Join-Path $env:CLAUDE_CONFIG_DIR "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".claude") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".claude") "skills") }
+    throw "CLAUDE_CONFIG_DIR or a user home directory must be set"
+}"""
+EXPECTED_GEMINI_FUNCTION = """function Gemini-Home-Skills-Root {
+    if ($env:GEMINI_CLI_HOME) { return (Join-Path $env:GEMINI_CLI_HOME "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".gemini") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".gemini") "skills") }
+    throw "GEMINI_CLI_HOME or a user home directory must be set"
+}"""
+EXPECTED_CHILD_SCOPES = ("user", "codex-home", "claude-home", "gemini-home", "repo")
 GRAPH_IR_CONSUMERS = (
     "wuyong-code-map",
     "wuyong-business-map",
@@ -112,6 +125,8 @@ def base_env(tmpdir: Path) -> tuple[dict[str, str], Path, Path, Path, Path, Path
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.pop("AISKILL_SKILLS_ROOT", None)
     env.pop("CODEX_HOME", None)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    env.pop("GEMINI_CLI_HOME", None)
     return env, explicit_user, codex_home, fallback_user_root, fallback_codex_root, home
 
 
@@ -234,6 +249,19 @@ def case_static_all_installers_have_same_scope_functions() -> None:
             problems.append(f"{installer.relative_to(ROOT).as_posix()}: user scope root order is not canonical")
         if EXPECTED_CODEX_FUNCTION not in text:
             problems.append(f"{installer.relative_to(ROOT).as_posix()}: codex-home scope root order is not canonical")
+        if EXPECTED_CLAUDE_FUNCTION not in text:
+            problems.append(f"{installer.relative_to(ROOT).as_posix()}: claude-home scope root order is not canonical")
+        if EXPECTED_GEMINI_FUNCTION not in text:
+            problems.append(f"{installer.relative_to(ROOT).as_posix()}: gemini-home scope root order is not canonical")
+        if "[--scope user|codex-home|claude-home|gemini-home|repo]" not in text:
+            problems.append(f"{installer.relative_to(ROOT).as_posix()}: usage scope set is not canonical")
+        if "--scope requires user, codex-home, claude-home, gemini-home, or repo" not in text:
+            problems.append(f"{installer.relative_to(ROOT).as_posix()}: --scope error message is not canonical")
+        for scope_name in EXPECTED_CHILD_SCOPES:
+            if f'$scope -eq "{scope_name}"' not in text:
+                problems.append(f"{installer.relative_to(ROOT).as_posix()}: missing scope branch {scope_name}")
+        if "Codex, Claude Code, or Gemini" not in text:
+            problems.append(f"{installer.relative_to(ROOT).as_posix()}: missing multi-host completion/guidance message")
     assert_true(not problems, "\n".join(problems))
 
 
@@ -328,6 +356,128 @@ def case_codex_home_scope_prefers_codex_home_then_userprofile(powershell: str) -
         assert_true(
             not (home / ".codex" / "skills" / "wuyong-code-map").exists(),
             "codex-home fallback must not use HOME when USERPROFILE is set",
+        )
+
+
+def case_claude_home_scope_prefers_claude_config_dir_then_userprofile(powershell: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-claude-scope-") as tmp:
+        tmpdir = Path(tmp)
+        env, _explicit_user, _codex_home, fallback_user_root, fallback_codex_root, home = base_env(tmpdir)
+        claude_config_dir = tmpdir / "claude-config-dir"
+        fallback_claude_root = Path(env["USERPROFILE"]) / ".claude" / "skills"
+        env["CLAUDE_CONFIG_DIR"] = str(claude_config_dir)
+        install_graph_ir_fixture(claude_config_dir / "skills")
+        installer = ROOT / "wuyong-code-map" / "scripts" / "windows" / "install.ps1"
+        result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(installer),
+                "--scope",
+                "claude-home",
+                "--copy",
+            ],
+            env,
+        )
+        assert_result_ok(result, "--scope claude-home install with CLAUDE_CONFIG_DIR")
+        assert_true(
+            (claude_config_dir / "skills" / "wuyong-code-map").is_dir(),
+            "claude-home must prefer CLAUDE_CONFIG_DIR/skills",
+        )
+        assert_true(
+            not (fallback_claude_root / "wuyong-code-map").exists(),
+            "claude-home must not write USERPROFILE/.claude/skills when CLAUDE_CONFIG_DIR is set",
+        )
+        assert_true(
+            not (fallback_user_root / "wuyong-code-map").exists()
+            and not (fallback_codex_root / "wuyong-code-map").exists(),
+            "claude-home must not write user or codex roots",
+        )
+
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        install_graph_ir_fixture(fallback_claude_root)
+        result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(installer),
+                "--scope=claude-home",
+                "--copy",
+            ],
+            env,
+        )
+        assert_result_ok(result, "--scope=claude-home install without CLAUDE_CONFIG_DIR")
+        assert_true((fallback_claude_root / "wuyong-code-map").is_dir(), "claude-home fallback must use USERPROFILE")
+        assert_true(
+            not (home / ".claude" / "skills" / "wuyong-code-map").exists(),
+            "claude-home fallback must not use HOME when USERPROFILE is set",
+        )
+
+
+def case_gemini_home_scope_prefers_gemini_cli_home_then_userprofile(powershell: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="aiskill-install-gemini-scope-") as tmp:
+        tmpdir = Path(tmp)
+        env, _explicit_user, _codex_home, fallback_user_root, fallback_codex_root, home = base_env(tmpdir)
+        gemini_cli_home = tmpdir / "gemini-cli-home"
+        fallback_gemini_root = Path(env["USERPROFILE"]) / ".gemini" / "skills"
+        env["GEMINI_CLI_HOME"] = str(gemini_cli_home)
+        install_graph_ir_fixture(gemini_cli_home / "skills")
+        installer = ROOT / "wuyong-code-map" / "scripts" / "windows" / "install.ps1"
+        result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(installer),
+                "--scope",
+                "gemini-home",
+                "--copy",
+            ],
+            env,
+        )
+        assert_result_ok(result, "--scope gemini-home install with GEMINI_CLI_HOME")
+        assert_true(
+            (gemini_cli_home / "skills" / "wuyong-code-map").is_dir(),
+            "gemini-home must prefer GEMINI_CLI_HOME/skills",
+        )
+        assert_true(
+            not (fallback_gemini_root / "wuyong-code-map").exists(),
+            "gemini-home must not write USERPROFILE/.gemini/skills when GEMINI_CLI_HOME is set",
+        )
+        assert_true(
+            not (fallback_user_root / "wuyong-code-map").exists()
+            and not (fallback_codex_root / "wuyong-code-map").exists(),
+            "gemini-home must not write user or codex roots",
+        )
+
+        env.pop("GEMINI_CLI_HOME", None)
+        install_graph_ir_fixture(fallback_gemini_root)
+        result = run_powershell(
+            [
+                powershell,
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(installer),
+                "--scope=gemini-home",
+                "--copy",
+            ],
+            env,
+        )
+        assert_result_ok(result, "--scope=gemini-home install without GEMINI_CLI_HOME")
+        assert_true((fallback_gemini_root / "wuyong-code-map").is_dir(), "gemini-home fallback must use USERPROFILE")
+        assert_true(
+            not (home / ".gemini" / "skills" / "wuyong-code-map").exists(),
+            "gemini-home fallback must not use HOME when USERPROFILE is set",
         )
 
 
@@ -1568,6 +1718,8 @@ def main() -> int:
     case_internal_module_default_user_scope_is_blocked(powershell)
     case_internal_module_explicit_user_scope_is_blocked(powershell)
     case_codex_home_scope_prefers_codex_home_then_userprofile(powershell)
+    case_claude_home_scope_prefers_claude_config_dir_then_userprofile(powershell)
+    case_gemini_home_scope_prefers_gemini_cli_home_then_userprofile(powershell)
     case_task_wizard_link_install_contains_internal_modules(powershell)
     case_link_fallback_copies_when_symlink_creation_fails(powershell)
     case_consumer_link_without_graph_ir_does_not_require_copy_dependency(powershell)

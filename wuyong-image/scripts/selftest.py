@@ -58,10 +58,44 @@ class ImageTests(unittest.TestCase):
     def test_preparation_is_not_generation_and_missing_host_is_unavailable(self):
         request = self.request(size="square", style="realistic")
         self.assertEqual(request["status"], "prepared")
+        self.assertEqual(request["tool"], "image_gen__imagegen")
+        self.assertEqual(
+            request["host_backends"],
+            {
+                "codex": {"generate_tool": "image_gen__imagegen", "inspect_tool": "view_image"},
+                "claude-code": {"generate_tool": "mcp_or_authorized_api", "inspect_tool": "Read"},
+                "gemini": {"generate_tool": "image-generator", "inspect_tool": "read_file"},
+            },
+        )
         self.assertEqual(set(request["tool_arguments"]), {"prompt", "transparent_background"})
         self.assertNotIn("num_last_images_to_include", request["tool_arguments"])
         self.assertEqual(runtime.execute_host(request)["status"], "unavailable")
         self.assertFalse((self.workspace / "result.png").exists())
+
+    def test_multi_host_tools_and_host_backends_validation(self):
+        for index, tool_name in enumerate(("image_gen__imagegen", "image-generator", "mcp-imagegen")):
+            output_name = f"host-{index}.png"
+            prepared = self.request(tool=tool_name, output=output_name)
+            self.assertEqual(prepared["tool"], tool_name)
+            self.assertEqual(set(prepared["tool_arguments"]), {"prompt", "transparent_background"})
+            self.assertIs(runtime.validate_request(prepared), prepared)
+            receipt = runtime.receive(prepared, png(30 + index), backend="host-imagegen")
+            self.assertEqual(receipt["status"], "artifact_verified")
+            self.assertEqual(receipt["backend"], "host-imagegen")
+        with self.assertRaisesRegex(runtime.ImageError, "unsupported Host image tool"):
+            self.request(tool="unknown-tool", output="bad-tool.png")
+        bad_tool = self.request(output="rehashed-bad-tool.png")
+        bad_tool.pop("request_sha256")
+        bad_tool["tool"] = "unknown-tool"
+        bad_tool["request_sha256"] = runtime.sha(runtime.stable(bad_tool))
+        with self.assertRaisesRegex(runtime.ImageError, "invalid prepared Host request"):
+            runtime.validate_request(bad_tool)
+        bad_backends = self.request(output="rehashed-bad-backends.png")
+        bad_backends.pop("request_sha256")
+        bad_backends["host_backends"]["gemini"]["inspect_tool"] = "wrong_tool"
+        bad_backends["request_sha256"] = runtime.sha(runtime.stable(bad_backends))
+        with self.assertRaisesRegex(runtime.ImageError, "invalid prepared Host backends"):
+            runtime.validate_request(bad_backends)
 
     def test_real_file_ingestion_and_data_url_execution_contract(self):
         request = self.request(exact_size="2x2")

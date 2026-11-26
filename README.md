@@ -1,33 +1,37 @@
 # Mouse Skill
 
-吴勇自管理的 Codex Skill 源码仓库，面向 `GPT-5.6 Sol` 及更强自主工程模型。这里不再用大量 Skill 教模型如何分析、计划、拆分、Review 或总结；只保留模型无法可靠自证的确定性、安全、持久化、宿主适配和项目知识能力。
+吴勇自管理的多宿主 Skill 源码仓库，统一支持 `Codex`、`Claude Opus（Claude Code）` 与 `Gemini（Gemini CLI / Antigravity）`，面向 `GPT-5.6 Sol`、`Claude Opus`、`Gemini` 及更强自主工程模型。这里不再用大量 Skill 教模型如何分析、计划、拆分、Review 或总结；只保留模型无法可靠自证的确定性、安全、持久化、宿主适配和项目知识能力。
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 ```
 
 ## 使用入口
 
-普通任务只需：
+普通任务按当前宿主使用对应前缀调用唯一公开入口：
 
 ```text
-$wuyong-task-wizard <task>
+$wuyong-task-wizard <task>   # Codex
+/wuyong-task-wizard <task>   # Claude Code / Gemini CLI
+@wuyong-task-wizard <task>   # Gemini / Antigravity（或渐进式 Skill 激活）
 ```
 
 工程项目恢复的唯一别名：
 
 ```text
-$wuyong-task-resume [<task_id>]
+$wuyong-task-resume [<task_id>]   # 或 /wuyong-task-resume、@wuyong-task-resume
 ```
 
 代码审查也可以直接调用，支持增量审查（DELTA）、全量审查（FULL）和定向审查（TARGETED）：
 
 ```text
-$wuyong-code-review <instruction>
+$wuyong-code-review <instruction> # 或 /wuyong-code-review、@wuyong-code-review
 ```
 
 直接调用仍会归一化到同一个 Wizard 生命周期，共用任务范围、验证和最终报告，不创建第二套会话。用户不需要选择内部路由、运行配置、兼容入口、模块或代理组合；退役调用名只由 Wizard 的中央兼容表轻量归一化，不安装或加载旧组件。
@@ -37,7 +41,7 @@ $wuyong-code-review <instruction>
 <!-- BEGIN GENERATED: public-capabilities -->
 <!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可安装 Skill 共 12 个；invocation 三轴由 capability metadata 决定：
+公开可安装 Skill 共 11 个；invocation 三轴由 capability metadata 决定：
 
 | Skill | Invocation | 角色 |
 | --- | --- | --- |
@@ -48,7 +52,6 @@ $wuyong-code-review <instruction>
 | `wuyong-business-map` | `USER_ENTRY+MODEL_DISCOVERABLE` | 业务地图和业务知识图谱能力：管理业务定义、外部资料采用、前端控件业务语义、手册与测试关系、点击路径、领域模型、知识图谱和验证缺口 |
 | `wuyong-business-knowledge` | `USER_ENTRY+MODEL_DISCOVERABLE` | 以现有业务地图为前置，研究外部领域知识，并生成可离线浏览的知识站点与复核材料 |
 | `wuyong-code-review` | `USER_ENTRY+MODEL_DISCOVERABLE` | 在唯一 Wizard 生命周期内维护 DELTA、FULL、TARGETED 代码审查运行、覆盖率与 Finding 状态合同 |
-| `wuyong-answer-html` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定上游 HTML 渲染器 |
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级 |
 | `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` | 完整合入四个固定上游编辑操作，实际宿主改写/标注/审读及原生前后检测/报告 |
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` | 真实宿主图像生成与编辑，校验实际图像文件 |
@@ -74,7 +77,7 @@ Architecture、Code Map、Business Map 与 Business Knowledge 保持用户可直
 Context Cost 不用 `startup_required_files` 代替真实成本。运行 `python3 scripts/context_governance.py --format json` 可分别得到每个 Skill 的 catalog-resident、activation、conditional-reference、active-total、比较 token、accepted-baseline delta 与 historical milestone delta；生成 Registry 保存兼容投影。Token estimate 只用于比较，不是真实 tokenizer oracle。
 
 每次 Wizard 激活都会在调用时工作目录下保存一组 bounded context 与中间产物 manifest，并只保留
-`codex_context/wizard-sessions`、`codex_artifact/wizard-sessions` 中已验证的最新 3 组。
+`codex_context/wizard-sessions`、`codex_artifact/wizard-sessions`（跨宿主稳定的工程本地目录名）中已验证的最新 3 组。
 异常历史原样保留并报告警告，不计入轮换、不阻断新任务；当前持久化及已验证清理执行失败仍阻断。
 Direct Execution 仍不创建 task id、Managed snapshot 或 workflow state；写任务记录真实 workspace
 baseline（Git worktree 使用 Git evidence，普通目录使用递归 filesystem evidence），最终由 actual
@@ -92,7 +95,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
-仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 12 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 11 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
 
@@ -113,7 +116,7 @@ xerj 随标准安装交付。Wizard 在工程分析、实现、故障定位和�
 
 Moli 随标准安装交付，Wizard 需要浏览器时优先使用其 `fetch` 或 `serve`/CDP。明确指定的浏览器和已有登录态优先；缺失、失败或协议不支持时报告原因，再回退已授权的宿主浏览器。普通任务不联网补装。见 [Moli 接入说明](external-projects/providers/moli.md)。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述六个固定版本的配套软件、必需的 CLI-Anything 和 12 个公开技能。
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述六个固定版本的配套软件、必需的 CLI-Anything 和 11 个公开技能。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 
@@ -127,7 +130,7 @@ macOS、Linux 使用原有 Shell 入口：
 bash install.sh
 ```
 
-默认安装到当前用户的 `~/.agents/skills`，也可用 `AISKILL_SKILLS_ROOT` 指定安装根。`--scope codex-home` 使用 `CODEX_HOME/skills`（未设置时为 `~/.codex/skills`）；不带 `--target-root` 时，`--scope repo` 只提供本工程内使用说明，不执行安装。`--copy` 复制技能，`--link` 链接技能源码；`--help` 只显示帮助，不执行安装。根 `install.ps1` 仍可直接调用。
+默认 `--scope user` 安装到当前用户的 `~/.agents/skills`（由 Codex 与 Antigravity / Gemini 共享发现），也可用 `AISKILL_SKILLS_ROOT` 指定安装根。多宿主专属安装范围包括：`--scope codex-home` 使用 `${CODEX_HOME:-~/.codex}/skills`；`--scope claude-home` 使用 `${CLAUDE_CONFIG_DIR:-~/.claude}/skills`；`--scope gemini-home` 使用 `${GEMINI_CLI_HOME:-~/.gemini}/skills`；不带 `--target-root` 时，`--scope repo` 只提供本工程内使用说明，不执行安装。`--copy` 复制技能，`--link` 链接技能源码；`--help` 只显示帮助，不执行安装。根 `install.ps1` 仍可直接调用。
 
 只读检查当前安装，不下载、不修改：
 
@@ -218,11 +221,13 @@ bash uninstall.sh --scope all
 bash install.sh
 ```
 
-单独处理指定安装根可使用 `--target-root <目录>`，此参数优先于 `--scope user|codex-home|repo`，不能与 `--scope all` 合用；`--format json` 输出结构化结果。卸载链接技能时只移除链接本身，不删除工程源码。其他技能、共享 Python、Node.js、uv、全局工具和缓存保持不变；归属不明、仍在使用或发生变化的对象会保留并报告原因，不能把不完整卸载当作成功。卸载完成后，重新执行安装入口即可从头安装。
+单独处理指定安装根可使用 `--target-root <目录>`，此参数优先于 `--scope user|codex-home|claude-home|gemini-home|repo`，不能与 `--scope all` 合用；`--format json` 输出结构化结果。卸载链接技能时只移除链接本身，不删除工程源码。其他技能、共享 Python、Node.js、uv、全局工具和缓存保持不变；归属不明、仍在使用或发生变化的对象会保留并报告原因，不能把不完整卸载当作成功。卸载完成后，重新执行安装入口即可从头安装。
 
 ## 相关文档
 
-- 项目执行规则：[`AGENTS.md`](./AGENTS.md)
+- 项目执行规则（权威事实源）：[`AGENTS.md`](./AGENTS.md)
+- Claude Opus（Claude Code）宿主入口：[`CLAUDE.md`](./CLAUDE.md)
+- Gemini（Gemini CLI / Antigravity）宿主入口：[`GEMINI.md`](./GEMINI.md)
 - 自定义 Skill 规范：[`CUSTOM_SKILL_SPEC.md`](./CUSTOM_SKILL_SPEC.md)
 - 公开版本注册表：[`wuyong-skill-versions.md`](./wuyong-skill-versions.md)
 - Wizard 六职责：[`wuyong-task-wizard/SKILL.md`](./wuyong-task-wizard/SKILL.md)

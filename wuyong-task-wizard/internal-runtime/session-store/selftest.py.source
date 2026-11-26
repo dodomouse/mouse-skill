@@ -156,7 +156,7 @@ def historical_anomaly_cases(store, working, base_time, problems, cases, skips, 
         try:
             probe.symlink_to(working, target_is_directory=True)
         except OSError as exc:
-            if exc.errno != errno.EILSEQ:
+            if exc.errno not in {errno.EILSEQ, errno.EPERM, errno.EACCES}:
                 raise
             skips.append("raw invalid UTF-8 filename fixture: filesystem rejects illegal byte sequences; equivalent warning fault injection is covered")
         else:

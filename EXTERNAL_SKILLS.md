@@ -1,6 +1,6 @@
 # 外部互联网 Skill 与 Provider 说明
 
-本文件记录当前采用的外部 Skill 与受管 Provider。现役 9 个来源由
+本文件记录当前采用的外部 Skill 与受管 Provider。现役 8 个来源由
 [`registry/external-skill-integrations.json`](registry/external-skill-integrations.json) 固定版本、完整提交、
 已合并文件摘要、所属 wuyong Skill、实际执行入口与行为验收入口。运行所需代码、完整指令、模板和资源
 实际进入所属 wuyong 包；上游 Skill 不成为第二个公开任务入口。历史和未采用推荐不进入这份现役清单。
@@ -23,16 +23,15 @@ py -3 -B scripts/external_skill_integrations.py check-upstream
 
 ## 独立 Skill 的固定上游
 
-以下两个项目以独立 `wuyong-*` Skill 安装，并在 `3rd-project/` 保存完整固定源码。
-它们的上游版本由各自 `*.upstream.json` 记录，不属于六项 Provider Lock 或 CLI-Anything 的软件清单。
-检查本工程全部外部更新时，应同时核对这两份快照。
+以下项目以独立 `wuyong-*` Skill 安装，并在 `3rd-project/` 保存完整固定源码。
+其上游版本由同名 `.upstream.json` 记录，不属于六项 Provider Lock 或 CLI-Anything 的软件清单。
+检查本工程全部外部更新时，应同时核对该快照。
 
 | 官方来源 | 本工程 Skill | 固定上游版本 | 同步与核验入口 |
 | --- | --- | --- | --- |
-| [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `wuyong-answer-html` 0.1.5 | 0.5.11 | `scripts/update_answer_html_snapshot.py`；默认输出到工作目录 `output`，显式路径优先 |
 | [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `wuyong-simplified-technical-chinese` 0.1.0 | 0.2 | `scripts/update_stc_snapshot.py`；独立只读检查，Wizard 按需接入 |
 
-两个同步入口均从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
+同步入口从只读本地 Git 固定提交更新，可用 `verify` 核验完整快照与随 Skill 分发的运行文件。
 
 ## Less AI Tone 的完整上游操作
 
@@ -111,7 +110,7 @@ Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.s
 3. 核对官方来源、版本、完整性、冻结依赖、包身份、运行时身份和兼容矩阵。
 4. 把候选 Provider 准备到 mouse-skill 管理的 `.wuyong-third-party/` 隔离目录结构中。
 5. 使用受管入口绝对路径逐个执行版本、doctor（健康诊断）和 adapter handshake（适配器握手，即确认请求、运行身份与输出合同一致），并在提交前运行固定小型能力夹具：Graphify 离线代码提取、code-review-graph 只读建图、CodeGraph 索引与查询、Archify 校验与交付。XERJ 在安装时核对版本、帮助和 `autoindex` 命令合同，真实索引与查询由独立端到端验收检查。每步都限制时间和输出，禁止残留后台进程，结果写入 Provider 安装回执。
-6. 六个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 12 个公开 Skills。
+6. 六个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 11 个公开 Skills。
 7. 从最终安装后的 Wizard 执行 Provider 与 Skills 交叉核对，确认适配器、Diagram Designer、能力元数据和运行清单一致。
 8. 写入 `provider-runtime.json` 与完整安装回执，并在所有检查成功后清理事务临时目录。
 
@@ -176,7 +175,7 @@ check-upstream → prepare-candidate → compatibility-test → activate
 - `check-upstream` 只报告候选变化，不修改 active lock、受管运行目录或 Skills。
 - `prepare-candidate` 必须通过 `--candidate-lock` 指定完整候选 Lock；候选版本需要不同兼容声明时，再通过 `--candidate-compatibility` 指定候选兼容矩阵。Manager 把两份合同和摘要复制到空的 `--candidate-root`，并按候选而不是当前 active lock 准备隔离安装。
 - `compatibility-test` 只读取该候选目录中已绑定摘要的 Lock、兼容矩阵和候选运行组合；文件在准备后发生变化会直接阻断。
-- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与公开 Skill Registry 对应的完整 Skills（当前 12 个）。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
+- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与公开 Skill Registry 对应的完整 Skills（当前 11 个）。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
 - 安装事务在 Provider 提交后发生 Skill 或交叉核对失败时，会自动恢复旧 Provider bundle、运行清单和
   Skills。独立的历史版本 `rollback` 子命令会恢复上一代 Provider、Skills、运行清单、安装回执以及当时的 active Lock/兼容矩阵；没有安全快照或身份不符时明确阻断，不猜测恢复目标。
 

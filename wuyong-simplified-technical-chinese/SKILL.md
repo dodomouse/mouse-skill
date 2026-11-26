@@ -9,7 +9,7 @@ description: 用简明技术中文撰写或改写中文技术说明、操作步�
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
-optimized_for: [gpt-5.6-sol, stronger-successor-models]
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
 weak_model_compatibility: best-effort
 ```
 

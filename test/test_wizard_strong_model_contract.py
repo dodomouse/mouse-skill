@@ -117,8 +117,174 @@ class WizardStrongModelContractTests(unittest.TestCase):
     def test_model_metadata_declares_strong_agentic_baseline(self):
         route = engine.decide_route(user_text="修复这个 bug")
         self.assertEqual(route["minimum_model_class"], "strong-agentic-coding-model")
-        self.assertEqual(route["optimized_for"], ["gpt-5.6-sol", "stronger-successor-models"])
+        self.assertEqual(
+            route["optimized_for"],
+            [
+                "gpt-5.6-sol",
+                "claude-opus",
+                "gemini",
+                "stronger-successor-models",
+            ],
+        )
+        self.assertEqual(
+            route["supported_hosts"],
+            ["codex", "claude-code", "gemini"],
+        )
         self.assertEqual(route["weak_model_compatibility"], "best-effort")
+
+    def test_multi_host_activation_normalization_and_route_selection(self):
+        expected_modifiers = {
+            "wuyong-task-wizard": [],
+            "wuyong-task-resume": ["project-resume"],
+            "wuyong-code-map": ["code-map"],
+            "wuyong-code-review": ["code-review"],
+            "wuyong-architecture": ["architecture"],
+            "wuyong-business-map": ["business-map"],
+            "wuyong-business-knowledge": ["business-knowledge"],
+            "wuyong-simplified-technical-chinese": ["simplified-technical-chinese"],
+            "wuyong-less-ai-tone": ["less-ai-tone"],
+            "wuyong-image": ["image"],
+            "wuyong-workflow-runtime": ["workflow-runtime"],
+        }
+        for prefix in ("$", "/", "@", ""):
+            for skill_name, modifiers in expected_modifiers.items():
+                text = (
+                    f"{prefix}{skill_name} task-alpha"
+                    if skill_name == "wuyong-task-resume"
+                    else f"{prefix}{skill_name} 执行任务"
+                )
+                with self.subTest(prefix=prefix, skill=skill_name):
+                    parsed = activation.parse_activation_text(text)
+                    self.assertEqual(parsed["canonical_entry"], "wuyong-task-wizard")
+                    self.assertEqual(parsed["requested_skills"], [skill_name])
+                    self.assertEqual(parsed["requested_modifiers"], modifiers)
+                    self.assertIsNone(parsed["activation_error"])
+
+        for prefix in ("$", "/", "@"):
+            with self.subTest(superpowers_prefix=prefix):
+                legacy_parsed = activation.parse_activation_text(
+                    f"{prefix}{RETIRED_PROVIDER_WORD}:brainstorming 修复问题"
+                )
+                self.assertEqual(legacy_parsed["legacy_request"], RETIRED_PROVIDER_WORD)
+                self.assertEqual(legacy_parsed["canonical_entry"], "wuyong-task-wizard")
+                legacy_route = engine.decide_route(
+                    user_text=f"{prefix}{RETIRED_PROVIDER_WORD}:brainstorming 修复问题"
+                )
+                self.assertEqual(legacy_route["legacy_request"], RETIRED_PROVIDER_WORD)
+                self.assertEqual(
+                    legacy_route["normalized_to"], "wizard-strict-execution"
+                )
+
+            with self.subTest(workflow_prefix=prefix):
+                wf_route = engine.decide_route(
+                    user_text=f"{prefix}wuyong-workflow-runtime 执行多步重构"
+                )
+                self.assertEqual(wf_route["execution_mode"], "managed-workflow")
+                self.assertIn(
+                    "wuyong-workflow-runtime", wf_route["required_route_skills"]
+                )
+
+        domain_route_cases = (
+            ("wuyong-code-review", "审查当前改动"),
+            ("wuyong-code-map", "请直接检查实现"),
+            ("wuyong-simplified-technical-chinese", "改写这段话。"),
+            ("wuyong-less-ai-tone", "检查这段英文摘要"),
+            ("wuyong-architecture", "检查当前实现"),
+            ("wuyong-business-map", "简单总结网页，不需要业务地图或知识库治理。"),
+            ("wuyong-business-knowledge", "整理参考资料"),
+            ("wuyong-image", "准备素材"),
+        )
+        for skill_name, suffix in domain_route_cases:
+            baseline = engine.decide_route(user_text=f"${skill_name} {suffix}")
+            self.assertIn(
+                skill_name, baseline["optional_discoverable_skills"], skill_name
+            )
+            for prefix in ("/", "@"):
+                with self.subTest(route_prefix=prefix, skill=skill_name):
+                    routed = engine.decide_route(
+                        user_text=f"{prefix}{skill_name} {suffix}"
+                    )
+                    self.assertEqual(
+                        routed["optional_discoverable_skills"],
+                        baseline["optional_discoverable_skills"],
+                    )
+
+        for path_text in (
+            "检查 foo/wuyong-code-map 的目录结构",
+            "修复 /tmp/wuyong-code-map 中的脚本错误",
+            "修复 wuyong-code-map/scripts/code_map.py 的 bug",
+            "查看 /wuyong-code-map/scripts/code_map.py 的实现",
+            "检查 foo/wuyong-code-review/result.json",
+            "查看 foo/wuyong-workflow-runtime/README.md",
+            "检查 foo/wuyong-architecture/VERSION",
+            "检查 foo/wuyong-business-map/VERSION",
+            "检查 foo/wuyong-image/VERSION",
+        ):
+            with self.subTest(negative_path=path_text):
+                parsed = activation.parse_activation_text(path_text)
+                self.assertIsNone(parsed["canonical_entry"])
+                self.assertEqual(parsed["normalization_status"], "not-requested")
+                self.assertEqual(parsed["requested_skills"], [])
+                routed = engine.decide_route(user_text=path_text)
+                self.assertEqual(routed["optional_discoverable_skills"], [])
+                self.assertEqual(routed["execution_mode"], "direct-execution")
+
+        self.assertEqual(
+            engine.detect_host_environment({"ANTIGRAVITY_CLI": "1"}),
+            {
+                "host": "gemini",
+                "matched_env_keys": ["ANTIGRAVITY_CLI"],
+                "supported": True,
+                "attestation": False,
+            },
+        )
+        self.assertEqual(
+            engine.detect_host_environment({"CLAUDECODE": "1"}),
+            {
+                "host": "claude-code",
+                "matched_env_keys": ["CLAUDECODE"],
+                "supported": True,
+                "attestation": False,
+            },
+        )
+        self.assertEqual(
+            engine.detect_host_environment({"CODEX_SANDBOX": "seatbelt"}),
+            {
+                "host": "codex",
+                "matched_env_keys": ["CODEX_SANDBOX"],
+                "supported": True,
+                "attestation": False,
+            },
+        )
+        self.assertEqual(
+            engine.detect_host_environment({}),
+            {
+                "host": "generic",
+                "matched_env_keys": [],
+                "supported": False,
+                "attestation": False,
+            },
+        )
+
+        capability = json.loads(WIZARD_CAPABILITY.read_text(encoding="utf-8"))
+        schema = json.loads(CAPABILITY_SCHEMA.read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        multi_host_cap = json.loads(json.dumps(capability))
+        multi_host_cap["model_compatibility"] = {
+            "minimum_model_class": "strong-agentic-coding-model",
+            "optimized_for": [
+                "gpt-5.6-sol",
+                "claude-opus",
+                "gemini",
+                "stronger-successor-models",
+            ],
+            "supported_hosts": ["codex", "claude-code", "gemini"],
+            "weak_model_compatibility": "best-effort",
+        }
+        self.assertEqual(list(validator.iter_errors(multi_host_cap)), [])
+        invalid_host_cap = json.loads(json.dumps(multi_host_cap))
+        invalid_host_cap["model_compatibility"]["supported_hosts"] = ["unknown-host"]
+        self.assertTrue(list(validator.iter_errors(invalid_host_cap)))
 
     def test_ordinary_task_is_direct_with_bounded_session_persistence(self):
         route = engine.decide_route(user_text="实现一个小功能")

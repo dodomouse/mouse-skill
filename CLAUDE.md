@@ -2,18 +2,20 @@
 
 ## 读取顺序
 
-Claude Code 进入本仓库时先读 `README.md`，它是 AI 入口和导航文档；然后读取本文件。需要完整共享执行规则时再读 `AGENTS.md`。
+Claude Opus（Claude Code）进入本仓库时先读 `README.md`，它是 AI 入口和导航文档；然后读取本文件（Claude 宿主适配绑定）。需要完整共享执行规则时再读唯一权威规则文件 `AGENTS.md`（Gemini CLI / Antigravity 宿主适配另见 `GEMINI.md`）。
 
 使用短上下文并按需加载信息，不得在启动时扫描全部 `wuyong-*` skill。
 
 ## 模型基线
 
-Claude Code 遵循与仓库相同的强模型基线：
+本仓库同时面向 `Codex`、`Claude Opus（Claude Code）` 与 `Gemini（Gemini CLI / Antigravity）`，遵循统一强模型基线：
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 ```
@@ -31,14 +33,14 @@ weak_model_compatibility: best-effort
 5. Verification Gate
 6. Final Reporting
 
-用户直接描述目标。不得展示固定公开菜单，也不得要求内部 route 或工具名称。
+用户直接描述目标（Claude Code 中调用 `/wuyong-task-wizard <task>`、恢复 `/wuyong-task-resume [<task_id>]`，兼容 `$wuyong-*` / `@wuyong-*`；安装支持 `--scope claude-home` 即 `${CLAUDE_CONFIG_DIR:-~/.claude}/skills` 或共享 `--scope user` `~/.agents/skills`）。不得展示固定公开菜单，也不得要求内部 route 或工具名称。
 
 原生强模型执行是默认执行者。普通只读分析、healthcheck、单个 bugfix、小功能、单模块或文档修改、普通测试工作，以及清楚的中等任务使用 Direct Execution。
 
 Direct Execution 表示：
 
 - 只在内部形成必要计划，不显示、不保存，也不请求批准；
-- 不创建任务编号、Managed snapshot 或 runtime ledger；每次 Wizard 激活只在工作目录的 `codex_context/wizard-sessions` 与 `codex_artifact/wizard-sessions` 保存一组 bounded Session Store 归档，保留最新 3 组，归档失败不阻断任务；
+- 不创建任务编号、Managed snapshot 或 runtime ledger；每次 Wizard 激活只在工作目录的 `codex_context/wizard-sessions` 与 `codex_artifact/wizard-sessions`（跨宿主稳定的工程本地目录名）保存一组 bounded Session Store 归档，保留最新 3 组，归档失败不阻断任务；
 - 连续完成仓库范围内的修改和本地验证，0 次额外确认；
 - 默认不启动 Managed Workflow、reviewer agent 或 worktree；
 - 只有真实业务歧义或实质风险边界需要用户决策时才询问。
@@ -94,7 +96,7 @@ Architecture Intelligence 使用一个根级公开 `wuyong-architecture` Skill �
 
 `wuyong-skill-versions.md` 中的 fenced JSON registry 是版本 source of truth，其次是各 skill 的 `VERSION`。`registry/wuyong-skill-capabilities.json` 是生成的 metadata。
 
-变更必须小而明确。保持 README 的第一 AI 入口角色；`AGENTS.md` 和 `CLAUDE.md` 是执行规则文件，不替代 README。不得写入 secret、credential 或私有 session 材料。
+变更必须小而明确。保持 README 的第一 AI 入口角色；`AGENTS.md`（权威规则事实源）、`CLAUDE.md`（Claude Opus / Claude Code 绑定）和 `GEMINI.md`（Gemini CLI / Antigravity 绑定）是宿主执行规则文件，不替代 README。不得写入 secret、credential 或私有 session 材料。
 
 原始日志、终端 transcript、trace、截图、视频、JSON dump 和二进制证据不得写入 Markdown context。持久化 route 把摘要、handoff、manifest 和链接放入 `CONTEXT_ROOT`，把原始证据放入 `ARTIFACT_ROOT`。
 

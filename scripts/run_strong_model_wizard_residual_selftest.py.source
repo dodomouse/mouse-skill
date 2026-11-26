@@ -49,7 +49,6 @@ EXPECTED_PUBLIC = {
     "wuyong-image",
     "wuyong-less-ai-tone",
     "wuyong-simplified-technical-chinese",
-    "wuyong-answer-html",
     "wuyong-architecture",
     "wuyong-business-knowledge",
     "wuyong-business-map",

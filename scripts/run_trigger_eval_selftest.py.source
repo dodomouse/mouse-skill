@@ -16,7 +16,6 @@ PUBLIC_INSTALLABLE_SKILLS = {
     "wuyong-image",
     "wuyong-less-ai-tone",
     "wuyong-simplified-technical-chinese",
-    "wuyong-answer-html",
     "wuyong-task-wizard",
     "wuyong-task-resume",
     "wuyong-code-map",
@@ -136,7 +135,7 @@ def check_domain_route_cases(
     trigger_cases: dict[str, Any],
     problems: list[str],
 ) -> None:
-    if name not in {"wuyong-image", "wuyong-answer-html", "wuyong-code-map", "wuyong-business-map", "wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"}:
+    if name not in {"wuyong-image", "wuyong-code-map", "wuyong-business-map", "wuyong-simplified-technical-chinese", "wuyong-less-ai-tone"}:
         return
     for expected_match, case_key in ((True, "should_trigger"), (False, "should_not_trigger")):
         values = trigger_cases.get(case_key)
@@ -151,7 +150,7 @@ def check_domain_route_cases(
                 problems.append(f"{label}: optional_discoverable_skills must be a list")
                 continue
             allowed_sets = [{name}]
-            if name in {"wuyong-answer-html", "wuyong-simplified-technical-chinese"}:
+            if name == "wuyong-simplified-technical-chinese":
                 allowed_sets.append({name, "wuyong-less-ai-tone"})
             if expected_match and (set(selected) not in allowed_sets or len(selected) != len(set(selected))):
                 problems.append(f"{label}: expected domain capability with optional prose support, got {selected!r}")

@@ -441,12 +441,16 @@ def _open_posix_plain_directory(path: Path) -> int:
         raise CacheError("POSIX no-follow directory descriptors are unavailable")
     lexical = Path(os.path.abspath(path))
     anchor = Path(lexical.anchor)
-    descriptor = os.open(anchor, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    traverse_flags = getattr(os, "O_SEARCH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+    leaf_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parts = lexical.parts[1:]
+    descriptor = os.open(anchor, traverse_flags if parts else leaf_flags)
     try:
-        for part in lexical.parts[1:]:
+        for index, part in enumerate(parts):
+            flags = leaf_flags if index == len(parts) - 1 else traverse_flags
             next_descriptor = os.open(
                 part,
-                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                flags,
                 dir_fd=descriptor,
             )
             os.close(descriptor)

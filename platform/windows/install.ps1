@@ -44,7 +44,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $installerArgs += $arg
   } elseif (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
     if (($i + 1) -ge $args.Count) {
-      throw "--scope requires user, codex-home, or repo."
+      throw "--scope requires user, codex-home, claude-home, gemini-home, or repo."
     }
     $installScope = [string]$args[$i + 1]
     $installerArgs += $args[$i]
@@ -55,8 +55,8 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   }
 }
 
-if (@("user", "codex-home", "repo") -notcontains $installScope) {
-  throw "Unsupported --scope: $installScope. Expected user, codex-home, or repo."
+if (@("user", "codex-home", "claude-home", "gemini-home", "repo") -notcontains $installScope) {
+  throw "Unsupported --scope: $installScope. Expected user, codex-home, claude-home, gemini-home, or repo."
 }
 
 function Resolve-Python3Command {
@@ -251,10 +251,10 @@ if (-not $skipExternalDependencies) {
   }
   Invoke-Python3 -PythonArgs $bootstrapArgs | Out-Null
   if ($externalDependencyMode -eq "ensure") {
-    if (-not $skipCodexTuiKeymapCheck) {
+    if ((-not $skipCodexTuiKeymapCheck) -and (($installScope -in @("user", "codex-home")) -or $fixCodexTuiKeymap)) {
       Invoke-CodexTuiKeymapGuard -Fix:$fixCodexTuiKeymap
     }
-    Write-Host "Installed Provider bundle and Registry-managed public Skills for Windows. Restart or rerun Codex to refresh the skill index."
+    Write-Host "Installed Provider bundle and Registry-managed public Skills for Windows. Restart or reload Codex, Claude Code, or Gemini to refresh the skill index."
   }
   exit 0
 }
@@ -297,8 +297,8 @@ foreach ($skillName in $publicInstallableSkills) {
   }
 }
 
-if (-not $skipCodexTuiKeymapCheck) {
+if ((-not $skipCodexTuiKeymapCheck) -and (($installScope -in @("user", "codex-home")) -or $fixCodexTuiKeymap)) {
   Invoke-CodexTuiKeymapGuard -Fix:$fixCodexTuiKeymap
 }
 
-Write-Host "Installed $($publicInstallableSkills.Count) repo-managed public/installable wuyong skills for Windows. Restart or rerun Codex to refresh the skill index."
+Write-Host "Installed $($publicInstallableSkills.Count) repo-managed public/installable wuyong skills for Windows. Restart or reload Codex, Claude Code, or Gemini to refresh the skill index."

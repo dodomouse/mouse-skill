@@ -42,7 +42,6 @@ py -3 scripts\update_archify_snapshot.py sync --ref <40位提交号> --format js
 
 | 目录 | 上游 | 固定提交 | 版本 | 许可证 | 校验与更新 |
 | --- | --- | --- | --- | --- | --- |
-| `answer-me-with-html/` | [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html) | `edccab07c012e2141585f8ddb18a62e01664fa2b` | 0.5.11 | MIT | `scripts/update_answer_html_snapshot.py` |
 | `simplified-technical-chinese/` | [mzopedia/simplified-technical-chinese](https://github.com/mzopedia/simplified-technical-chinese) | `90ad0f004b26d7a66e286980b5efaf4769ad8584` | 0.2 | 代码 MIT；规范与词表 CC-BY-4.0 | `scripts/update_stc_snapshot.py` |
 
-两者的完整文件清单分别记录在同名 `.upstream.json` 中。
+完整文件清单记录在同名 `.upstream.json` 中。

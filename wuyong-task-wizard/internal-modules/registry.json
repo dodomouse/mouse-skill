@@ -154,7 +154,7 @@
     {
       "module_id": "wuyong-task-context",
       "owner": "wuyong-task-wizard",
-      "version": "0.22.1",
+      "version": "0.22.2",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-context",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-context/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-task-context/module.capability.json",
@@ -210,7 +210,7 @@
     {
       "module_id": "wuyong-task-init",
       "owner": "wuyong-task-wizard",
-      "version": "0.5",
+      "version": "0.5.1",
       "path": "wuyong-task-wizard/internal-modules/wuyong-task-init",
       "entry": "wuyong-task-wizard/internal-modules/wuyong-task-init/MODULE.md",
       "capability": "wuyong-task-wizard/internal-modules/wuyong-task-init/module.capability.json",

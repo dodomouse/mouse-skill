@@ -9,7 +9,7 @@ description: 当用户需要审查代码差异、全量代码或指定故障线�
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
-optimized_for: [gpt-5.6-sol, stronger-successor-models]
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
 weak_model_compatibility: best-effort
 public_execution_entry: wuyong-task-wizard
 normalization_target: task-wizard+route_modifier=code-review

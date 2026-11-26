@@ -8,7 +8,7 @@ for arg in "$@"; do
 用法：bash uninstall.sh [选项]
 
 卸载指定安装根中的 wuyong-* 技能及本工程管理的配套软件。
-  --scope user|codex-home|repo|all  安装范围，默认 user；all 检查当前用户的各技能根
+  --scope user|codex-home|claude-home|gemini-home|repo|all  安装范围，默认 user；all 检查当前用户的各技能根
   --target-root <目录>             指定单个技能安装根，不与 all 合用
   --dry-run                       只预览待卸载项目，不修改文件
   --format text|json              输出格式，默认 text

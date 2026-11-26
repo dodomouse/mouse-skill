@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEGACY_ARCHIFY_COMMIT = "98648ce928d2bda5516ec85b699e0b1ae8530885"
 LEGACY_ARCHIFY_VERSIONS = {
     LEGACY_ARCHIFY_COMMIT: "2.15.0",
+    "7e45f36c66de1254d5ad6ba1d878f6499ea269fd": "3.2.0",
     "1c2b42d660e4a7571813fb43839c79e3e9ca7720": "3.1.0",
     "2ab3cae7ac2c2a55d7386ca789d03c4fcd31816c": "3.0.1",
 }
@@ -49,7 +50,7 @@ def _plain_ancestry(path: Path) -> None:
 
 def _protect_root(path: Path) -> None:
     forbidden = {ROOT, Path(path.anchor), _absolute(Path.home())}
-    for name in ("HOME", "USERPROFILE", "CODEX_HOME"):
+    for name in ("HOME", "USERPROFILE", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME"):
         if os.environ.get(name):
             forbidden.add(_absolute(os.environ[name]))
     forbidden.update(ROOT.parents)
@@ -71,7 +72,7 @@ def _protect_root(path: Path) -> None:
 def selected_roots(scope: str, target_root: str | None) -> list[Path]:
     if scope == "all" and target_root:
         raise ValueError("--scope all 不能与 --target-root 同时使用")
-    scopes = ("user", "codex-home") if scope == "all" else (scope,)
+    scopes = ("user", "codex-home", "claude-home", "gemini-home") if scope == "all" else (scope,)
     roots: list[Path] = []
     for item in scopes:
         path = manager._resolve_target_root(item, target_root)
@@ -81,7 +82,12 @@ def selected_roots(scope: str, target_root: str | None) -> list[Path]:
         home = os.environ.get("USERPROFILE") or os.environ.get("HOME")
         if not home:
             raise ValueError("枚举全部安装需要明确用户主目录")
-        for path in (_absolute(Path(home) / ".agents/skills"), _absolute(Path(home) / ".codex/skills")):
+        for path in (
+            _absolute(Path(home) / ".agents/skills"),
+            _absolute(Path(home) / ".codex/skills"),
+            _absolute(Path(home) / ".claude/skills"),
+            _absolute(Path(home) / ".gemini/skills"),
+        ):
             _append_root(roots, path)
     return roots
 
@@ -125,7 +131,7 @@ def _validate_legacy_archify(managed: Path) -> None:
             "kind": "installed_companion", "path": ".wuyong-third-party/archify",
             "manifest": ".wuyong-third-party/archify.upstream.json",
             "package_subdirectory": "archify", "required_upstream": "tt-a1i/archify",
-            "supported_version": ">=2.15.0,<3.0.2 || =3.1.0",
+            "supported_version": validator.SUPPORTED_VERSION,
         })
     except validator.BundledArchifyError as exc:
         raise ValueError(f"旧 Archify 载荷核对失败：{exc}") from exc
@@ -335,7 +341,7 @@ def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
             _add(rows, cli, "cli-anything", lambda: _validate_cli(cli))
     return {"schema_version": "wuyong-uninstall/v1", "scope": scope,
             "roots": [str(p) for p in roots], "items": rows,
-            "guidance": "repo 范围不安装或卸载全局技能；请选择 user、codex-home 或显式根" if not roots else ""}
+            "guidance": "repo 范围不安装或卸载全局技能；请选择 user、codex-home、claude-home、gemini-home 或显式根" if not roots else ""}
 
 
 def _check_candidate(row: dict[str, Any]) -> None:
@@ -386,7 +392,12 @@ def execute_plan(plan: dict[str, Any], *, dry_run: bool = False) -> dict[str, An
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="卸载明确归属的吴勇技能和私有依赖；保留其他技能、全局工具及共享缓存。")
-    parser.add_argument("--scope", choices=("user", "codex-home", "repo", "all"), default="user")
+    parser.add_argument(
+        "--scope",
+        choices=("user", "codex-home", "claude-home", "gemini-home", "repo", "all"),
+        default="user",
+        help="安装范围：user、codex-home、claude-home、gemini-home、repo 或 all（默认 user）",
+    )
     parser.add_argument("--target-root")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--format", choices=("text", "json"), default="text")

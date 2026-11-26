@@ -83,8 +83,9 @@ flowchart TD
         PUB --> BM[wuyong-business-map]
         PUB --> BK[wuyong-business-knowledge]
         PUB --> CR[wuyong-code-review]
-        PUB --> HTML[wuyong-answer-html]
         PUB --> STC[wuyong-simplified-technical-chinese]
+        PUB --> LAT[wuyong-less-ai-tone]
+        PUB --> IMG[wuyong-image]
         PUB --> WR[wuyong-workflow-runtime]
     end
 
@@ -103,49 +104,48 @@ flowchart TD
     end
 ```
 
-三组关系各自从上到下阅读：公开版本表投影 12 个公开 Skill，内部模块注册表登记按需能力，组件能力
+三组关系各自从上到下阅读：公开版本表投影 11 个公开 Skill，内部模块注册表登记按需能力，组件能力
 元数据生成聚合 Registry。投影不改变各组件在执行主链中的调用方向。
 
 ## 顶层区域
 
 | 区域 | 当前职责 | 权威性 |
 | --- | --- | --- |
-| `README.md`、`AGENTS.md` | AI 导航、仓库级规则和唯一入口 | 现行规范 |
-| 根级 `wuyong-*/` | 11 个 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
-| `wuyong-task-wizard/` | 六职责入口、归一化和内部能力宿主 | Wizard 合同源 |
-| `wuyong-task-wizard/internal-modules/` | 8 个按窄 route lazy-load 的内部 Module | Module 实现源 |
+| `README.md`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md` | AI 导航、多宿主共享规范（`AGENTS.md` 为唯一共享规则事实源）以及 Claude Opus / Gemini 宿主入口绑定 | 现行规范 |
+| 根级 `wuyong-*/` | 11 个同时支持 Codex、Claude Opus（Claude Code）与 Gemini（Gemini CLI / Antigravity）的 public/installable Skill 源码；Architecture 内含 8 个非公开条件加载 operation reference | Skill 实现源；模型可发现性另由 capability 元数据表达 |
+| `wuyong-task-wizard/` | 六职责入口、多宿主调用归一化（`$wuyong-*`、`/wuyong-*`、`@wuyong-*`）和内部能力宿主 | Wizard 合同源 |
+| `wuyong-task-wizard/internal-modules/` | 7 个按窄 route lazy-load 的内部 Module | Module 实现源 |
 | `wuyong-task-wizard/internal-runtime/` | Provider Hub、Project Intelligence、Session Store、Scope drift、Agent Map Context、Graph IR、Decision Graph、test evidence、foundation、execution adapter、verification 等确定性 package | 非公开运行库；Provider Hub 只解析和调用固定 Provider，Project Intelligence 是可重建联合投影，均不拥有第二套任务生命周期 |
-| `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、统一 Provider/Skill 安装、内容寻址离线缓存、静态 legacy adapter、独立全局副作用探针、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | `provider_manager.py` 拥有唯一安装事务；`external_dependency_bootstrap.py` 只转发旧调用，`provider_cache.py` 只管理数据，不执行清单内容；`provider_side_effect_probe.py` 只在安装前后采集摘要并比较，不写 Provider 状态 |
+| `scripts/` | Registry/metadata 生成、Context/Invocation/Prompt governance、统一 Provider/Skill 安装、内容寻址离线缓存、静态 legacy adapter、独立全局副作用探针（覆盖 Codex、Claude 与 Gemini 宿主配置）、验证编排、Direct activation 的纯内存 telemetry/A-B 分析，以及 no-touch CodexMgr 所需的 compatibility script | `provider_manager.py` 拥有唯一安装事务；`external_dependency_bootstrap.py` 只转发旧调用，`provider_cache.py` 只管理数据，不执行清单内容；`provider_side_effect_probe.py` 只在安装前后采集摘要并比较，不写 Provider 状态 |
 | `test/`、`selftests/` | 合同、fixture、平台和端到端回归 | 测试事实源 |
 | `registry/`、`schemas/` | capability schema、Context Cost baseline、Context Pointer、Vocabulary 与生成投影 | authored governance + 派生索引；版本仍归版本 Registry |
-| `install.*`、`platform/` | 先事务安装并核对 6 个必需 Provider，全部成功后再从 Registry 安装 12 个公开 Skill | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 路径预算；`install.bat` 转发 `install.ps1`，POSIX 保留 `install.sh`，帮助参数在安装前退出 |
-| `uninstall.*`、`scripts/uninstall.py` | 卸载指定安装根的 `wuyong-*` 技能及归属明确的配套软件 | Shell 与 Windows 入口共用 Python 卸载实现；支持无写入预览，技能链接只删除链接，保留共享工具及无法确认归属的对象 |
+| `install.*`、`platform/` | 先事务安装并核对 6 个必需 Provider，全部成功后再从 Registry 安装 11 个公开 Skill；支持 `user`（默认 `~/.agents/skills`，Codex 与 Gemini/Antigravity 共享）、`codex-home`（`${CODEX_HOME:-~/.codex}/skills`）、`claude-home`（`${CLAUDE_CONFIG_DIR:-~/.claude}/skills`）、`gemini-home`（`${GEMINI_CLI_HOME:-~/.gemini}/skills`）与 `repo` 范围 | `scripts/provider_manager.py` 是统一实现；跨核对失败恢复旧组合，支持 check、dry-run、doctor、内容寻址离线缓存与 Windows 路径预算；`install.bat` 转发 `install.ps1`，POSIX 保留 `install.sh`，帮助参数在安装前退出 |
+| `uninstall.*`、`scripts/uninstall.py` | 卸载指定安装根或 `all`（枚举 `.agents`、`.codex`、`.claude`、`.gemini` 等已知多宿主技能根）中的 `wuyong-*` 技能及归属明确的配套软件 | Shell 与 Windows 入口共用 Python 卸载实现；支持无写入预览，技能链接只删除链接，保留共享工具及无法确认归属的对象 |
 | `.github/workflows/provider-platform-e2e.yml` | `main` 推送或手动触发时，在 Windows、Ubuntu、macOS 安排根安装、六 Provider 能力、真实恢复、幂等重装和独立副作用比较 | `provider_recovery_e2e.py` 调用正式故障/中断与恢复入口；`provider_acceptance.py` 核验源码身份和必需产物，拒绝 SKIP、缺失及摘要错误；工作流存在不代表三平台已经通过 |
 | `docs/project-map/` | 当前结构、逻辑、业务投影及变更账本 | 人工同步视图 |
 | `codex_context/`、`codex_artifact/` | 每次 Wizard 激活的最近三组 Session Store archive；admitted Managed Workflow 另存 canonical context/state/artifact | 运行产物，不是源码事实源；两种 namespace 的权限与清理合同分离 |
-| `3rd-project/` | 旧 Archify 兼容快照、answer-me-with-html 与 simplified-technical-chinese 固定完整源码快照 | Archify 运行仍优先 managed Provider；HTML bundle 与 STC checker/规则从固定快照同步到各自独立 Skill 的非发现 vendor 目录 |
+| `3rd-project/` | 旧 Archify 兼容快照与 simplified-technical-chinese 固定完整源码快照 | Archify 运行仍优先 managed Provider；STC checker/规则从固定快照同步到独立 Skill 的非发现 vendor 目录 |
 | `external-projects/`、`upstream-audits/` | 保存 Provider Catalog、active Lock、兼容矩阵、冻结依赖、fixtures、采用规则与历史记录 | 外部来源与版本事实；Catalog/Lock 是数据，不能注册任意执行命令 |
 
 `prompt-packs/` 与无调用方的 `templates/agent-friendly-project/` 已删除。普通任务不再通过
 prompt pack、profile、通用项目脚手架或角色模板加载方法论。旧 `templates/shared-memory/`
 HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context index 或自动加载生命周期。
 
-## Public/installable Skills（12）
+## Public/installable Skills（11）
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.38.0 | 唯一公开任务生命周期入口；Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
-| `wuyong-architecture` | 0.2.0 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
-| `wuyong-task-resume` | 0.5 | user-only project-local canonical snapshot 只读恢复别名 |
-| `wuyong-code-map` | 1.8.1 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
-| `wuyong-business-map` | 1.5.0 | 业务事实与代码业务正式关联的唯一接纳负责人；保留 Candidate v2、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT 与 freshness 投影 |
-| `wuyong-business-knowledge` | 1.3.1 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
-| `wuyong-code-review` | 0.1.0 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
-| `wuyong-answer-html` | 0.1.5 | 独立 HTML 解释页、cwd/output 输出适配和固定上游 bundle |
-| `wuyong-simplified-technical-chinese` | 0.1.0 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
-| `wuyong-less-ai-tone` | 0.5.0 | 中英文改写、逐条标注、全文审读与前后检测报告；完整合入四个固定上游编辑技能，保留各自许可证与来源摘要，支持独立安装 |
-| `wuyong-image` | 0.1.1 | 通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件、尺寸与透明度 |
-| `wuyong-workflow-runtime` | 3.7.3 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
+| `wuyong-task-wizard` | 4.39.0 | 唯一公开任务生命周期入口；支持 Codex/Claude Opus/Gemini 多宿主调用归一化、Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-architecture` | 0.2.1 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
+| `wuyong-task-resume` | 0.6 | user-only project-local canonical snapshot 只读恢复别名（跨宿主共享工程目录状态） |
+| `wuyong-code-map` | 1.8.2 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
+| `wuyong-business-map` | 1.5.1 | 业务事实与代码业务正式关联的唯一接纳负责人；保留 Candidate v2、terminal transaction、BUILD/MAINTAIN/PROMOTE/PROJECT 与 freshness 投影 |
+| `wuyong-business-knowledge` | 1.3.2 | 只读消费 Business Map；同一模型投影 Reader 与 Reviewer/Agent 双视图，并分离进程成功与知识完整度 |
+| `wuyong-code-review` | 0.1.1 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
+| `wuyong-simplified-technical-chinese` | 0.1.1 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
+| `wuyong-less-ai-tone` | 0.5.1 | 中英文改写、逐条标注、全文审读与前后检测报告；完整合入四个固定上游编辑技能，保留各自许可证与来源摘要，支持独立安装 |
+| `wuyong-image` | 0.2.0 | 通过真实宿主（Codex `image_gen__imagegen`、Gemini `image-generator`、Claude 宿主图像后端）或已授权后端生成和编辑图片，校验实际图像文件、尺寸与透明度 |
+| `wuyong-workflow-runtime` | 3.7.4 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
 Invocation 三轴由 capability metadata 管理；public/installable 不等同于 model discoverable。版本事实源是 `wuyong-skill-versions.md`，其次是各 Skill 的 `VERSION`。
 
@@ -156,8 +156,8 @@ Invocation 三轴由 capability metadata 管理；public/installable 不等同�
 | `wuyong-diagram-designer` | 0.10.1；默认安装 Diagram Design 设计资源；新图默认经 Provider Hub 解析 Archify 后绘制和交付；DiagramSpec 校验、修改及旧渲染器仅作内部检查或明确兼容工具 |
 | `wuyong-policy-enforcer` | 0.13；普通本地可逆动作默认 allow，高风险 route 待正式 Policy 三态决策后才可执行 |
 | `wuyong-verification-gate` | 1.3；real command/oracle、mode-bound local final workspace diff、live Scope mapping 与绑定最终 diff 的独立复核 |
-| `wuyong-task-context` | 0.22.1；project-local Managed snapshot、CAS、lease、resume 与平台安全存储；通用 session archive 不是恢复源 |
-| `wuyong-task-init` | 用户显式项目 initialize/refresh/validate |
+| `wuyong-task-context` | 0.22.2；project-local Managed snapshot、CAS、lease、resume 与平台安全存储（含 macOS Seatbelt 沙箱 `O_SEARCH` 祖先遍历）；通用 session archive 不是恢复源 |
+| `wuyong-task-init` | 0.5.1；用户显式项目 initialize/refresh/validate |
 | `wuyong-artifact-provenance` | 0.1.1；Managed canonical roots、安全相对路径、anchored read、运行产物清单与知识修订建议；不把通用 session manifest 冒充 provenance |
 | `wuyong-skill-maintenance` | Registry/capability/version 与外置 Git relation |
 
@@ -250,7 +250,7 @@ admission 合同，v1 仅用于历史读取或确定性归一化。Pack 先形�
 owned file set、before/after digest 与 publish progress 并发布 canonical state。`committed` 是不可重放写入的终态，
 staging 可清理；`admission/.writer-lock` 以本机进程证据保护 PROMOTE/MAINTAIN/PROJECT 写入。该目录不是 Workflow Runtime、
 public Skill、Internal Module、数据库或第二知识库；最终 Knowledge Page、Coverage 与 CONTEXT 都是从
-committed canonical snapshot 重建的 projection。公开 Skill 为 12 个，Registered Internal Module 为
+committed canonical snapshot 重建的 projection。公开 Skill 为 11 个，Registered Internal Module 为
 7 个。
 
 `foundation/` 1.4 是原 Runtime Foundation 确定性代码的内部 package，不再是可路由 Module。
@@ -427,13 +427,6 @@ ancestor identity 与 SHA-256。真实 bytes 的 secret 扫描不能被调用方
 以下变化必须同步本文件：目录或组件增删移动、公开/内部发现边界变化、Registry/安装/生成
 依赖变化、runtime package 所有权变化、平台存储路径变化、测试层或事实源变化。
 
-## HTML 解释页面
-
-`wuyong-answer-html/` 是独立可安装 Skill；`scripts/am.mjs` 持有输出路径与调用策略，
-`scripts/vendor/am.mjs` 是上游 0.5.11 原始发布 bundle。`scripts/update_answer_html_snapshot.py` 从只读本地 Git
-checkout 固定提交同步完整树、许可证和 bundle，并以 `3rd-project/answer-me-with-html.upstream.json`
-校验 Git blob、文件 SHA-256、大小与可执行位。上游 Skill 不进入公开安装或路由。
-
 ## 简明技术中文
 
 `wuyong-simplified-technical-chinese/` 是独立可安装 Skill；本地 `scripts/check.py` 调用
@@ -452,6 +445,6 @@ Provider Manager 的默认 Skill 安装编排先安装资源，再执行原六 P
 
 ## 外部 Skill 代码合成与图像入口
 
-公开可安装 Skill 为 12 个，新增根级 `wuyong-image`。`registry/external-skill-integrations.json` 绑定现役 9 来源及所属代码，`scripts/build_external_skill_integrations.py` 生成投影，`external_skill_integrations.py` 核验／只读检查升级。
+公开可安装 Skill 为 11 个，包含根级 `wuyong-image`。`registry/external-skill-integrations.json` 绑定现役 8 来源及所属代码，`scripts/build_external_skill_integrations.py` 生成投影，`external_skill_integrations.py` 核验／只读检查升级。
 
-Less AI Tone 的 `prose_pipeline.py` 调用 `zh_operations.py`、`en_operations.py`、`lieflat_operations.py`，完整固定资源在 `scripts/vendor/`。Image 的 `image_runtime.py` 连接真实 Host／已授权 API 并验证图片文件。Wizard 内合入 CLI-Anything runtime；Diagram Designer 合入完整 Diagram Design bundle 和 `design_operations.py`。HTML 与 STC 继续直接运行固定上游代码。
+Less AI Tone 的 `prose_pipeline.py` 调用 `zh_operations.py`、`en_operations.py`、`lieflat_operations.py`，完整固定资源在 `scripts/vendor/`。Image 的 `image_runtime.py` 连接真实 Host／已授权 API 并验证图片文件。Wizard 内合入 CLI-Anything runtime；Diagram Designer 合入完整 Diagram Design bundle 和 `design_operations.py`。STC 继续直接运行固定上游代码。

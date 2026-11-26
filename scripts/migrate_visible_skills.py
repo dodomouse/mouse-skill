@@ -16,6 +16,7 @@ from wuyong_skill_sets import DISCOVERABLE_SKILLS, INTERNAL_MODULES
 ROOT = Path(__file__).resolve().parent.parent
 MANAGED_MARKER = ".aiskill-managed.json"
 RETIRED_VISIBLE_SKILLS = (
+    "wuyong-answer-html",
     "wuyong-check-version",
     "wuyong-habit-ultra",
     "wuyong-loop-task",
@@ -65,17 +66,30 @@ def visible_roots() -> list[Path]:
     roots: list[Path] = []
     env_root = os.environ.get("AISKILL_SKILLS_ROOT")
     if env_root:
-        roots.append(Path(env_root))
+        roots.append(Path(env_root).expanduser())
     home = Path.home()
     roots.append(home / ".agents" / "skills")
     codex_home = os.environ.get("CODEX_HOME")
     if codex_home:
-        roots.append(Path(codex_home) / "skills")
+        roots.append(Path(codex_home).expanduser() / "skills")
     roots.append(home / ".codex" / "skills")
+    claude_home = os.environ.get("CLAUDE_CONFIG_DIR")
+    if claude_home:
+        roots.append(Path(claude_home).expanduser() / "skills")
+    roots.append(home / ".claude" / "skills")
+    gemini_home = os.environ.get("GEMINI_CLI_HOME")
+    if gemini_home:
+        roots.append(Path(gemini_home).expanduser() / "skills")
+    roots.append(home / ".gemini" / "skills")
     userprofile = os.environ.get("USERPROFILE")
     if userprofile:
         profile = Path(userprofile)
-        roots.extend([profile / ".agents" / "skills", profile / ".codex" / "skills"])
+        roots.extend([
+            profile / ".agents" / "skills",
+            profile / ".codex" / "skills",
+            profile / ".claude" / "skills",
+            profile / ".gemini" / "skills",
+        ])
     unique: list[Path] = []
     seen: set[str] = set()
     for root in roots:

@@ -9,7 +9,7 @@ mode="link"
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--scope user|codex-home|repo] [--link|--copy]
+Usage: install.sh [--scope user|codex-home|claude-home|gemini-home|repo] [--link|--copy]
 
 Default scope is user: ${AISKILL_SKILLS_ROOT:-$HOME/.agents/skills}.
 The wuyong-task-wizard skill must already exist in the same installation root.
@@ -20,7 +20,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --scope)
       shift
-      [[ $# -gt 0 ]] || { echo "--scope requires user, codex-home, or repo" >&2; exit 2; }
+      [[ $# -gt 0 ]] || { echo "--scope requires user, codex-home, claude-home, gemini-home, or repo" >&2; exit 2; }
       scope="$1"
       ;;
     --scope=*) scope="${1#--scope=}" ;;
@@ -35,9 +35,17 @@ done
 case "$scope" in
   user) dest_root="${AISKILL_SKILLS_ROOT:-$HOME/.agents/skills}" ;;
   codex-home) dest_root="${CODEX_HOME:-$HOME/.codex}/skills" ;;
+  claude-home)
+    claude_home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    dest_root="$claude_home/skills"
+    ;;
+  gemini-home)
+    gemini_home="${GEMINI_CLI_HOME:-$HOME/.gemini}"
+    dest_root="$gemini_home/skills"
+    ;;
   repo)
     echo "Repo-scope install is intentionally not automatic."
-    echo "Point the host at this skill directory: $skill_dir"
+    echo "Point Codex, Claude Code, or Gemini at this skill directory: $skill_dir"
     exit 0
     ;;
   *) echo "Unsupported --scope: $scope" >&2; exit 2 ;;
@@ -139,3 +147,4 @@ trap - EXIT
 rmdir -- "$lock_dir"
 
 echo "Installed $skill_name to: $dest_dir ($install_kind, scope=$scope)"
+echo "Restart or re-run Codex, Claude Code, or Gemini to pick up the new skill."

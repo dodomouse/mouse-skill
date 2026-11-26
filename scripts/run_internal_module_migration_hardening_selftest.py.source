@@ -35,6 +35,7 @@ NORMALIZATION_ALIASES = {
     "wuyong-loop-task",
 }
 RETIRED_VISIBLE_SKILLS = {
+    "wuyong-answer-html",
     "wuyong-check-version",
     "wuyong-habit-ultra",
     "wuyong-loop-task",

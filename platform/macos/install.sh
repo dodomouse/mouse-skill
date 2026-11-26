@@ -58,7 +58,7 @@ while (($#)); do
       ;;
     --scope)
       if (($# < 2)); then
-        echo "--scope requires user, codex-home, or repo" >&2
+        echo "--scope requires user, codex-home, claude-home, gemini-home, or repo" >&2
         exit 2
       fi
       install_scope="$2"
@@ -78,9 +78,9 @@ done
 installer_args+=(--scope "$install_scope")
 
 case "$install_scope" in
-  user|codex-home|repo) ;;
+  user|codex-home|claude-home|gemini-home|repo) ;;
   *)
-    echo "Unsupported --scope: $install_scope. Expected user, codex-home, or repo." >&2
+    echo "Unsupported --scope: $install_scope. Expected user, codex-home, claude-home, gemini-home, or repo." >&2
     exit 2
     ;;
 esac
@@ -148,4 +148,4 @@ while IFS= read -r skill_name; do
   installed_count=$((installed_count + 1))
 done <<< "$public_installable_skills"
 
-echo "Installed $installed_count repo-managed public/installable wuyong skills for macOS. Restart or rerun Codex to refresh the skill index."
+echo "Installed $installed_count repo-managed public/installable wuyong skills for macOS. Restart or reload Codex, Claude Code, or Gemini to refresh the skill index."

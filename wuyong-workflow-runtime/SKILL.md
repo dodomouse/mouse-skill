@@ -10,6 +10,9 @@ description: Managed Workflow 的确定性持久化、结构化 assignment、有
 本能力不是独立任务入口。`wuyong-task-wizard` 仅在用户显式要求持久化或 bounded recovery、需要跨会话恢复，或存在多个需要正式 ownership、持续写入与恢复协调的 work units 时准入。
 
 ```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
+weak_model_compatibility: best-effort
 public_entry: false
 normalization_target: task-wizard+route_modifier=workflow-runtime
 direct_execution_runtime_loaded: false

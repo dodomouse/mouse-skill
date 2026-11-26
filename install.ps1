@@ -1,11 +1,13 @@
 ﻿$ErrorActionPreference = "Stop"
 
 if (($args -contains "--help") -or ($args -contains "-h")) {
-  Write-Host "用法：install.bat [--scope user|codex-home|repo] [--link|--copy] [选项]"
+  Write-Host "用法：install.bat [--scope user|codex-home|claude-home|gemini-home|repo] [--link|--copy] [选项]"
   Write-Host "也可使用 PowerShell 直接运行 install.ps1，参数相同。"
   Write-Host "默认安装到用户技能目录，必需软件由现有固定版本的 Provider（第三方能力组件）安装流程处理。"
   Write-Host "--scope user          使用 AISKILL_SKILLS_ROOT 或用户的 .agents/skills 目录（默认）。"
   Write-Host "--scope codex-home    使用 CODEX_HOME/skills 或用户的 .codex/skills 目录。"
+  Write-Host "--scope claude-home   使用 CLAUDE_CONFIG_DIR/skills 或用户的 .claude/skills 目录。"
+  Write-Host "--scope gemini-home   使用 GEMINI_CLI_HOME/skills 或用户的 .gemini/skills 目录。"
   Write-Host "--scope repo          仅显示当前仓库的使用说明，不执行安装。"
   Write-Host "--link | --copy       链接安装（默认）或复制安装。"
   Write-Host "--check-external-dependencies    只检查技能和必需软件。"
@@ -20,7 +22,7 @@ $externalDependencyMode = "ensure"
 for ($i = 0; $i -lt $args.Count; $i++) {
   $arg = [string]$args[$i]
   if (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
-    if (($i + 1) -ge $args.Count) { throw "--scope requires user, codex-home, or repo." }
+    if (($i + 1) -ge $args.Count) { throw "--scope requires user, codex-home, claude-home, gemini-home, or repo." }
     $installScope = [string]$args[$i + 1]
     $i++
   } elseif ($arg -eq "--check-external-dependencies") {
@@ -30,7 +32,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   }
 }
 
-if ($installScope -notin @("user", "codex-home", "repo")) {
+if ($installScope -notin @("user", "codex-home", "claude-home", "gemini-home", "repo")) {
   throw "Unsupported --scope: $installScope"
 }
 

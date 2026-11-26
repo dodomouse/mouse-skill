@@ -32,9 +32,14 @@ class UninstallTests(unittest.TestCase):
         self.skills = self.home / ".agents/skills"
         self.skills.mkdir(parents=True)
         self.codex = self.home / ".codex"
+        self.claude = self.home / ".claude"
+        self.gemini = self.home / ".gemini"
         self.env = mock.patch.dict(os.environ, {
             "HOME": str(self.home), "USERPROFILE": str(self.home),
-            "CODEX_HOME": str(self.codex), "AISKILL_SKILLS_ROOT": str(self.skills), "PATH": "",
+            "CODEX_HOME": str(self.codex),
+            "CLAUDE_CONFIG_DIR": str(self.claude),
+            "GEMINI_CLI_HOME": str(self.gemini),
+            "AISKILL_SKILLS_ROOT": str(self.skills), "PATH": "",
         })
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -214,9 +219,30 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual((second / "data.txt").read_bytes(), b"changed after plan")
 
     def test_source_home_and_disk_roots_are_rejected(self):
-        for path in (ROOT, self.home, Path(self.skills.anchor)):
+        self.codex.mkdir(exist_ok=True)
+        self.claude.mkdir(exist_ok=True)
+        self.gemini.mkdir(exist_ok=True)
+        for path in (ROOT, self.home, self.codex, self.claude, self.gemini, Path(self.skills.anchor)):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 uninstall._protect_root(path)
+
+    def test_configured_host_config_roots_are_protected(self):
+        custom_claude = self.base / "custom-claude-config"
+        custom_gemini = self.base / "custom-gemini-home"
+        custom_claude.mkdir()
+        custom_gemini.mkdir()
+        with mock.patch.dict(
+            os.environ,
+            {
+                "CLAUDE_CONFIG_DIR": str(custom_claude),
+                "GEMINI_CLI_HOME": str(custom_gemini),
+            },
+        ):
+            for protected in (custom_claude, custom_gemini):
+                with self.subTest(protected=protected), self.assertRaises(ValueError):
+                    uninstall._protect_root(protected)
+            uninstall._protect_root(custom_claude / "skills")
+            uninstall._protect_root(custom_gemini / "skills")
 
     @unittest.skipUnless(os.name == "nt", "Windows namespace aliases only")
     def test_windows_extended_namespace_cannot_bypass_root_protection(self):
@@ -238,12 +264,63 @@ class UninstallTests(unittest.TestCase):
     def test_all_includes_configured_and_default_roots(self):
         custom_skills = self.base / "configured-skills"
         custom_codex = self.base / "configured-codex"
-        with mock.patch.dict(os.environ, {"AISKILL_SKILLS_ROOT": str(custom_skills), "CODEX_HOME": str(custom_codex)}):
+        custom_claude = self.base / "configured-claude"
+        custom_gemini = self.base / "configured-gemini"
+        with mock.patch.dict(
+            os.environ,
+            {
+                "AISKILL_SKILLS_ROOT": str(custom_skills),
+                "CODEX_HOME": str(custom_codex),
+                "CLAUDE_CONFIG_DIR": str(custom_claude),
+                "GEMINI_CLI_HOME": str(custom_gemini),
+            },
+        ):
             roots = uninstall.selected_roots("all", None)
-        self.assertEqual(set(roots), {custom_skills, custom_codex / "skills", self.skills, self.codex / "skills"})
-        self.assertEqual(len(roots), 4)
+        self.assertEqual(
+            set(roots),
+            {
+                custom_skills,
+                custom_codex / "skills",
+                custom_claude / "skills",
+                custom_gemini / "skills",
+                self.skills,
+                self.codex / "skills",
+                self.claude / "skills",
+                self.gemini / "skills",
+            },
+        )
+        self.assertEqual(len(roots), 8)
         with self.assertRaises(ValueError):
             uninstall.selected_roots("all", str(self.skills))
+
+    def test_claude_and_gemini_home_scopes_select_and_uninstall_owned_skills(self):
+        claude_skill = self.skill("wuyong-claude-skill", self.claude / "skills")
+        claude_other = self.skill("third-party-claude", self.claude / "skills")
+        gemini_skill = self.skill("wuyong-gemini-skill", self.gemini / "skills")
+        gemini_other = self.skill("third-party-gemini", self.gemini / "skills")
+        user_skill = self.skill("wuyong-user-skill", self.skills)
+
+        self.assertEqual(uninstall.selected_roots("claude-home", None), [self.claude / "skills"])
+        self.assertEqual(uninstall.selected_roots("gemini-home", None), [self.gemini / "skills"])
+
+        claude_result = uninstall.execute_plan(uninstall.build_plan("claude-home", None))
+        self.assertEqual(claude_result["exit_code"], 0, claude_result)
+        self.assertFalse(claude_skill.exists())
+        self.assertTrue(claude_other.exists())
+        self.assertTrue(gemini_skill.exists())
+        self.assertTrue(user_skill.exists())
+
+        gemini_result = uninstall.execute_plan(uninstall.build_plan("gemini-home", None))
+        self.assertEqual(gemini_result["exit_code"], 0, gemini_result)
+        self.assertFalse(gemini_skill.exists())
+        self.assertTrue(gemini_other.exists())
+        self.assertTrue(user_skill.exists())
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            os.environ.pop("GEMINI_CLI_HOME", None)
+            self.assertEqual(uninstall.selected_roots("claude-home", None), [self.home / ".claude/skills"])
+            self.assertEqual(uninstall.selected_roots("gemini-home", None), [self.home / ".gemini/skills"])
 
     @unittest.skipUnless(os.name == "nt", "Windows namespace aliases only")
     def test_all_deduplicates_existing_namespace_aliases(self):
@@ -323,8 +400,8 @@ class UninstallTests(unittest.TestCase):
         shutil.copytree(ROOT / "3rd-project/archify", managed / "archify")
         shutil.copy2(ROOT / "3rd-project/archify.upstream.json", managed / "archify.upstream.json")
         record = json.loads((managed / "archify.upstream.json").read_text(encoding="utf-8"))
-        self.assertEqual(record["package"]["version"], "3.1.0")
-        self.assertEqual(record["upstream"]["commit"], "1c2b42d660e4a7571813fb43839c79e3e9ca7720")
+        self.assertEqual(record["package"]["version"], "3.2.0")
+        self.assertEqual(record["upstream"]["commit"], "7e45f36c66de1254d5ad6ba1d878f6499ea269fd")
         uninstall._validate_legacy_archify(managed)
         result = self.execute()
         self.assertEqual(result["exit_code"], 0, result)

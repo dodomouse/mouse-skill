@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-10-08T06:38:13Z",
+    "last_synced_at": "2026-11-26T03:24:47Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,18 +40,18 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:76c6e51e28402f6d95b1481ca858051828d6d5a17fe06ff771cc433a6dda3973",
+      "aggregate": "sha256:a0147f63ae165e2543df00fcd872986621b0c1c0319fb075f25ee282dd940fa0",
       "algorithm": "sha256",
       "files": {
-        "wuyong-simplified-technical-chinese/SKILL.md": "sha256:29e7461febad11ee25540b806ebc0f8a847e90022d10b2f7698242e087f4af2a",
-        "wuyong-simplified-technical-chinese/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-simplified-technical-chinese/SKILL.md": "sha256:7a091a2b02fbafb3a523e5321c7cdec55654a828f2e519db313d1dd640cb0ae2",
+        "wuyong-simplified-technical-chinese/VERSION": "sha256:80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c",
         "wuyong-simplified-technical-chinese/references/upstream.md": "sha256:f2724f4a93d3cd7fdf8a3f12005c92868f9d8af2475b5e0e1098cdd3892c091d",
         "wuyong-simplified-technical-chinese/scripts/check.py": "sha256:d263b27d5e803faacf40e90c0a28cc788f7fd2ec6d391765d6eaad31686b5d9c",
         "wuyong-simplified-technical-chinese/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
         "wuyong-simplified-technical-chinese/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
-        "wuyong-simplified-technical-chinese/scripts/linux/install.sh": "sha256:730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+        "wuyong-simplified-technical-chinese/scripts/linux/install.sh": "sha256:aac2f4033dc11d683e091acdf412405be8c615e9850f4b5f9019caadf2572515",
         "wuyong-simplified-technical-chinese/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-        "wuyong-simplified-technical-chinese/scripts/macos/install.sh": "sha256:730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+        "wuyong-simplified-technical-chinese/scripts/macos/install.sh": "sha256:aac2f4033dc11d683e091acdf412405be8c615e9850f4b5f9019caadf2572515",
         "wuyong-simplified-technical-chinese/scripts/macos/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
         "wuyong-simplified-technical-chinese/scripts/self-test.ps1": "sha256:e39b079ddabdcd8df75b6277eaa2e6bfd9b4a5ce0a5c6bdd131c590459cdac51",
         "wuyong-simplified-technical-chinese/scripts/self-test.sh": "sha256:6eb2229b20cb0f6448ab530f9a164120a5b991fcfb4f8cfbccef6461a4f00838",
@@ -64,7 +64,7 @@
         "wuyong-simplified-technical-chinese/scripts/vendor/tools/check.py": "sha256:ee095de389ce9b0cd04e60d14dcbbc3e18a6653b62e17479acde9d29d2927844",
         "wuyong-simplified-technical-chinese/scripts/vendor/规范.md": "sha256:e1fef3895064c944ff92eaf3f794ceef5bef1ae3b428cbd4952ab98d02a38846",
         "wuyong-simplified-technical-chinese/scripts/vendor/词表.md": "sha256:3a40aba0aea4f03644703d2bb3f166293d0236a773f5c85afaf3a01de831bb09",
-        "wuyong-simplified-technical-chinese/scripts/windows/install.ps1": "sha256:3541f46a6205e5f1c4af2408443b00c5d124d6c5718d8b2f1ac5b19b72effeb3",
+        "wuyong-simplified-technical-chinese/scripts/windows/install.ps1": "sha256:d03c861ec6509e20d4a4820848a449b8a5b4647ce4d2db4809c803be97079beb",
         "wuyong-simplified-technical-chinese/scripts/windows/self-test.ps1": "sha256:cb407f2f838f63a1ba1795738cbd7530044b298d9b6712297dfa6548ffd8a079"
       }
     },
@@ -160,7 +160,7 @@
       "version_file": "wuyong-simplified-technical-chinese/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "validation": {
     "commands": [

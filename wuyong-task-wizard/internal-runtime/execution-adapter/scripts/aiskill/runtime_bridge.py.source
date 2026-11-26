@@ -1640,9 +1640,25 @@ def _collect_logs(work_unit: dict[str, Any], started: float) -> dict[str, Any]:
 
 
 def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
     if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+        except OSError:
+            return bool(_process_identity(pid))
+        return proc.returncode == 0 and str(pid) in proc.stdout
+    try:
         proc = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+            ["ps", "-p", str(pid), "-o", "pid="],
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -1650,17 +1666,50 @@ def _pid_alive(pid: int) -> bool:
             stderr=subprocess.PIPE,
             check=False,
         )
-        return proc.returncode == 0 and str(pid) in proc.stdout
-    proc = subprocess.run(
-        ["ps", "-p", str(pid), "-o", "pid="],
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    return proc.returncode == 0 and str(pid) in proc.stdout
+    except OSError:
+        if sys.platform == "darwin":
+            return bool(_darwin_process_identity(pid))
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+    if proc.returncode == 0 and str(pid) in proc.stdout:
+        return True
+    if sys.platform == "darwin":
+        return bool(_darwin_process_identity(pid))
+    return False
+
+
+def _darwin_process_identity(pid: int) -> dict[str, str]:
+    if sys.platform != "darwin":
+        return {}
+    try:
+        import ctypes
+        import struct
+
+        if struct.calcsize("P") != 8 or pid <= 0:
+            return {}
+        libc = ctypes.CDLL(None)
+        info = ctypes.create_string_buffer(136)
+        if libc.proc_pidinfo(int(pid), 3, 0, info, 136) != 136:
+            return {}
+        _, status, _, info_pid = struct.unpack_from("<IIII", info.raw, 0)
+        if int(info_pid) != int(pid) or status == 5:
+            return {}
+        tvsec, tvusec = struct.unpack_from("<QQ", info.raw, 120)
+        path_buf = ctypes.create_string_buffer(4096)
+        path_len = libc.proc_pidpath(int(pid), path_buf, 4096)
+        executable = path_buf.value.decode("utf-8", "replace") if path_len > 0 else ""
+        if not executable:
+            executable = info.raw[48:64].split(b"\x00", 1)[0].decode("utf-8", "replace")
+        if not executable:
+            return {}
+        return {"creation_identity": f"darwin-proc:{tvsec}.{tvusec:06d}", "executable": executable}
+    except (AttributeError, OSError, ValueError, struct.error):
+        return {}
 
 
 def _process_identity(pid: int) -> dict[str, str]:
@@ -1718,10 +1767,10 @@ def _process_identity(pid: int) -> dict[str, str]:
             check=False,
         )
     except OSError:
-        return {}
+        return _darwin_process_identity(pid)
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
     if proc.returncode != 0 or not lines:
-        return {}
+        return _darwin_process_identity(pid)
     return {"creation_identity": f"ps:{lines[0]}", "executable": lines[-1]}
 
 

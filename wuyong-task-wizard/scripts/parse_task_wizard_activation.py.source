@@ -15,15 +15,16 @@ TASK_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 CANONICAL_TARGETS = {
     "wuyong-less-ai-tone": ("task-wizard+route_modifier=less-ai-tone", "less-ai-tone"),
     "wuyong-simplified-technical-chinese": ("task-wizard+route_modifier=simplified-technical-chinese", "simplified-technical-chinese"),
-    "wuyong-answer-html": ("task-wizard+route_modifier=answer-html", "answer-html"),
     "wuyong-task-wizard": ("task-wizard", None),
     "wuyong-code-map": ("task-wizard+route_modifier=code-map", "code-map"),
+    "wuyong-code-review": ("task-wizard+route_modifier=code-review", "code-review"),
     "wuyong-architecture": ("task-wizard+route_modifier=architecture", "architecture"),
     "wuyong-business-map": ("task-wizard+route_modifier=business-map", "business-map"),
     "wuyong-business-knowledge": (
         "task-wizard+route_modifier=business-knowledge",
         "business-knowledge",
     ),
+    "wuyong-image": ("task-wizard+route_modifier=image", "image"),
     "wuyong-task-resume": ("task-wizard+route_modifier=project-resume", "project-resume"),
     "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime"),
 }
@@ -33,7 +34,12 @@ LEGACY_MAP_PATH = (
     / "legacy-invocation-map.json"
 )
 LEGACY_SUPERPOWERS_TERMS = (
-    "使用 superpowers", "use superpowers", "must use superpowers", "$superpowers:"
+    "使用 superpowers",
+    "use superpowers",
+    "must use superpowers",
+    "$superpowers:",
+    "/superpowers:",
+    "@superpowers:",
 )
 NEGATIVE_LEGACY_SUPERPOWERS_TERMS = (
     "不要使用 superpowers", "不使用 superpowers", "do not use superpowers", "without superpowers"
@@ -56,7 +62,12 @@ def _load_legacy_aliases() -> dict[str, dict[str, Any]]:
 
 LEGACY_ALIASES = _load_legacy_aliases()
 ACTIVATION_NAMES = set(CANONICAL_TARGETS) | set(LEGACY_ALIASES)
-SKILL_TOKENS = ACTIVATION_NAMES | {f"${name}" for name in ACTIVATION_NAMES}
+ACTIVATION_PREFIXES = ("$", "/", "@")
+SKILL_TOKENS = ACTIVATION_NAMES | {
+    f"{prefix}{name}"
+    for prefix in ACTIVATION_PREFIXES
+    for name in ACTIVATION_NAMES
+}
 
 
 def tokenize_activation(text: str) -> list[str]:
@@ -67,7 +78,7 @@ def tokenize_activation(text: str) -> list[str]:
 
 
 def _activation_name(token: str) -> str | None:
-    candidate = token[1:] if token.startswith("$") else token
+    candidate = token[1:] if token[:1] in {"$", "/", "@"} else token
     return candidate if candidate in ACTIVATION_NAMES else None
 
 

@@ -158,12 +158,13 @@ def _secure_mkdir_posix(implementation_root: Path, names: list[str]) -> None:
     required = ("O_DIRECTORY", "O_NOFOLLOW")
     if os.name != "posix" or any(not hasattr(os, name) for name in required):
         raise RuntimeError("unsupported secure runtime-root platform")
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    traverse_flags = getattr(os, "O_SEARCH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    leaf_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
     parts = implementation_root.parts
-    descriptor = os.open(parts[0], flags)
+    descriptor = os.open(parts[0], traverse_flags if len(parts) > 1 else leaf_flags)
     try:
-        for part in parts[1:]:
-            child = os.open(part, flags, dir_fd=descriptor)
+        for index, part in enumerate(parts[1:], 1):
+            child = os.open(part, leaf_flags if index == len(parts) - 1 else traverse_flags, dir_fd=descriptor)
             os.close(descriptor)
             descriptor = child
         for name in names:
@@ -171,7 +172,7 @@ def _secure_mkdir_posix(implementation_root: Path, names: list[str]) -> None:
                 os.mkdir(name, mode=0o700, dir_fd=descriptor)
             except FileExistsError:
                 pass
-            child = os.open(name, flags, dir_fd=descriptor)
+            child = os.open(name, leaf_flags, dir_fd=descriptor)
             try:
                 if not stat.S_ISDIR(os.fstat(child).st_mode):
                     raise ValueError(f"runtime root is not a directory: {name}")

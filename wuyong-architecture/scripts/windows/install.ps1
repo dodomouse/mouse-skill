@@ -4,60 +4,101 @@ $skillDir = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $skillName = Split-Path -Leaf $skillDir
 $scope = "user"
 $mode = "link"
+
+function Show-Usage {
+    Write-Host "Usage: install.ps1 [--scope user|codex-home|claude-home|gemini-home|repo] [--link|--copy]"
+}
+
 function User-Skills-Root {
     if ($env:AISKILL_SKILLS_ROOT) { return $env:AISKILL_SKILLS_ROOT }
     if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".agents") "skills") }
     if ($HOME) { return (Join-Path (Join-Path $HOME ".agents") "skills") }
     throw "AISKILL_SKILLS_ROOT or a user home directory must be set"
 }
+
 function Codex-Home-Skills-Root {
     if ($env:CODEX_HOME) { return (Join-Path $env:CODEX_HOME "skills") }
     if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".codex") "skills") }
     if ($HOME) { return (Join-Path (Join-Path $HOME ".codex") "skills") }
     throw "CODEX_HOME or a user home directory must be set"
 }
+
+function Claude-Home-Skills-Root {
+    if ($env:CLAUDE_CONFIG_DIR) { return (Join-Path $env:CLAUDE_CONFIG_DIR "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".claude") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".claude") "skills") }
+    throw "CLAUDE_CONFIG_DIR or a user home directory must be set"
+}
+
+function Gemini-Home-Skills-Root {
+    if ($env:GEMINI_CLI_HOME) { return (Join-Path $env:GEMINI_CLI_HOME "skills") }
+    if ($env:USERPROFILE) { return (Join-Path (Join-Path $env:USERPROFILE ".gemini") "skills") }
+    if ($HOME) { return (Join-Path (Join-Path $HOME ".gemini") "skills") }
+    throw "GEMINI_CLI_HOME or a user home directory must be set"
+}
+
 for ($i = 0; $i -lt $args.Count; $i++) {
-  $arg = [string]$args[$i]
-  if (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
-    $i++; if ($i -ge $args.Count) { throw "--scope requires user, codex-home, or repo" }
-    $scope = [string]$args[$i]
-  } elseif ($arg.StartsWith("--scope=")) { $scope = $arg.Substring("--scope=".Length) }
-  elseif ($arg -eq "--copy") { $mode = "copy" }
-  elseif ($arg -eq "--link") { $mode = "link" }
-  else { throw "Unknown install option: $arg" }
+    $arg = [string]$args[$i]
+    if (($arg -eq "--scope") -or ($arg -eq "-Scope")) {
+        $i++
+        if ($i -ge $args.Count) { throw "--scope requires user, codex-home, claude-home, gemini-home, or repo" }
+        $scope = [string]$args[$i]
+    } elseif ($arg.StartsWith("--scope=")) {
+        $scope = $arg.Substring("--scope=".Length)
+    } elseif ($arg -eq "--copy") {
+        $mode = "copy"
+    } elseif ($arg -eq "--link") {
+        $mode = "link"
+    } elseif (($arg -eq "-h") -or ($arg -eq "--help")) {
+        Show-Usage
+        exit 0
+    } else {
+        throw "Unknown install option: $arg"
+    }
 }
-if (@("user", "codex-home", "repo") -notcontains $scope) { throw "Unsupported --scope: $scope" }
-if ($scope -eq "repo") {
-  Write-Host "Repo-scope install is intentionally not automatic."
-  Write-Host "To use repo-local skills, point Codex/agent tooling at: $skillDir"
-  exit 0
+
+if ($scope -eq "user") {
+    $destRoot = User-Skills-Root
+} elseif ($scope -eq "codex-home") {
+    $destRoot = Codex-Home-Skills-Root
+} elseif ($scope -eq "claude-home") {
+    $destRoot = Claude-Home-Skills-Root
+} elseif ($scope -eq "gemini-home") {
+    $destRoot = Gemini-Home-Skills-Root
+} elseif ($scope -eq "repo") {
+    Write-Host "Repo-scope install is intentionally not automatic."
+    Write-Host "To use repo-local skills, point Codex, Claude Code, or Gemini at: $skillDir"
+    exit 0
+} else {
+    throw "Unsupported --scope: $scope"
 }
-$destRoot = if ($scope -eq "codex-home") { Codex-Home-Skills-Root } else { User-Skills-Root }
+
 $destDir = Join-Path $destRoot $skillName
 [System.IO.Directory]::CreateDirectory($destRoot) | Out-Null
 $sourceResolved = (Resolve-Path -LiteralPath $skillDir).Path
 if (Test-Path -LiteralPath $destDir) {
-  $existingResolved = (Resolve-Path -LiteralPath $destDir).Path
-  if ($existingResolved -eq $sourceResolved) { Write-Host "$skillName is already installed at: $destDir"; exit 0 }
-  Remove-Item -LiteralPath $destDir -Recurse -Force
+    $existingResolved = (Resolve-Path -LiteralPath $destDir).Path
+    if ($existingResolved -eq $sourceResolved) { Write-Host "$skillName is already installed at: $destDir"; exit 0 }
+    Remove-Item -LiteralPath $destDir -Recurse -Force
 }
 if ($mode -eq "copy") {
-  Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
-  $installKind = "copy"
+    Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
+    $installKind = "copy"
 } else {
-  try {
-    New-Item -ItemType SymbolicLink -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
-    $installKind = "symlink"
-  }
-  catch {
     try {
-      New-Item -ItemType Junction -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
-      $installKind = "junction"
+        New-Item -ItemType SymbolicLink -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+        $installKind = "symlink"
     }
     catch {
-      Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
-      $installKind = "copy-fallback"
+        try {
+            New-Item -ItemType Junction -Path $destDir -Target $skillDir -ErrorAction Stop | Out-Null
+            $installKind = "junction"
+        }
+        catch {
+            Copy-Item -LiteralPath $skillDir -Destination $destDir -Recurse
+            $installKind = "copy-fallback"
+        }
     }
-  }
 }
 Write-Host "Installed $skillName to: $destDir ($installKind, scope=$scope)"
+Write-Host "Restart or re-run Codex, Claude Code, or Gemini to pick up the new skill."

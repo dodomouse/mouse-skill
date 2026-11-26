@@ -5,8 +5,8 @@ description: 当前工程项目恢复别名；只读校验 canonical snapshot，
 
 # wuyong-task-resume
 
-`wuyong-task-resume` 是工程本地任务恢复别名，不替代原生 `/resume`。它从当前工程
-的 `codex_context` 恢复任务语义和执行现状，然后回到
+`wuyong-task-resume` 是工程本地任务恢复别名，不替代各宿主原生 `/resume`。它从当前工程
+的 `codex_context`（跨宿主稳定的工程本地运行目录名）恢复任务语义和执行现状，然后回到
 `wuyong-task-wizard` 的 resume/preflight 生命周期继续工作。此 Skill 是恢复别名，
 不是第二套任务入口、状态引擎或会话存储。
 
@@ -14,6 +14,8 @@ description: 当前工程项目恢复别名；只读校验 canonical snapshot，
 minimum_model_class: strong-agentic-coding-model
 optimized_for:
   - gpt-5.6-sol
+  - claude-opus
+  - gemini
   - stronger-successor-models
 weak_model_compatibility: best-effort
 public_execution_entry: wuyong-task-wizard
@@ -60,18 +62,18 @@ python3 wuyong-task-resume/scripts/resume_task.py \
   `<IMPLEMENTATION_ROOT>/codex_artifact/aiskill-runtime/runs/<run_id>/workflows/<workflow_id>/workflow-state.json`。
   Alias 不得读取未被快照绑定的其他 artifact。
 - 不扫描父目录寻找其他 `codex_context`，不使用环境变量替代
-  `IMPLEMENTATION_ROOT`，不读取 `HOME`、`CODEX_HOME`、`~/.codex`、
-  `$HOME/.wuyong/task-context` 或任何全局 fallback。
-- 不读取或复制原生 Codex session transcript、认证信息、token、cookie 或用户配置。
-- 不声称改变原生 `/resume`；原生命令仍按 Codex 自己的会话机制运行。
-- “跨账号”指不同 Codex 登录/profile 在同一受支持平台文件身份可访问的当前工程中
+  `IMPLEMENTATION_ROOT`，不读取 `HOME`、`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`GEMINI_CLI_HOME`、
+  `~/.codex`、`~/.claude`、`~/.gemini`、`$HOME/.wuyong/task-context` 或任何全局 fallback。
+- 不读取或复制原生宿主（Codex / Claude Code / Gemini）session transcript、认证信息、token、cookie 或用户配置。
+- 不声称改变原生 `/resume`；原生命令仍按 Codex / Claude Code / Gemini 各自的会话机制运行。
+- “跨账号 / 跨宿主”指不同 Codex / Claude Code / Gemini 登录或 profile 在同一受支持平台文件身份可访问的当前工程中
   恢复。不同 OS 用户仍需由仓库所有者配置 ownership/ACL；本 Skill 不自动放宽
   `codex_context` 权限，权限可读也不代表平台安全原语已满足。
 - 恢复操作只读。不得借恢复入口修复、迁移、删除或重写快照；需要写新 checkpoint
   时，必须先归一化回 Wizard，由其 preflight 使用恢复载荷中的 revision/digest 执行
   `wizard_context_checkpoint.py` 的 `resume-preflight` event 与 CAS。Alias 内不得调用 `save`。
 - `codex_context` 为符号链接且解析后越出工程根时必须拒绝。
-- `HOME`、`CODEX_HOME`、`TASK_CONTEXT_ROOT`、原生 session 和全局 task records 只可由
+- `HOME`、`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`GEMINI_CLI_HOME`、`TASK_CONTEXT_ROOT`、原生 session 和全局 task records 只可由
   用户显式选择的 legacy compatibility / 迁移审计流程处理；它们永远不是本 Skill 的
   active resume source 或 fallback。
 
@@ -177,7 +179,7 @@ python3 scripts/validate_skills.py
 `wizard_context_checkpoint.py` 产生 v4 snapshot，且 resume/list/validate 前后 snapshot
 bytes 和项目文件清单不变。任何命令失败或未运行时不得写 `pass`。
 
-若当前 Codex 安装提供 `skill-creator/scripts/quick_validate.py`，还应从实际安装根调用
+若当前宿主（Codex / Claude Code / Gemini）安装提供 `skill-creator/scripts/quick_validate.py`，还应从实际安装根调用
 它校验本目录；不得硬编码某个登录用户的绝对路径。
 
 包装器退出码、canonical 工具输出、已校验的 `current-context.md` 和 Wizard

@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any, Mapping
@@ -76,9 +77,21 @@ DECISION_POLICY = {
     "persistent_session": False,
 }
 DIRECT_ROUTE_IDS = {"healthcheck", "bugfix", "code-analysis", "direct-task", "takeover"}
+SUPPORTED_HOSTS = ("codex", "claude-code", "gemini")
+HOST_ENV_SIGNALS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("gemini", ("ANTIGRAVITY_CLI", "GEMINI_CLI", "GEMINI_CLI_HOME")),
+    ("claude-code", ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR")),
+    ("codex", ("CODEX_SANDBOX", "CODEX_THREAD_ID", "CODEX_CI", "CODEX_HOME")),
+)
 MODEL_METADATA = {
     "minimum_model_class": "strong-agentic-coding-model",
-    "optimized_for": ["gpt-5.6-sol", "stronger-successor-models"],
+    "optimized_for": [
+        "gpt-5.6-sol",
+        "claude-opus",
+        "gemini",
+        "stronger-successor-models",
+    ],
+    "supported_hosts": list(SUPPORTED_HOSTS),
     "weak_model_compatibility": "best-effort",
 }
 RETIRED_PROVIDER_WORD = "super" + "powers"
@@ -137,8 +150,14 @@ HEALTHCHECK_SECONDARY = {
 }
 WORKFLOW_EXPLICIT_TERMS = (
     "$wuyong-workflow-runtime",
+    "/wuyong-workflow-runtime",
+    "@wuyong-workflow-runtime",
     "workflow runtime",
     "bounded loop",
+)
+EXPLICIT_WORKFLOW_RUNTIME_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-workflow-runtime\b(?![/\\])",
+    re.IGNORECASE,
 )
 SKILL_MAINTENANCE_TERMS = (
     "检查 skill 版本",
@@ -340,13 +359,15 @@ AGENT_PROJECT_TERMS = (
     "ai 工程",
 )
 CODE_MAP_TERMS = (
-    "wuyong-code-map",
     "代码地图",
     "代码图谱",
     "code map",
 )
+MENTION_CODE_MAP_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]?wuyong-code-map\b(?![/\\])",
+    re.IGNORECASE,
+)
 CODE_REVIEW_TERMS = (
-    "wuyong-code-review",
     "code review",
     "review delta",
     "full review",
@@ -358,7 +379,11 @@ CODE_REVIEW_TERMS = (
     "\u5b9a\u4f4d bug",
 )
 EXPLICIT_CODE_REVIEW_RE = re.compile(
-    r"(?<![\w-])\$wuyong-code-review\b",
+    r"(?<![\w/\\.-])[$@/]wuyong-code-review\b(?![/\\])",
+    re.IGNORECASE,
+)
+MENTION_CODE_REVIEW_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]?wuyong-code-review\b(?![/\\])",
     re.IGNORECASE,
 )
 CODE_REVIEW_INTENTS = {
@@ -474,7 +499,6 @@ PROJECT_INTELLIGENCE_INTENTS: dict[str, dict[str, Any]] = {
     },
 }
 ARCHITECTURE_TERMS = (
-    "wuyong-architecture",
     "software architecture intelligence",
     "领域建模",
     "domain modeling",
@@ -545,7 +569,6 @@ ARCHITECTURE_MENTION_ONLY_RE = re.compile(
     re.IGNORECASE,
 )
 BUSINESS_MAP_TERMS = (
-    "wuyong-business-map",
     "业务地图",
     "业务知识图谱",
     "知识库治理",
@@ -571,12 +594,20 @@ BUSINESS_KNOWLEDGE_TERMS = (
     "expand industry knowledge from business map",
     "research domain knowledge from business map",
 )
-EXPLICIT_CODE_MAP_RE = re.compile(r"(?<![\w-])\$wuyong-code-map\b", re.IGNORECASE)
-EXPLICIT_ANSWER_HTML_RE = re.compile(r"(?<![\w-])\$wuyong-answer-html\b", re.IGNORECASE)
-STC_NAME = r"(?:\$?wuyong-simplified-technical-chinese\b|simplified\s+technical\s+chinese\b|(?<![a-z0-9_])stc(?![a-z0-9_])|简明技术中文|受控中文)"
-EXPLICIT_STC_RE = re.compile(r"(?<![\w-])\$wuyong-simplified-technical-chinese\b", re.IGNORECASE)
+EXPLICIT_CODE_MAP_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-code-map\b(?![/\\])",
+    re.IGNORECASE,
+)
+STC_NAME = (
+    r"(?:(?<![\w/\\.-])[$@/]?wuyong-simplified-technical-chinese\b(?![/\\])|"
+    r"simplified\s+technical\s+chinese\b|(?<![a-z0-9_])stc(?![a-z0-9_])|简明技术中文|受控中文)"
+)
+EXPLICIT_STC_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-simplified-technical-chinese\b(?![/\\])",
+    re.IGNORECASE,
+)
 LESS_AI_TONE_NAME = (
-    r"(?:\$?wuyong-less-ai-tone\b|(?:去(?:除|掉)?|消除|减少|降低)\s*AI\s*(?:味|痕迹)|"
+    r"(?:(?<![\w/\\.-])[$@/]?wuyong-less-ai-tone\b(?![/\\])|(?:去(?:除|掉)?|消除|减少|降低)\s*AI\s*(?:味|痕迹)|"
     r"自然表达|remove[- ]aismell|(?:remove|reduce)\s+(?:the\s+)?AI[- ](?:smell|tone|sounding))"
 )
 LESS_AI_TONE_NEGATIVE_RE = re.compile(
@@ -584,7 +615,10 @@ LESS_AI_TONE_NEGATIVE_RE = re.compile(
     r"\s*(?:用|使用|启用|调用|加载|应用|use|apply|invoke)?\s*" + LESS_AI_TONE_NAME,
     re.IGNORECASE,
 )
-EXPLICIT_LESS_AI_TONE_RE = re.compile(r"(?<![\w-])\$wuyong-less-ai-tone\b", re.IGNORECASE)
+EXPLICIT_LESS_AI_TONE_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-less-ai-tone\b(?![/\\])",
+    re.IGNORECASE,
+)
 LESS_AI_TONE_INTENT_RE = re.compile(
     r"(?:去(?:除)?|消除|减少|降低|淡化)\s*AI\s*(?:味|痕迹)|"
     r"(?:去掉|减少|消除).{0,10}(?:机器味|模板腔|机械感)|"
@@ -671,36 +705,29 @@ STC_OUTSIDE_SCOPE_RE = re.compile(
     r"错别字|拼写|触发词|(?:修改|更新).{0,12}版本号",
     re.IGNORECASE,
 )
-ANSWER_HTML_FORMAT_RE = re.compile(r"(?<![a-z0-9_])html(?![a-z0-9_])", re.IGNORECASE)
-ANSWER_HTML_EXPLANATION_RE = re.compile(
-    r"解释|讲解|对比|比较|分析|介绍|说明|总结|"
-    r"\b(?:explain|explanation|explainer|compare|comparison|analy[sz]e|analysis|"
-    r"summari[sz]e|summary|answer)\b",
+EXPLICIT_ARCHITECTURE_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-architecture\b(?![/\\])",
     re.IGNORECASE,
 )
-ANSWER_HTML_OUTPUT_RE = re.compile(
-    r"(?:生成|制作|输出|产出|转成|做成|导出|保存为|另存为).{0,24}html|"
-    r"(?:用|以|使用)\s*(?:离线|自包含|单文件)?\s*html|"
-    r"html\s*(?:解释|说明|对比|分析|离线|单文件|自包含)*\s*(?:页面|网页|报告)|"
-    r"\bhtml\s+(?:(?:explanation|explainer|comparison|analysis|offline|standalone)\s+)*"
-    r"(?:page|report|document)\b",
+MENTION_ARCHITECTURE_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]?wuyong-architecture\b(?![/\\])",
     re.IGNORECASE,
 )
-ANSWER_HTML_NEGATIVE_RE = re.compile(
-    r"(?:不要|不用|无需|不需要|不生成|不输出|without|do\s+not|don['’]?t|skip)"
-    r"\s*(?:用|使用|生成|输出|制作|create|generate|use|an?)?\s*"
-    r"(?:离线|单文件|自包含)?\s*(?:\$?wuyong-answer-html|html)|"
-    r"(?:网站|官网|仪表盘|落地页|网页应用|\b(?:website|web\s+app|dashboard|"
-    r"landing\s+page|portfolio)\b)|"
-    r"(?:修复|修改|重构|维护|调试|\b(?:fix|modify|refactor|maintain|debug)\b).{0,24}html",
-    re.IGNORECASE,
-)
-EXPLICIT_ARCHITECTURE_RE = re.compile(r"(?<![\w-])\$wuyong-architecture\b", re.IGNORECASE)
 EXPLICIT_BUSINESS_MAP_RE = re.compile(
-    r"(?<![\w-])\$wuyong-business-map\b", re.IGNORECASE
+    r"(?<![\w/\\.-])[$@/]wuyong-business-map\b(?![/\\])",
+    re.IGNORECASE,
+)
+MENTION_BUSINESS_MAP_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]?wuyong-business-map\b(?![/\\])",
+    re.IGNORECASE,
 )
 EXPLICIT_BUSINESS_KNOWLEDGE_RE = re.compile(
-    r"(?<![\w-])\$wuyong-business-knowledge\b", re.IGNORECASE
+    r"(?<![\w/\\.-])[$@/]wuyong-business-knowledge\b(?![/\\])",
+    re.IGNORECASE,
+)
+EXPLICIT_IMAGE_RE = re.compile(
+    r"(?<![\w/\\.-])[$@/]wuyong-image\b(?![/\\])",
+    re.IGNORECASE,
 )
 CODE_MAP_NEGATIVE_RE = re.compile(
     r"(?:不需要|无需|不要|不用|跳过|without)\s*"
@@ -716,7 +743,7 @@ ARCHITECTURE_NEGATIVE_RE = re.compile(
     r"(?:(?:当前|现有|这个|该|本)(?:系统|仓库|项目)?的?\s*|"
     r"(?:this|the|current|existing)\s+(?:system|repository|project)(?:'s)?\s+)?"
     r"(?:an?|the)?\s*"
-    r"(?:wuyong-architecture|architecture(?:\s+(?:map|review|assessment|analysis|"
+    r"(?:(?:(?<![\w/\\.-])[$@/]?wuyong-architecture\b(?![/\\]))|architecture(?:\s+(?:map|review|assessment|analysis|"
     r"issues?|problems?|decision\s+records?|refactoring\s+plan))?|"
     r"domain\s+modeling|bounded\s+contexts?|module\s+boundar(?:y|ies)|"
     r"module\s+dependenc(?:y|ies)|dependency\s+analysis|refactoring\s+planning|"
@@ -948,6 +975,8 @@ LEGACY_PROVIDER_TERMS = (
     f"使用 {RETIRED_PROVIDER_WORD}",
     f"use {RETIRED_PROVIDER_WORD}",
     f"${RETIRED_PROVIDER_WORD}:",
+    f"/{RETIRED_PROVIDER_WORD}:",
+    f"@{RETIRED_PROVIDER_WORD}:",
 )
 COMMIT_ACTION_RE = re.compile(
     r"提交|(?<![A-Za-z0-9_])(?:git\s+)?commit(?![A-Za-z0-9_])",
@@ -1122,6 +1151,34 @@ def _is_high_confidence_trivial(text: str) -> bool:
     return any(pattern.search(text) for pattern in TRIVIAL_TASK_PATTERNS)
 
 
+def detect_host_environment(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Return a read-only descriptive Host environment observation."""
+
+    env = os.environ if environ is None else environ
+    for host_id, keys in HOST_ENV_SIGNALS:
+        matched = [
+            key
+            for key in keys
+            if str(env.get(key) or "").strip()
+            and str(env.get(key) or "").strip().lower() not in {"0", "false"}
+        ]
+        if matched:
+            return {
+                "host": host_id,
+                "matched_env_keys": matched,
+                "supported": host_id in SUPPORTED_HOSTS,
+                "attestation": False,
+            }
+    return {
+        "host": "generic",
+        "matched_env_keys": [],
+        "supported": False,
+        "attestation": False,
+    }
+
+
 def _project_host_delegation(
     explicit_availability: bool | None,
 ) -> dict[str, str]:
@@ -1203,8 +1260,10 @@ def _architecture_requested(text: str, task_intent: str | None) -> bool:
         )[0]
         if not clause.strip():
             continue
-        requested = _contains_any(clause, ARCHITECTURE_TERMS) or bool(
-            ARCHITECTURE_INTENT_RE.search(clause)
+        requested = (
+            _contains_any(clause, ARCHITECTURE_TERMS)
+            or bool(MENTION_ARCHITECTURE_RE.search(clause))
+            or bool(ARCHITECTURE_INTENT_RE.search(clause))
         )
         if (
             requested
@@ -1221,7 +1280,11 @@ def _code_review_route(text: str, task_intent: str | None) -> str | None:
     if explicit_intent:
         return explicit_intent
     joined = " ".join(part for part in (text, task_intent or "") if part).casefold()
-    if not (EXPLICIT_CODE_REVIEW_RE.search(joined) or _contains_any(joined, CODE_REVIEW_TERMS)):
+    if not (
+        EXPLICIT_CODE_REVIEW_RE.search(joined)
+        or MENTION_CODE_REVIEW_RE.search(joined)
+        or _contains_any(joined, CODE_REVIEW_TERMS)
+    ):
         return None
     if _contains_any(joined, ("review_full", "review-full", "full review", "\u5168\u91cf\u5ba1\u67e5")):
         return "REVIEW_FULL"
@@ -1292,9 +1355,9 @@ def _less_ai_tone_requested(text: str, task_intent: str | None) -> bool:
 
 
 def _image_requested(text: str, task_intent: str | None) -> bool:
-    if re.search(r"(?:不要|不用|无需|禁止|skip|do\s+not).{0,12}(?:生图|生成图片|图像生成|修图|wuyong-image)", text, re.IGNORECASE):
+    if re.search(r"(?:不要|不用|无需|禁止|skip|do\s+not).{0,12}(?:生图|生成图片|图像生成|修图|(?:(?<![\w/\\.-])[$@/]?wuyong-image\b(?![/\\])))", text, re.IGNORECASE):
         return False
-    if re.search(r"(?<![\w-])\$wuyong-image\b", text, re.IGNORECASE) or (task_intent or '').casefold() == 'image':
+    if EXPLICIT_IMAGE_RE.search(text) or (task_intent or '').casefold() == 'image':
         return True
     if re.search(r"(?:实现|修复|开发|重构|维护|更新).{0,40}(?:图像生成|生图|修图|image).{0,24}(?:代码|脚本|适配器|路由|skill|技能|API|接口)", text, re.IGNORECASE):
         return False
@@ -1310,16 +1373,6 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
     selected: list[str] = []
     if _simplified_technical_chinese_requested(text, task_intent):
         selected.append("wuyong-simplified-technical-chinese")
-    if (task_intent or "").strip().casefold() == "answer-html" or EXPLICIT_ANSWER_HTML_RE.search(joined):
-        selected.append("wuyong-answer-html")
-    elif any(
-        ANSWER_HTML_FORMAT_RE.search(clause)
-        and ANSWER_HTML_EXPLANATION_RE.search(clause)
-        and ANSWER_HTML_OUTPUT_RE.search(clause)
-        and not ANSWER_HTML_NEGATIVE_RE.search(clause)
-        for clause in re.split(r"[。；;!?！？\r\n]+", joined)
-    ):
-        selected.append("wuyong-answer-html")
     explicit_code_map = bool(EXPLICIT_CODE_MAP_RE.search(joined))
     explicit_architecture = bool(EXPLICIT_ARCHITECTURE_RE.search(joined))
     explicit_business_map = bool(EXPLICIT_BUSINESS_MAP_RE.search(joined))
@@ -1350,10 +1403,15 @@ def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]
             "expand industry",
         ),
     )
-    code_map_requested = _contains_any(joined, CODE_MAP_TERMS) or code_map_composite
+    code_map_requested = (
+        _contains_any(joined, CODE_MAP_TERMS)
+        or bool(MENTION_CODE_MAP_RE.search(joined))
+        or code_map_composite
+    )
     architecture_requested = _architecture_requested(joined, task_intent)
     business_map_requested = (
         _contains_any(joined, BUSINESS_MAP_TERMS)
+        or bool(MENTION_BUSINESS_MAP_RE.search(joined))
         or business_provenance_composite
         or frontend_business_composite
     )
@@ -1824,11 +1882,22 @@ def _independent_review_required(primary: str, text: str) -> bool:
     return bool(_independent_review_requirement(primary, text)["required"])
 
 
+def _workflow_explicit_requested(text: str) -> bool:
+    if EXPLICIT_WORKFLOW_RUNTIME_RE.search(text):
+        return True
+    non_token_terms = tuple(
+        term
+        for term in WORKFLOW_EXPLICIT_TERMS
+        if not term.endswith("wuyong-workflow-runtime")
+    )
+    return _contains_any(text, non_token_terms)
+
+
 def _managed_workflow_required(primary: str, text: str, task_intent: str | None) -> bool:
     return bool(
         primary in {"managed-workflow", "task-context.resume"}
         or task_intent in {"workflow-runtime", "bounded-loop", "workflow-state-resume"}
-        or _contains_any(text, WORKFLOW_EXPLICIT_TERMS)
+        or _workflow_explicit_requested(text)
         or _contains_any(text, PERSISTENCE_TERMS)
     )
 

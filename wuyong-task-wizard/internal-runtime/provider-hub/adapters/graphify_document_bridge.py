@@ -101,10 +101,14 @@ def _posix_open_directory(path: Path) -> int:
     lexical = Path(os.path.abspath(path))
     if lexical.anchor != os.sep:
         raise ValueError(f"document directory is not an absolute POSIX path: {path}")
-    flags = os.O_RDONLY | no_follow | directory | int(getattr(os, "O_CLOEXEC", 0))
-    descriptor = os.open(os.sep, flags)
+    cloexec = int(getattr(os, "O_CLOEXEC", 0))
+    traverse_flags = int(getattr(os, "O_SEARCH", os.O_RDONLY)) | no_follow | directory | cloexec
+    leaf_flags = os.O_RDONLY | no_follow | directory | cloexec
+    parts = lexical.parts[1:]
+    descriptor = os.open(os.sep, traverse_flags if parts else leaf_flags)
     try:
-        for part in lexical.parts[1:]:
+        for index, part in enumerate(parts):
+            flags = leaf_flags if index == len(parts) - 1 else traverse_flags
             child = os.open(part, flags, dir_fd=descriptor)
             os.close(descriptor)
             descriptor = child

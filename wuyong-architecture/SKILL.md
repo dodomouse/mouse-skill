@@ -9,7 +9,7 @@ description: 当用户需要领域建模、限界上下文、模块边界、依�
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
-optimized_for: [gpt-5.6-sol, stronger-successor-models]
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
 weak_model_compatibility: best-effort
 ```
 

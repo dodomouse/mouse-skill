@@ -371,7 +371,7 @@ def check_generation_upgrade(root: Path) -> int:
         (contracts / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     original_versions = {}
     for row in registry["skills"]:
-        if row["name"] in {"wuyong-task-wizard", "wuyong-answer-html"}:
+        if row["name"] in {"wuyong-task-wizard", "wuyong-code-review"}:
             original_versions[row["name"]] = row["version"]
             row["version"] = "4.26.0" if row["name"] == "wuyong-task-wizard" else "0.1.0"
             (repository / row["path"] / "VERSION").write_text(row["version"] + "\n", encoding="utf-8")

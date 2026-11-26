@@ -39,7 +39,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-12T09:39:55Z",
+    "last_synced_at": "2026-11-26T03:24:47Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -54,12 +54,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:c273bfb8d8f83e41e03ac344e51a038e5bbaf5d06e3e4fecbfa1a089f0c19541",
+      "aggregate": "sha256:66b21bd07e0ff2b35763bfc732db7f64f98edf2cf9f153f6288424ae997667ae",
       "algorithm": "sha256",
       "files": {
         "wuyong-code-map/README.md": "sha256:44cdc25ccc220ce837238195923678b49e946f5f81090baf69436abb34644dd9",
-        "wuyong-code-map/SKILL.md": "sha256:8490749aef1751498bb777332d30849b9fa3c955b24fd93e68d98572e3d5f0f2",
-        "wuyong-code-map/VERSION": "sha256:25cec9739d3218e48acc5d8c3d4333e1d624121c5b7ab3bcddc71d0fa0134b83",
+        "wuyong-code-map/SKILL.md": "sha256:d5194c7d8bdef234024c5f912f0edf37184f2845c5de75d14b108d48d1178b43",
+        "wuyong-code-map/VERSION": "sha256:e7066ea517cbc9e563967997e5cf2e3a899250403dac6fbaa25bb6b1815d16ca",
         "wuyong-code-map/references/README.md": "sha256:7c00ea74a81590f6041eb1d48bb6e1c9153e78032fa31baab29a88d69174d4ab",
         "wuyong-code-map/references/external-provider-candidates.md": "sha256:bce62b47f962efb21d23a5fa21ffe13d3b913f1d3b5cfac7fe991fdb4fda68e1",
         "wuyong-code-map/references/frontend-source-topology.md": "sha256:bf7639c9b3cb8de1e3bf8369c2e6bae01120621489cff4b2db76d1a2890a09a5",
@@ -96,9 +96,9 @@
         "wuyong-code-map/scripts/guided_tour.py": "sha256:f3f03b966fab682d76a178bf183bb2126d13ffd40fcc5f7aa1e95e40a8d8d71b",
         "wuyong-code-map/scripts/install.ps1": "sha256:97357578c58e5fc7d37840ab4b22083b38ced5674c2d76e0357d4d2b68054737",
         "wuyong-code-map/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
-        "wuyong-code-map/scripts/linux/install.sh": "sha256:a36f9346756a38342fdd9f63b788de618605213a349dbef8a0f07a2741742f59",
+        "wuyong-code-map/scripts/linux/install.sh": "sha256:b3bad3764336a856282e2e64b3b86b8350fd9c0bd2c52464a2289478ce336641",
         "wuyong-code-map/scripts/linux/self-test.sh": "sha256:73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-        "wuyong-code-map/scripts/macos/install.sh": "sha256:a36f9346756a38342fdd9f63b788de618605213a349dbef8a0f07a2741742f59",
+        "wuyong-code-map/scripts/macos/install.sh": "sha256:b3bad3764336a856282e2e64b3b86b8350fd9c0bd2c52464a2289478ce336641",
         "wuyong-code-map/scripts/macos/self-test.sh": "sha256:6cdb6abb876f32921d41803e14b642b4ea4c9d12f80b4acbf49d7affcefc1983",
         "wuyong-code-map/scripts/project_scan_plan.py": "sha256:a06620a7039cddf3db7488f44467f3f20da46bb49354adc1b3d309f4332d034b",
         "wuyong-code-map/scripts/project_scan_plan.py.source": "sha256:a06620a7039cddf3db7488f44467f3f20da46bb49354adc1b3d309f4332d034b",
@@ -111,7 +111,7 @@
         "wuyong-code-map/scripts/static_graph_builder.py": "sha256:18ee8dbe1835446a56bbcecb3eb835ba3cd628162c912d94f1d3ce0eb60d72ce",
         "wuyong-code-map/scripts/unified_graph_adapter.py": "sha256:734ab4cc51f52cb511a6e6c18010905f855050b14f404078460a990f15c00848",
         "wuyong-code-map/scripts/unified_graph_selftest.py": "sha256:8926425944dd363e87d7eef6418f43e966be3dca3a17812652d221cdc03252af",
-        "wuyong-code-map/scripts/windows/install.ps1": "sha256:15cdd2a01b34f78af8c0221a96d3fbae1f7c7c8bc1b403f95b440f109467e4d1",
+        "wuyong-code-map/scripts/windows/install.ps1": "sha256:86190b691b18ec63a2d023ad53b7cfc393b84e6044685f2005963c6e20f2be9e",
         "wuyong-code-map/scripts/windows/self-test.ps1": "sha256:bcb4345f122019d297039839d227efd9c1a09dd80b2bbf56cad6c90992ec55e9",
         "wuyong-code-map/templates/.code-mapignore模板": "sha256:6105df2a818a2a9871c9075a144a49d0c01af57257f97fa9a10b998a744b02a8",
         "wuyong-code-map/templates/README.md": "sha256:ef9d6a86c0288d45c94e1c73e56a5b4b4ff28bcbcbb74fbbac6b5313b45c2f20",
@@ -325,7 +325,7 @@
       "version_file": "wuyong-code-map/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "1.8.1"
+    "version": "1.8.2"
   },
   "validation": {
     "commands": [

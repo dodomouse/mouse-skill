@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-08-26T14:03:23Z",
+    "last_synced_at": "2026-11-26T03:24:47Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:c67796040228c912e12ddc386192f31a75bed07660c2c0d40ab9489f361f2ad2",
+      "aggregate": "sha256:6bb63ceeb01e7012358a7f0e48f143f1d4af6a69249e70c399dbd1594884bef8",
       "algorithm": "sha256",
       "files": {
         "wuyong-architecture/README.md": "sha256:872828e0c2809f22acc8d7685ac2fafd8de07265ee934b2ee4959eefefa2ec66",
-        "wuyong-architecture/SKILL.md": "sha256:eb870095bd52b57a0dcb6ba0c0c5472a462b30496b9b513d0ffca3c29d001394",
-        "wuyong-architecture/VERSION": "sha256:1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9",
+        "wuyong-architecture/SKILL.md": "sha256:62a6ff23baf1d39bb3800dd2850fbd8c728ca1b919405ee80363b9ddf2f56135",
+        "wuyong-architecture/VERSION": "sha256:71015c979ccb0fc8a0be7ca0ae83046ab045cdc2c8faa09fb2f0f7e440f9b4a6",
         "wuyong-architecture/references/adr-management.md": "sha256:c36aa406acb574245c71c9c3cf5b2f300a9e6d82c8b1e677906190d883ae123d",
         "wuyong-architecture/references/architecture-document.md": "sha256:58a5187db636304e82592895cbf9bc2a023070f5c8392d8f71929c8f0b635372",
         "wuyong-architecture/references/architecture-review.md": "sha256:44fd51c84495f6cc76d93865b9da3a463f267c02cb3e7174b3b02f7edfc4e373",
@@ -55,12 +55,12 @@
         "wuyong-architecture/references/module-design.md": "sha256:4000a14f9a2edf04220eab3e10a8f3bfec246916782367b4d09e059565d8af42",
         "wuyong-architecture/references/refactoring-planning.md": "sha256:1d274ce9b9849e2052f5a23de67ae829e4ac7e6f5d6ce691dd43a95f55b686fa",
         "wuyong-architecture/scripts/architecture_map.py": "sha256:b2e35bf6cc5cfe1f60da1c81c507ac1a6e3621219293f5d8aef2fd3c381a37d1",
-        "wuyong-architecture/scripts/linux/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
+        "wuyong-architecture/scripts/linux/install.sh": "sha256:a2bb1a406eb5e25075e037aa4bb903b968d83b1280288efd22b1b1d76b0b0be3",
         "wuyong-architecture/scripts/linux/self-test.sh": "sha256:9069002ff1b684900beb4af9852f326428ec55a7d1f0dd62132a8f90fad614da",
-        "wuyong-architecture/scripts/macos/install.sh": "sha256:a3c13d6c74c7c33e85dfac28f244e7526cce9a30e11ad474ed90aee739910b58",
+        "wuyong-architecture/scripts/macos/install.sh": "sha256:a2bb1a406eb5e25075e037aa4bb903b968d83b1280288efd22b1b1d76b0b0be3",
         "wuyong-architecture/scripts/macos/self-test.sh": "sha256:9069002ff1b684900beb4af9852f326428ec55a7d1f0dd62132a8f90fad614da",
         "wuyong-architecture/scripts/self-test.sh": "sha256:8c3be16043b93b9a050f91544fd7ab30dafb2b406514b3e7d32d3ed236bfdb74",
-        "wuyong-architecture/scripts/windows/install.ps1": "sha256:434adfe83138433c0fa57017944f95bf55ac546b44ed91b2411bf4b1a8babf56",
+        "wuyong-architecture/scripts/windows/install.ps1": "sha256:2252638bace9ad3dee9acdc7bebc067de85bdb8513e8981b41128150a6891eb3",
         "wuyong-architecture/scripts/windows/self-test.ps1": "sha256:293e5780ea89077bd355733cbb61b82c011e0ab65ae44c2fe24cb29c6726ad85",
         "wuyong-architecture/templates/architecture-map.md": "sha256:61073f91e83fb9cdb5b5a284a79e542ed82de89db126026d46154a89e2151a5f"
       }
@@ -184,7 +184,7 @@
       "version_file": "wuyong-architecture/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "validation": {
     "commands": [

@@ -9,10 +9,10 @@ mode="link"
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--scope user|codex-home|repo] [--link|--copy]
+Usage: install.sh [--scope user|codex-home|claude-home|gemini-home|repo] [--link|--copy]
 
 Default scope is user, which installs to ${AISKILL_SKILLS_ROOT:-$HOME/.agents/skills}.
-Use --scope codex-home only when a profile-local install is intentional.
+Use --scope codex-home, claude-home, or gemini-home only when a profile-local install is intentional.
 Use --scope repo to print repo-local guidance without writing into this repository.
 EOF
 }
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --scope)
       shift
-      [[ $# -gt 0 ]] || { echo "--scope requires user, codex-home, or repo" >&2; exit 2; }
+      [[ $# -gt 0 ]] || { echo "--scope requires user, codex-home, claude-home, gemini-home, or repo" >&2; exit 2; }
       scope="$1"
       ;;
     --scope=*)
@@ -54,9 +54,17 @@ case "$scope" in
     codex_home="${CODEX_HOME:-$HOME/.codex}"
     dest_root="$codex_home/skills"
     ;;
+  claude-home)
+    claude_home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    dest_root="$claude_home/skills"
+    ;;
+  gemini-home)
+    gemini_home="${GEMINI_CLI_HOME:-$HOME/.gemini}"
+    dest_root="$gemini_home/skills"
+    ;;
   repo)
     echo "Repo-scope install is intentionally not automatic."
-    echo "To use repo-local skills, point Codex/agent tooling at: $skill_dir"
+    echo "To use repo-local skills, point Codex, Claude Code, or Gemini at: $skill_dir"
     exit 0
     ;;
   *)
@@ -100,4 +108,4 @@ else
 fi
 
 echo "Installed $skill_name to: $dest_dir ($install_kind, scope=$scope)"
-echo "Restart or re-run Codex to pick up the new skill."
+echo "Restart or re-run Codex, Claude Code, or Gemini to pick up the new skill."

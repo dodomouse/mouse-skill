@@ -2,7 +2,7 @@
   "schema_version": "wuyong-external-skill-integrations/v1",
   "scope": "current_adopted_sources_only",
   "owner": "scripts/build_external_skill_integrations.py",
-  "source_count": 9,
+  "source_count": 8,
   "history_included": false,
   "activation_policy": "explicit_owner_sync_and_behavior_verification",
   "sources": [
@@ -14,7 +14,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-less-ai-tone",
-      "owner_version": "0.5.0",
+      "owner_version": "0.5.1",
       "pin": {
         "version": "2.7.0",
         "commit": "39809cea2d8c006ff590ae7168ba0e9ed4565143"
@@ -92,7 +92,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-less-ai-tone",
-      "owner_version": "0.5.0",
+      "owner_version": "0.5.1",
       "pin": {
         "version": "4.0.0",
         "commit": "b48c832f0f809c1b5658edbb838c2521b72f2413"
@@ -155,7 +155,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-less-ai-tone",
-      "owner_version": "0.5.0",
+      "owner_version": "0.5.1",
       "pin": {
         "version": "revision-2026-09-23",
         "commit": "f4518a8eab97b8bfebc66a89d34320a89bef6930"
@@ -243,7 +243,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-less-ai-tone",
-      "owner_version": "0.5.0",
+      "owner_version": "0.5.1",
       "pin": {
         "version": "revision-53160078a049",
         "commit": "53160078a04926d98de57a233549612d1b89bdc9"
@@ -360,135 +360,6 @@
       "verification_note": "Integrity verification is separate from actual runtime behavior and semantic quality."
     },
     {
-      "id": "answer-me-with-html",
-      "source_type": "github",
-      "repository_slug": "QingYunA/answer-me-with-html",
-      "source": "https://github.com/QingYunA/answer-me-with-html",
-      "tracking_ref": "HEAD",
-      "state": "integrated",
-      "owner": "wuyong-answer-html",
-      "owner_version": "0.1.5",
-      "pin": {
-        "version": "0.5.11",
-        "commit": "edccab07c012e2141585f8ddb18a62e01664fa2b"
-      },
-      "license": "MIT",
-      "integrated_files": [
-        {
-          "path": "3rd-project/answer-me-with-html.upstream.json",
-          "sha256": "83befe97274b0ed3ba351e04b957bdc53312afd0cee56cc3d89ad26bbbfa713d",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/SKILL.md",
-          "sha256": "3f76dbc01da2c27569583140ffb4aa10c5a64e7e197fef46d3629681e3799319",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/.gitattributes",
-          "sha256": "530be117ce7dbdd434b882bbeea5256742792de0bb3f4063cc062b3d6120097b",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/am.mjs",
-          "sha256": "61ef33193eea36a44b109487303f7bb912164ea3bc819be58b681b7f84c5096d",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/install.ps1",
-          "sha256": "9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/install.sh",
-          "sha256": "036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/linux/install.sh",
-          "sha256": "b00220141781668c00e04c71107b392426c3993a3279cac2a3b6ada505d72590",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/linux/self-test.sh",
-          "sha256": "73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/macos/install.sh",
-          "sha256": "b00220141781668c00e04c71107b392426c3993a3279cac2a3b6ada505d72590",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/macos/self-test.sh",
-          "sha256": "73cab87dbc186038a10fd9335242169449a43c80681a867da3fe2b3a18c895ae",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/self-test.ps1",
-          "sha256": "088e29aa99166385e94b88f37b9bb78c6f31c2f392342d397f3bcc3bc5ab2226",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/self-test.sh",
-          "sha256": "6eb2229b20cb0f6448ab530f9a164120a5b991fcfb4f8cfbccef6461a4f00838",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/selftest.py",
-          "sha256": "123991bea87fccd458b6313cfaa04cd2da58220d33983c7b21146c98c9e3f9f6",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/vendor/LICENSE",
-          "sha256": "752a1a34b40ae8e64e86f546ec699a691aff573179e1f96997e82757b2ee5d3f",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/vendor/am.mjs",
-          "sha256": "f3bc1344c721482b639f8d61484817570950a3aa2e2b6a2368373a892098fb64",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/windows/install.ps1",
-          "sha256": "f22e74579e862d3f2f524b9b7e19802eeae8162448b9eeae3a0c4ab03170b4df",
-          "digest_policy": "lf-normalized-utf8"
-        },
-        {
-          "path": "wuyong-answer-html/scripts/windows/self-test.ps1",
-          "sha256": "4a5b2ab600d65754a48c11e7852136f6ac042339d177a10a120a18de43ad23f0",
-          "digest_policy": "lf-normalized-utf8"
-        }
-      ],
-      "upstream_runtime_paths": [
-        "bin/",
-        "src/",
-        "lib/",
-        "themes/",
-        "package.json",
-        "package-lock.json",
-        "SKILL.md"
-      ],
-      "capabilities": [
-        {
-          "id": "html.render-patch",
-          "entrypoint": "wuyong-answer-html/scripts/am.mjs",
-          "execution": "local_code",
-          "implementation": "actual standalone HTML rendering and targeted in-place patch"
-        },
-        {
-          "id": "html.export-video-theme",
-          "entrypoint": "wuyong-answer-html/scripts/am.mjs",
-          "execution": "local_code",
-          "implementation": "original PDF/PNG export, video/audio-map/WebM and theme checking; required tools and external authorization remain explicit"
-        }
-      ],
-      "behavior_checks": [
-        "wuyong-answer-html/scripts/selftest.py"
-      ],
-      "verification_note": "Integrity verification is separate from actual runtime behavior and semantic quality."
-    },
-    {
       "id": "simplified-technical-chinese",
       "source_type": "github",
       "repository_slug": "mzopedia/simplified-technical-chinese",
@@ -496,7 +367,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-simplified-technical-chinese",
-      "owner_version": "0.1.0",
+      "owner_version": "0.1.1",
       "pin": {
         "version": "0.2",
         "commit": "90ad0f004b26d7a66e286980b5efaf4769ad8584"
@@ -510,7 +381,7 @@
         },
         {
           "path": "wuyong-simplified-technical-chinese/SKILL.md",
-          "sha256": "29e7461febad11ee25540b806ebc0f8a847e90022d10b2f7698242e087f4af2a",
+          "sha256": "7a091a2b02fbafb3a523e5321c7cdec55654a828f2e519db313d1dd640cb0ae2",
           "digest_policy": "lf-normalized-utf8"
         },
         {
@@ -530,7 +401,7 @@
         },
         {
           "path": "wuyong-simplified-technical-chinese/scripts/linux/install.sh",
-          "sha256": "730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+          "sha256": "aac2f4033dc11d683e091acdf412405be8c615e9850f4b5f9019caadf2572515",
           "digest_policy": "lf-normalized-utf8"
         },
         {
@@ -540,7 +411,7 @@
         },
         {
           "path": "wuyong-simplified-technical-chinese/scripts/macos/install.sh",
-          "sha256": "730f08f0bac124be679169f4c2b63c1b59f1a3891a44c22f7d9230b9416ec026",
+          "sha256": "aac2f4033dc11d683e091acdf412405be8c615e9850f4b5f9019caadf2572515",
           "digest_policy": "lf-normalized-utf8"
         },
         {
@@ -605,7 +476,7 @@
         },
         {
           "path": "wuyong-simplified-technical-chinese/scripts/windows/install.ps1",
-          "sha256": "3541f46a6205e5f1c4af2408443b00c5d124d6c5718d8b2f1ac5b19b72effeb3",
+          "sha256": "d03c861ec6509e20d4a4820848a449b8a5b4647ce4d2db4809c803be97079beb",
           "digest_policy": "lf-normalized-utf8"
         },
         {
@@ -643,7 +514,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-task-wizard",
-      "owner_version": "4.36.0",
+      "owner_version": "4.39.0",
       "pin": {
         "version": "2.6.153",
         "commit": "f2496acbde9f45ccb55c24d4f75210c8a1355df8"
@@ -2187,7 +2058,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-task-wizard",
-      "owner_version": "4.36.0",
+      "owner_version": "4.39.0",
       "pin": {
         "version": "0.4.0",
         "commit": "34f519533bc175d2fe287ab8316b0dd99bb9cc43"
@@ -2376,7 +2247,7 @@
       "source": "https://clawhub.ai/api/v1/skills/blog-image-claw-skill/versions/2.0.1",
       "state": "implemented_equivalent",
       "owner": "wuyong-image",
-      "owner_version": "0.1.1",
+      "owner_version": "0.2.0",
       "pin": {
         "version": "2.0.1",
         "commit": null
@@ -2386,7 +2257,7 @@
       "integrated_files": [
         {
           "path": "wuyong-image/scripts/image_runtime.py",
-          "sha256": "95c55eeb942efe26b8466ceff8a41511c935e1acf977500dc121a0a195f6b805",
+          "sha256": "a4c28ea34b16f9f2b9faeee3495ae9b317b405780df37a8a48c1056b298cac2a",
           "digest_policy": "lf-normalized-utf8"
         },
         {

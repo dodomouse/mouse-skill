@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-11T08:05:54Z",
+    "last_synced_at": "2026-11-26T03:24:47Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,11 +40,11 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:739177da3f7d657b277675578d623c2e41f20691c78c2ca2305b33a20139051f",
+      "aggregate": "sha256:1cd79cb5dea4274fae5d1e9145118b094f56cb14c152b43a66080bf270ea5d6c",
       "algorithm": "sha256",
       "files": {
-        "wuyong-less-ai-tone/SKILL.md": "sha256:739cf1f96770a05354a246af9f89538091b100427ebd9197eec47d34a20c7195",
-        "wuyong-less-ai-tone/VERSION": "sha256:a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8",
+        "wuyong-less-ai-tone/SKILL.md": "sha256:c8911184eccb4247955d5675d198f6c29ffa5a49b11994ff287413c3abb8be69",
+        "wuyong-less-ai-tone/VERSION": "sha256:aba951626c8690ce493cbc8f018205bb468003f61fbf00fd3d3c71cebabc0177",
         "wuyong-less-ai-tone/references/editorial-boundaries.md": "sha256:6c1ba19cdd77ff8947364b441d79ad35c883e645330ef2d0515dda627e3c056c",
         "wuyong-less-ai-tone/references/english-prose.md": "sha256:0b2ec3ac12c9df1abd973af461e2910bb8b108748d8f6ff4ca426870d4ad55cd",
         "wuyong-less-ai-tone/references/lieflat-integration.md": "sha256:7de256df41eb949947c7dc4d16884e609a5c1d3d69b95c1c37470de82dfeb09c",
@@ -62,9 +62,9 @@
         "wuyong-less-ai-tone/scripts/lieflat_operations.py": "sha256:a9c733bc0fc78ec35182b9a254e2d32239edb24f024f04ca083af75b8cedee38",
         "wuyong-less-ai-tone/scripts/lieflat_operations_selftest.py": "sha256:7bde8288fda5229c371d25f61c73879781d4ab8131dbe4f5637429b07360c015",
         "wuyong-less-ai-tone/scripts/lieflat_selftest.py": "sha256:d38e19a0493ab4a9a1cdffc4e034cfa18dd5921d463c2476be4189d729b1d752",
-        "wuyong-less-ai-tone/scripts/linux/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-less-ai-tone/scripts/linux/install.sh": "sha256:7f52a925e2c5056f4fd163e1bbdbec2dab4bb1348b58e24b31654c5958246435",
         "wuyong-less-ai-tone/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
-        "wuyong-less-ai-tone/scripts/macos/install.sh": "sha256:bd995eedb753da4666cf291574d4fb26dfdf1222d33386c700b96b538354a73a",
+        "wuyong-less-ai-tone/scripts/macos/install.sh": "sha256:7f52a925e2c5056f4fd163e1bbdbec2dab4bb1348b58e24b31654c5958246435",
         "wuyong-less-ai-tone/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
         "wuyong-less-ai-tone/scripts/natural_prose.py": "sha256:1d9e18baed860456617af6448e8110e7cd5e47f6a1890d9993e2375059685850",
         "wuyong-less-ai-tone/scripts/naturalness_rules.py": "sha256:473446e8fe67ccd55a0be60aef1e8d90e32787a5acb423accd002e756f8dd8a3",
@@ -101,7 +101,7 @@
         "wuyong-less-ai-tone/scripts/vendor/shuorenhua/references/revision.md": "sha256:86527315cbfb0a8ad65f726e78b78cb3fd221a643ed6ea19a78373ed6ffb4b53",
         "wuyong-less-ai-tone/scripts/vendor/shuorenhua/source.bundle.json": "sha256:68cd76aadc7fd2bbb43308fff4b72a680f1d43e816c8a39b32db405f21763991",
         "wuyong-less-ai-tone/scripts/vendor/shuorenhua/upstream-skill.md": "sha256:77ee3abea23a5ad4a376c38b8ee6137462c3d855e77be41c10f5539313f73615",
-        "wuyong-less-ai-tone/scripts/windows/install.ps1": "sha256:823adfcb4cad6d5bf9d52336575c22fc03a42c86984ab3ec19e3caa58834e9bf",
+        "wuyong-less-ai-tone/scripts/windows/install.ps1": "sha256:7dd03f3b9ff7462ab922a758ad8911676f507f53e2728edc42381c4f239e99fa",
         "wuyong-less-ai-tone/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7",
         "wuyong-less-ai-tone/scripts/zh_operations.py": "sha256:1453ce545965187a78b588b144e0ab1f1e2e2085585c715f39b2d528ba098577",
         "wuyong-less-ai-tone/scripts/zh_operations_selftest.py": "sha256:5727c98f51fbffa0da3406f713ed2a59db09f4d032ca0c9f4e8c6e60730cd1a5"
@@ -176,8 +176,7 @@
     "activation_priority": "likely",
     "compatible_skills": [
       "wuyong-task-wizard",
-      "wuyong-simplified-technical-chinese",
-      "wuyong-answer-html"
+      "wuyong-simplified-technical-chinese"
     ],
     "conflicting_skills": [],
     "intent_signatures": [
@@ -206,7 +205,7 @@
       "version_file": "wuyong-less-ai-tone/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
   "validation": {
     "commands": [

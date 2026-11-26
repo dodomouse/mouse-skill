@@ -5,13 +5,11 @@ description: 吴勇工程任务的唯一公开入口；为强 Agent 模型提供
 
 # Wuyong Task Wizard
 
-面向 `GPT-5.6 Sol` 及更强自主工程模型；用户直接描述目标，不选择内部 route/Module。
+面向 GPT-5.6 Sol、Claude Opus、Gemini 及更强自主工程模型；用户直接描述目标，不选择内部 route/Module。
 
 ```yaml
 minimum_model_class: strong-agentic-coding-model
-optimized_for:
-  - gpt-5.6-sol
-  - stronger-successor-models
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
 default_execution: direct
 managed_runtime_only_when_needed: true
 default_user_interactions: 0

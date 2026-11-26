@@ -89,11 +89,6 @@ def build():
                            capability('lieflat.research', PROSE + '/lieflat_operations.py', 'local_code', 'explicit bounded corpus analysis using three pinned upstream research programs')],
                           [PROSE + '/lieflat_operations_selftest.py', PROSE + '/lieflat_selftest.py'], 'CC-BY-NC-4.0'))
     for identity, repo, owner, manifest, runtime, capabilities, tests, license in [
-        ('answer-me-with-html', 'QingYunA/answer-me-with-html', 'wuyong-answer-html', '3rd-project/answer-me-with-html.upstream.json',
-         ['bin/', 'src/', 'lib/', 'themes/', 'package.json', 'package-lock.json', 'SKILL.md'],
-         [capability('html.render-patch', 'wuyong-answer-html/scripts/am.mjs', 'local_code', 'actual standalone HTML rendering and targeted in-place patch'),
-          capability('html.export-video-theme', 'wuyong-answer-html/scripts/am.mjs', 'local_code', 'original PDF/PNG export, video/audio-map/WebM and theme checking; required tools and external authorization remain explicit')],
-         ['wuyong-answer-html/scripts/selftest.py'], 'MIT'),
         ('simplified-technical-chinese', 'mzopedia/simplified-technical-chinese', 'wuyong-simplified-technical-chinese', '3rd-project/simplified-technical-chinese.upstream.json',
          ['tools/', '规范.md', '词表.md', 'SKILL.md', 'LICENSE', 'LICENSE-CC-BY-4.0'],
          [capability('stc.check', 'wuyong-simplified-technical-chinese/scripts/check.py', 'local_code', 'actual pinned checker, controlled rules and vocabulary with original upstream tests')],
@@ -158,7 +153,7 @@ def main():
             DEPLOYED.mkdir(exist_ok=True, parents=True)
             (DEPLOYED / 'current-source-lock.json').write_text(deployed_payload, encoding='utf-8')
             (DEPLOYED / '_source_core.py.source').write_bytes(source_core)
-        print('PASS: 9 current external Skill integrations; historical sources excluded')
+        print(f"PASS: {catalog['source_count']} current external Skill integrations; historical sources excluded")
         return 0
     except (OSError, ValueError, KeyError) as error:
         print('BLOCKED: ' + str(error))

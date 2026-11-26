@@ -5,6 +5,12 @@ description: 业务知识治理：建设、维护、晋升和投影可追溯的�
 
 # wuyong-business-map
 
+```yaml
+minimum_model_class: strong-agentic-coding-model
+optimized_for: [gpt-5.6-sol, claude-opus, gemini, stronger-successor-models]
+weak_model_compatibility: best-effort
+```
+
 ## Authority
 
 本 Skill 是项目 Business Map 的唯一 canonical write/admission owner。强模型负责理解资料、提取
