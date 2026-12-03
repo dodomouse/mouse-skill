@@ -948,6 +948,7 @@
                 "activation_conditions": {
                   "items": {
                     "enum": [
+                      "nontrivial_task_default",
                       "independently_useful_investigation",
                       "independent_verification",
                       "mandatory_independent_review",
@@ -956,8 +957,8 @@
                     ],
                     "type": "string"
                   },
-                  "maxItems": 5,
-                  "minItems": 5,
+                  "maxItems": 6,
+                  "minItems": 6,
                   "type": "array",
                   "uniqueItems": true
                 },
@@ -966,7 +967,7 @@
                   "type": "string"
                 },
                 "default_action": {
-                  "const": "single_agent_unless_eligible",
+                  "const": "spawn_minimum_helper_unless_trivial",
                   "type": "string"
                 },
                 "enabled": {
@@ -985,8 +986,16 @@
                   "const": 0,
                   "type": "integer"
                 },
+                "minimum_helpers_per_nontrivial_activation": {
+                  "const": 1,
+                  "type": "integer"
+                },
                 "read_only_default": {
                   "const": "non_blocking_parallel",
+                  "type": "string"
+                },
+                "single_agent_opt_out": {
+                  "const": "explicit_user_request_only",
                   "type": "string"
                 },
                 "trivial_task_action": {
@@ -999,11 +1008,13 @@
                 "activation_conditions",
                 "minimum_useful_opportunities",
                 "minimum_helpers_per_wizard_activation",
+                "minimum_helpers_per_nontrivial_activation",
                 "default_action",
                 "read_only_default",
                 "blocking_only_when",
                 "failure_effect_when_noncritical",
-                "trivial_task_action"
+                "trivial_task_action",
+                "single_agent_opt_out"
               ],
               "type": "object"
             },

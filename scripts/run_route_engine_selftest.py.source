@@ -749,7 +749,7 @@ def main() -> int:
         problems,
         "one useful opportunity activation condition",
         direct_parallel.get("execution", {}).get("activation_condition"),
-        "eligible-opportunity-or-explicit-request",
+        "nontrivial-default-or-eligible-opportunity-or-explicit-request",
     )
     expect(
         problems,
@@ -950,9 +950,370 @@ def main() -> int:
     )
     expect(
         problems,
-        "no useful opportunity remains single agent",
+        "non-trivial task still spawns the default helper",
         no_opportunity.get("execution", {}).get("mode"),
+        "spawn-eligible-helper",
+    )
+    expect(
+        problems,
+        "non-trivial default helper count",
+        no_opportunity.get("execution", {}).get("requested_helper_count"),
+        1,
+    )
+
+    opted_out = engine.decide_route(
+        user_text="修复 API pagination bug，不要用多 agent",
+        real_subagent_available=True,
+        useful_parallel_opportunities=2,
+    )
+    expect(
+        problems,
+        "explicit single-agent request suppresses default helper",
+        opted_out.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+
+    no_spawn_opt_out = engine.decide_route(
+        user_text="修复 bug，不开子代理",
+        real_subagent_available=True,
+        useful_parallel_opportunities=2,
+    )
+    expect(
+        problems,
+        "不开子代理 is a single-agent request",
+        no_spawn_opt_out.get("parallelism", {}).get("single_agent_requested"),
+        True,
+    )
+    expect(
+        problems,
+        "不开子代理 suppresses default helper",
+        no_spawn_opt_out.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+
+    for subject_text in (
+        "排查为什么单 agent 模式不生效",
+        "实现多代理商结算模块",
+        "修复 subagent_runner 的 bug",
+        "不要 agent 化这个模块",
+    ):
+        subject_route = engine.decide_route(
+            user_text=subject_text,
+            real_subagent_available=True,
+        )
+        expect(
+            problems,
+            f"agent words in task subject are not opt-out: {subject_text}",
+            subject_route.get("parallelism", {}).get("single_agent_requested"),
+            False,
+        )
+        expect(
+            problems,
+            f"agent words in task subject are not explicit request: {subject_text}",
+            "explicit-user-request"
+            in subject_route.get("parallelism", {}).get("helper_trigger_reasons", []),
+            False,
+        )
+
+    refusal_route = engine.decide_route(
+        user_text="不想用子 agent",
+        real_subagent_available=True,
+        useful_parallel_opportunities=2,
+    )
+    expect(
+        problems,
+        "不想用子 agent is a single-agent request",
+        refusal_route.get("parallelism", {}).get("single_agent_requested"),
+        True,
+    )
+    expect(
+        problems,
+        "不想用子 agent suppresses default helper",
+        refusal_route.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+
+    single_subject_route = engine.decide_route(
+        user_text="用单 agent 跑会失败，修复 security 问题",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "single-agent subject wording is not opt-out",
+        single_subject_route.get("parallelism", {}).get("single_agent_requested"),
+        False,
+    )
+    expect(
+        problems,
+        "single-agent subject wording does not self-review fallback",
+        single_subject_route.get("parallelism", {}).get(
+            "review_self_fallback_due_to_opt_out"
+        ),
+        False,
+    )
+    expect(
+        problems,
+        "single-agent subject wording keeps helper",
+        single_subject_route.get("execution", {}).get("requested_helper_count", 0) >= 1,
+        True,
+    )
+
+    spawn_failure_route = engine.decide_route(
+        user_text="派生子 agent 失败，修复",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "subagent failure subject is not explicit request",
+        "explicit-user-request"
+        in spawn_failure_route.get("parallelism", {}).get("helper_trigger_reasons", []),
+        False,
+    )
+
+    hard_over_opt_out = engine.decide_route(
+        user_text="必须真实并行，不要子代理以外的方式",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "hard real-parallel request overrides single-agent wording",
+        hard_over_opt_out.get("parallelism", {}).get("single_agent_requested"),
+        False,
+    )
+
+    negated_single_parallel = engine.decide_route(
+        user_text="不要只用一个 agent，用多 agent",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "negated single-agent wording is not opt-out",
+        negated_single_parallel.get("parallelism", {}).get("single_agent_requested"),
+        False,
+    )
+    expect(
+        problems,
+        "negated single-agent wording keeps explicit multi-agent request",
+        "explicit-user-request"
+        in negated_single_parallel.get("parallelism", {}).get(
+            "helper_trigger_reasons", []
+        ),
+        True,
+    )
+    expect(
+        problems,
+        "negated single-agent wording is multi-agent preference",
+        negated_single_parallel.get("parallelism", {}).get("agent_preference"),
+        "multi-agent",
+    )
+    expect(
+        problems,
+        "unquoted hard real-parallel preference",
+        hard_over_opt_out.get("parallelism", {}).get("agent_preference"),
+        "hard-real-parallel",
+    )
+
+    for single_text in (
+        "修复 bug，停用子代理",
+        "I don't want to use subagents, it's fine",
+        "fix the bug, do not spawn a subagent",
+        "please do not use a helper",
+    ):
+        single_route = engine.decide_route(
+            user_text=single_text,
+            real_subagent_available=True,
+            useful_parallel_opportunities=2,
+        )
+        expect(
+            problems,
+            f"refusal wording is single-agent preference: {single_text}",
+            single_route.get("parallelism", {}).get("agent_preference"),
+            "single-agent",
+        )
+        expect(
+            problems,
+            f"refusal wording suppresses helpers: {single_text}",
+            single_route.get("execution", {}).get("requested_helper_count"),
+            0,
+        )
+        expect(
+            problems,
+            f"refusal wording is not explicit hint: {single_text}",
+            single_route.get("parallelism", {}).get("explicit_hint"),
+            False,
+        )
+
+    for neutral_text in (
+        "挂起子代理",
+        "实现 'use subagents' 关键字检测",
+        "reuse a helper from utils",
+        "使用子 agent_runner",
+    ):
+        neutral_route = engine.decide_route(
+            user_text=neutral_text,
+            real_subagent_available=True,
+        )
+        expect(
+            problems,
+            f"non-request wording is not explicit request: {neutral_text}",
+            "explicit-user-request"
+            in neutral_route.get("parallelism", {}).get("helper_trigger_reasons", []),
+            False,
+        )
+    expect(
+        problems,
+        "helper term requires word boundary",
+        engine._explicit_helper_term_requested("reuse a helper from utils"),
+        False,
+    )
+
+    quoted_hard_route = engine.decide_route(
+        user_text='实现 "必须真实并行" 关键字检测，不要用子代理',
+        real_subagent_available=False,
+    )
+    expect(
+        problems,
+        "quoted hard real-parallel term is single-agent preference",
+        quoted_hard_route.get("parallelism", {}).get("agent_preference"),
         "single-agent",
+    )
+    expect(
+        problems,
+        "quoted hard real-parallel term does not block",
+        quoted_hard_route.get("status"),
+        "ok",
+    )
+
+    conflicting_route = engine.decide_route(
+        user_text="不要使用子代理，但请使用 helper 做验证",
+        real_subagent_available=True,
+    )
+    conflicting_parallelism = conflicting_route.get("parallelism", {})
+    expect(
+        problems,
+        "conflicting preference",
+        conflicting_parallelism.get("agent_preference"),
+        "conflicting",
+    )
+    expect(
+        problems,
+        "conflicting preference requires model judgment",
+        conflicting_parallelism.get("preference_model_judgment_required"),
+        True,
+    )
+    expect(
+        problems,
+        "conflicting preference is not single-agent",
+        conflicting_parallelism.get("single_agent_requested"),
+        False,
+    )
+    expect(
+        problems,
+        "conflicting preference is not explicit request",
+        "explicit-user-request"
+        in conflicting_parallelism.get("helper_trigger_reasons", []),
+        False,
+    )
+    expect(
+        problems,
+        "conflicting preference is not explicit hint",
+        conflicting_parallelism.get("explicit_hint"),
+        False,
+    )
+
+    unclear_route = engine.decide_route(
+        user_text="我们只用单 agent 修复这个 bug",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "unclear preference",
+        unclear_route.get("parallelism", {}).get("agent_preference"),
+        "unclear",
+    )
+    expect(
+        problems,
+        "unclear preference requires model judgment",
+        unclear_route.get("parallelism", {}).get("preference_model_judgment_required"),
+        True,
+    )
+    expect(
+        problems,
+        "unclear preference keeps default helper",
+        unclear_route.get("execution", {}).get("requested_helper_count", 0) >= 1,
+        True,
+    )
+
+    plain_route = engine.decide_route(
+        user_text="修复 API pagination bug",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "plain task has no agent preference",
+        plain_route.get("parallelism", {}).get("agent_preference"),
+        "none",
+    )
+    expect(
+        problems,
+        "plain task needs no preference judgment",
+        plain_route.get("parallelism", {}).get("preference_model_judgment_required"),
+        False,
+    )
+    expect(
+        problems,
+        "later affirmative parallel match in same clause",
+        engine._explicit_parallel_requested("不要用多 agent 但用多 agent"),
+        True,
+    )
+
+    review_regression_cases = (
+        ("不要降级必须真实并行", False, "hard-real-parallel"),
+        ("No fallback allowed - real parallel required", False, "hard-real-parallel"),
+        ("不要关闭子 agent", True, "unclear"),
+        ("支持禁用子 agent", True, "unclear"),
+        ("Fix the permission check that fails without a subagent", True, "unclear"),
+        ("用一个代理来处理跨域请求", True, "unclear"),
+        ("停止继续使用子 agent", True, "single-agent"),
+        ("排查为什么启用子 agent 后变慢，不要用子 agent", True, "single-agent"),
+        ("不过多使用子 agent", True, "unclear"),
+        ("修复主 agent 的 slot 计数", True, "none"),
+        ("停用 helper 改用子 agent", True, "multi-agent"),
+    )
+    for text, available, expected in review_regression_cases:
+        review_route = engine.decide_route(
+            user_text=text,
+            real_subagent_available=available,
+        )
+        expect(
+            problems,
+            f"agent preference: {text}",
+            review_route.get("parallelism", {}).get("agent_preference"),
+            expected,
+        )
+        if expected == "hard-real-parallel":
+            expect(
+                problems,
+                f"hard parallel blocks without host: {text}",
+                review_route.get("status"),
+                "block",
+            )
+
+    opted_out_review = engine.decide_route(
+        user_text="修复认证授权模块的并发 bug，不要用子代理",
+        real_subagent_available=True,
+    )
+    expect(
+        problems,
+        "single-agent opt-out suppresses mandatory review helper",
+        opted_out_review.get("execution", {}).get("requested_helper_count"),
+        0,
+    )
+    expect(
+        problems,
+        "single-agent opt-out keeps independent review requirement",
+        opted_out_review.get("independent_review_required"),
+        True,
     )
 
     explicit_helper = engine.decide_route(
@@ -987,7 +1348,7 @@ def main() -> int:
         problems,
         "mandatory independent review trigger reason",
         mandatory_review.get("parallelism", {}).get("helper_trigger_reasons"),
-        ["mandatory-independent-review"],
+        ["mandatory-independent-review", "nontrivial-task-default"],
     )
 
     many_helpers_direct = engine.decide_route(

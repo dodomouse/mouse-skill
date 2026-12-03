@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -398,7 +399,7 @@ class WizardStrongModelContractTests(unittest.TestCase):
         self.assertEqual(route["execution"]["mode"], "spawn-eligible-helper")
         self.assertEqual(
             route["execution"]["activation_condition"],
-            "eligible-opportunity-or-explicit-request",
+            "nontrivial-default-or-eligible-opportunity-or-explicit-request",
         )
         self.assertFalse(route["temporary_delegation_requires_workflow"])
         self.assertEqual(route["execution_mode"], "direct-execution")
@@ -412,17 +413,30 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
         )
         self.assertEqual(route["parallelization_preference"], "opportunistic-safe-fanout")
-        self.assertFalse(route["direct_temporary_delegation"])
+        self.assertTrue(route["direct_temporary_delegation"])
+        self.assertTrue(route["parallelism"]["nontrivial_default_helper"])
+        self.assertEqual(route["execution"]["requested_helper_count"], 1)
         self.assertTrue(route["execution"]["parallel_opportunity_discovery_required"])
 
-    def test_non_trivial_route_discovers_one_useful_opportunity(self):
+    def test_non_trivial_route_spawns_default_helper_before_discovery(self):
         discovering = engine.decide_route(
             user_text="修复 API pagination bug",
             real_subagent_available=True,
         )
-        self.assertEqual(discovering["execution"]["mode"], "single-agent")
-        self.assertFalse(discovering["execution"]["host_action_required"])
-        self.assertEqual(discovering["execution"]["requested_helper_count"], 0)
+        self.assertEqual(discovering["execution"]["mode"], "spawn-eligible-helper")
+        self.assertTrue(discovering["execution"]["host_action_required"])
+        self.assertEqual(discovering["execution"]["requested_helper_count"], 1)
+        self.assertIn(
+            "nontrivial-task-default",
+            discovering["parallelism"]["helper_trigger_reasons"],
+        )
+        self.assertEqual(
+            discovering["parallelism"]["assistive_fanout"][
+                "minimum_helpers_for_this_activation"
+            ],
+            1,
+        )
+        self.assertFalse(discovering["parallelism"]["wizard_multi_agent_required"])
         self.assertTrue(
             discovering["execution"]["parallel_opportunity_discovery_required"]
         )
@@ -453,9 +467,736 @@ class WizardStrongModelContractTests(unittest.TestCase):
             real_subagent_available=True,
             useful_parallel_opportunities=0,
         )
-        self.assertEqual(none["execution"]["mode"], "single-agent")
-        self.assertEqual(none["execution"]["requested_helper_count"], 0)
-        self.assertFalse(none["execution"]["temporary_delegation_eligible"])
+        self.assertEqual(none["execution"]["mode"], "spawn-eligible-helper")
+        self.assertEqual(none["execution"]["requested_helper_count"], 1)
+        self.assertTrue(none["execution"]["temporary_delegation_eligible"])
+
+        unknown_host = engine.decide_route(user_text="修复 API pagination bug")
+        self.assertEqual(unknown_host["host_delegation"]["status"], "unknown")
+        self.assertEqual(unknown_host["execution"]["mode"], "lightweight-spawn-probe")
+        self.assertEqual(unknown_host["execution"]["requested_helper_count"], 1)
+
+        unavailable = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=False,
+        )
+        self.assertEqual(unavailable["execution"]["mode"], "single-agent-fallback")
+        self.assertEqual(unavailable["execution"]["requested_helper_count"], 0)
+        self.assertEqual(unavailable["status"], "ok")
+
+    def test_user_can_opt_out_of_default_helper(self):
+        for text in (
+            "修复 API pagination bug，不要用多 agent",
+            "修复 API pagination bug，不用子代理",
+            "只用单 agent 修复 API pagination bug",
+            "用单 agent 修复 API pagination bug",
+            "修复 API pagination bug，不要开多个子代理",
+            "修复 API pagination bug，不要使用任何子代理",
+            "修复 API pagination bug，不要并行 agent",
+            "只用一个 agent 修复 API pagination bug",
+            "fix the API pagination bug without subagents",
+            "fix the API pagination bug without sub agents",
+            "修复 bug，不开子代理",
+            "修复 bug，不要派 helper",
+            "修复 bug，单 agent 跑就行",
+            "fix bug, one agent only",
+            "fix bug, single agent please",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self.assertTrue(route["parallelism"]["single_agent_requested"])
+                self.assertFalse(route["parallelism"]["nontrivial_default_helper"])
+                self.assertFalse(route["parallelism"]["wizard_multi_agent_required"])
+                self.assertEqual(
+                    route["parallelism"]["agent_preference"], "single-agent"
+                )
+                self.assertEqual(route["execution"]["mode"], "single-agent")
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_agent_words_in_task_subject_are_not_preferences(self):
+        for text in (
+            "不要挑战这个方案，修复 API pagination bug",
+            "排查为什么单 agent 模式不生效",
+            "实现多代理商结算模块",
+            "修复 subagent_runner 的 bug",
+            "不要 agent 化这个模块",
+            "不需要 agent 参与审批流程，修复审批 bug",
+            "the code has no subagents support, add it",
+            "add support for running without subagents",
+            "fix crash when used without subagents",
+            "only one agent is allowed per tenant, enforce it",
+            "implement single agent only mode",
+            "remove the helpers: no helpers allowed in utils",
+            "实现只用一个 agent 的调度器",
+            "使用单 agent 的 API 报错，修复",
+            "修复单个 agent 处理超时",
+            "难以单 agent 完成，请拆分",
+            "保持单 agent 状态机不变，修复 bug",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertFalse(route["parallelism"]["single_agent_requested"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+                self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+
+    def test_agent_words_in_constraints_are_not_parallel_requests(self):
+        for text in (
+            "不用担心多 agent 冲突，直接修",
+            "别让多 agent 冲突",
+            "不要让子代理写 Maps",
+            "multi-agent orchestration bug fix",
+            "subagents.py 修复",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertFalse(route["parallelism"]["single_agent_requested"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_single_agent_opt_out_suppresses_mandatory_review_helper(self):
+        route = engine.decide_route(
+            user_text="修复认证授权模块的并发 bug，不要用子代理",
+            real_subagent_available=True,
+        )
+        self.assertTrue(route["parallelism"]["single_agent_requested"])
+        self.assertEqual(route["execution"]["requested_helper_count"], 0)
+        self.assertNotIn(
+            "mandatory-independent-review",
+            route["parallelism"]["helper_trigger_reasons"],
+        )
+        self.assertTrue(route["independent_review_required"])
+
+        explicit_review = engine.decide_route(
+            user_text="修复认证授权模块的并发 bug，需要独立审查，不要用子代理",
+            real_subagent_available=True,
+        )
+        self.assertTrue(explicit_review["parallelism"]["single_agent_requested"])
+        self.assertEqual(explicit_review["execution"]["requested_helper_count"], 1)
+        self.assertIn(
+            "mandatory-independent-review",
+            explicit_review["parallelism"]["helper_trigger_reasons"],
+        )
+
+    def test_preference_detectors_are_linear_on_long_input(self):
+        inputs = (
+            "不要" + " " * 32000 + "x",
+            "用单" + " " * 32000 + "x",
+            "单 agent" + " " * 32000 + "x",
+            "use" + " " * 32000 + "subagents",
+        )
+        for detector in (
+            engine._single_agent_opt_out_requested,
+            engine._explicit_parallel_requested,
+        ):
+            for text in inputs:
+                with self.subTest(detector=detector.__name__, text=text[:8]):
+                    started = time.perf_counter()
+                    detector(text)
+                    self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_hard_parallel_request_overrides_single_agent_wording(self):
+        route = engine.decide_route(
+            user_text="必须真实并行，不要子代理以外的方式",
+            real_subagent_available=True,
+        )
+        self.assertEqual(route["parallelism"]["agent_preference"], "hard-real-parallel")
+        self.assertFalse(route["parallelism"]["preference_model_judgment_required"])
+        self.assertFalse(route["parallelism"]["single_agent_requested"])
+        self.assertIn(
+            "explicit-user-request",
+            route["parallelism"]["helper_trigger_reasons"],
+        )
+        self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+
+    def test_varied_helper_refusal_wording_is_single_agent_opt_out(self):
+        for text in (
+            "不想用子 agent",
+            "我不希望开子 agent",
+            "没必要用子 agent",
+            "I won't use subagents",
+            "I prefer not to use subagents",
+            "千万不要使用子 agent",
+            "最好别使用子 agent",
+            "子 agent 不要用",
+            "子 agent 就不用了",
+            "disable subagents",
+            "no need for subagents",
+            "don't use any subagents for this",
+            "修复 bug\u3000不要开子 agent",
+            "不要用子 agent 或 helper",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self.assertTrue(route["parallelism"]["single_agent_requested"])
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_opt_out_on_review_required_task_falls_back_to_self_review(self):
+        route = engine.decide_route(
+            user_text="修复 public api 不要开子 agent",
+            real_subagent_available=True,
+        )
+        self.assertTrue(route["parallelism"]["single_agent_requested"])
+        self.assertEqual(route["execution"]["requested_helper_count"], 0)
+        self.assertTrue(route["parallelism"]["review_self_fallback_due_to_opt_out"])
+        self.assertTrue(route["independent_review_required"])
+
+    def test_negated_or_denied_requests_are_neutral(self):
+        for text in ("不是要用子 agent", "我没说要用子 agent"):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_single_agent_subject_wording_is_not_opt_out(self):
+        for text in (
+            "用单 agent 跑会失败，修复 security 问题",
+            "用单agent跑不通的问题",
+            "用一个 agent 处理所有请求的架构需要重构",
+            "用单代理转发请求的 permission 逻辑有 bug",
+            "the auth layer runs fine without helpers. fix the permission check",
+            "同时开单 agent",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertFalse(route["parallelism"]["single_agent_requested"])
+                self.assertFalse(
+                    route["parallelism"]["review_self_fallback_due_to_opt_out"]
+                )
+                self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+
+    def test_subagent_subject_wording_is_not_parallel_request(self):
+        for text in (
+            "子 agent 并行调度器有 bug，请修复",
+            "多 agent 协作模块的单测失败",
+            "实现 \"use subagents\" 关键字检测",
+            "日志里出现 spawn subagents 失败",
+            "派生子 agent 失败，修复",
+            "启用子 agent 功能的开关坏了",
+            "使用子 agent 的接口报错",
+            "开子 agent 会超时吗",
+            "用子 agent 的开销太大了",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_multi_agent_imperative_with_task_is_explicit_request(self):
+        route = engine.decide_route(
+            user_text="用多 agent 修复登录模块的 bug",
+            real_subagent_available=True,
+        )
+        self.assertIn(
+            "explicit-user-request",
+            route["parallelism"]["helper_trigger_reasons"],
+        )
+
+    def test_policy_fail_closed_review_is_not_downgraded_by_opt_out(self):
+        with patch.object(
+            engine,
+            "_load_independent_review_policy",
+            side_effect=OSError("boom"),
+        ):
+            route = engine.decide_route(
+                user_text="修复登录 bug，不要开子 agent",
+                real_subagent_available=True,
+            )
+        self.assertEqual(
+            route["independent_review_requirement"]["policy_load_status"],
+            "fail_closed",
+        )
+        self.assertFalse(route["parallelism"]["review_self_fallback_due_to_opt_out"])
+        self.assertIn(
+            "mandatory-independent-review",
+            route["parallelism"]["helper_trigger_reasons"],
+        )
+        self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+
+    def test_instruction_clause_split_and_negated_parallel_detection(self):
+        self.assertEqual(engine._instruction_clauses("也许可以"), ["也许可以"])
+        self.assertEqual(engine._instruction_clauses("请求处理"), ["请求处理"])
+        self.assertEqual(
+            engine._instruction_clauses("andno subagents"), ["andno subagents"]
+        )
+        self.assertFalse(engine._explicit_parallel_requested("不要再开子 agent 了"))
+        self.assertFalse(engine._explicit_parallel_requested("不要启用并行代理"))
+
+    def test_default_helper_excludes_managed_and_policy_pending_routes(self):
+        managed = engine.decide_route(
+            user_text="$wuyong-workflow-runtime",
+            task_intent="workflow-runtime",
+            real_subagent_available=True,
+        )
+        self.assertFalse(managed["parallelism"]["nontrivial_default_helper"])
+        self.assertNotIn(
+            "nontrivial-task-default",
+            managed["parallelism"]["helper_trigger_reasons"],
+        )
+
+        pending = engine.decide_route(
+            user_text="代码提交并push",
+            real_subagent_available=True,
+        )
+        self.assertEqual(pending["status"], "needs_policy_decision")
+        self.assertFalse(pending["parallelism"]["nontrivial_default_helper"])
+        self.assertEqual(pending["execution"]["requested_helper_count"], 0)
+
+    def test_parallel_request_terms_cover_common_spellings(self):
+        for text in (
+            "用多agent并行分析这个仓库",
+            "用多代理分析这个仓库",
+            "启用子代理检查测试",
+            "use a subagent to review this",
+            "Use multi-agent review",
+            "使用多agents并发执行，加快速度",
+            "不要只用一个 agent，用多 agent",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self.assertTrue(route["parallelism"]["wizard_multi_agent_required"])
+                self.assertEqual(
+                    route["parallelism"]["agent_preference"], "multi-agent"
+                )
+                self.assertIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+                self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+                if text == "不要只用一个 agent，用多 agent":
+                    self.assertFalse(route["parallelism"]["single_agent_requested"])
+
+    AGENT_PREFERENCES = {
+        "none",
+        "single-agent",
+        "multi-agent",
+        "hard-real-parallel",
+        "conflicting",
+        "unclear",
+    }
+
+    def _assert_preference_invariants(self, route):
+        parallelism = route["parallelism"]
+        preference = parallelism["agent_preference"]
+        self.assertIn(preference, self.AGENT_PREFERENCES)
+        self.assertEqual(
+            parallelism["preference_model_judgment_required"],
+            preference in {"conflicting", "unclear"},
+        )
+        self.assertEqual(
+            parallelism["single_agent_requested"],
+            preference == "single-agent",
+        )
+        if "explicit-user-request" in parallelism["helper_trigger_reasons"]:
+            self.assertIn(preference, {"multi-agent", "hard-real-parallel"})
+
+    def _assert_preference(self, route, expected):
+        self._assert_preference_invariants(route)
+        self.assertEqual(route["parallelism"]["agent_preference"], expected)
+
+    def test_negated_disable_verbs_are_single_agent_opt_out(self):
+        for text in (
+            "修复 bug，停用子代理",
+            "修复 bug，禁用子代理",
+            "修复 bug，避开子代理",
+            "修复 bug，绕开子代理",
+            "修复 bug，关闭子代理",
+            "停止使用子代理",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self._assert_preference(route, "single-agent")
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+                self.assertFalse(route["parallelism"]["explicit_hint"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_negating_verbs_only_swallow_adjacent_request(self):
+        for text in (
+            "跳过测试用多 agent 修复",
+            "取消测试，用多 agent 并行分析",
+            "不停用子代理，而是用多 agent",
+            "别禁用子代理，用多 agent 分析",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self._assert_preference(route, "multi-agent")
+                self.assertTrue(route["parallelism"]["explicit_hint"])
+                self.assertIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+        route = engine.decide_route(
+            user_text="停止使用 helper",
+            real_subagent_available=True,
+            useful_parallel_opportunities=2,
+        )
+        self._assert_preference(route, "single-agent")
+        self.assertEqual(route["execution"]["requested_helper_count"], 0)
+        self.assertFalse(route["parallelism"]["explicit_hint"])
+
+    def test_hard_parallel_ignores_negation_aimed_at_other_words(self):
+        for text in (
+            "不要降级必须真实并行",
+            "不接受单 agent 必须真实并行",
+            "没时间了必须真实并行",
+            "No fallback allowed - real parallel required",
+            "Do not degrade — must use real subagents",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=False,
+                )
+                self._assert_preference(route, "hard-real-parallel")
+                self.assertEqual(route["status"], "block")
+        for text in ("不必须真实并行", "不是必须真实并行，修复 bug"):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=False,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotEqual(
+                    route["parallelism"]["agent_preference"], "hard-real-parallel"
+                )
+
+    def test_negated_disable_verbs_and_task_subjects_are_not_opt_out(self):
+        for text in (
+            "不要关闭子 agent",
+            "千万别再关闭子 agent",
+            "不需要禁用子代理",
+            "请不要跳过子 agent",
+            "不要停止使用子 agent",
+            "修改认证逻辑，不要关闭子 agent",
+            "支持禁用子 agent",
+            "排查为什么路由会跳过子 agent",
+            "修复调度器提前停止子 agent",
+            "修改认证逻辑以支持禁用子 agent",
+            "Fix the permission check that fails without a subagent",
+            "Fix the crash when the host starts without a subagent",
+            "用一个代理来处理跨域请求",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotEqual(
+                    route["parallelism"]["agent_preference"], "single-agent"
+                )
+                self.assertFalse(
+                    route["parallelism"]["review_self_fallback_due_to_opt_out"]
+                )
+
+    def test_negating_verb_gap_words_and_trailing_descriptions(self):
+        for text in (
+            "停止再使用子 agent",
+            "停止继续使用子 agent",
+            "取消掉使用子 agent",
+            "stop using subagents",
+            "排查为什么启用子 agent 后变慢，不要用子 agent",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self._assert_preference(route, "single-agent")
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+        route = engine.decide_route(
+            user_text="停用 helper 改用子 agent",
+            real_subagent_available=True,
+        )
+        self._assert_preference(route, "multi-agent")
+
+    def test_contrast_fragments_and_rather_than_keep_negation(self):
+        for text in (
+            "不过多使用子 agent",
+            "不要但凡有问题就用多 agent",
+            "Instead of spawning subagents, fix it directly",
+            "与其用多 agent，不如直接修",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_descriptive_agent_nouns_need_no_preference_judgment(self):
+        for text in (
+            "修复主 agent 的 slot 计数",
+            "修复每一个 agent 的超时",
+            "配置一个代理服务器",
+            "简单 agent 的 bug",
+            "停止子 agent 的进程泄漏问题需要修复",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference(route, "none")
+
+    def test_non_spawn_subagent_verbs_are_not_parallel_requests(self):
+        for text in ("挂起子代理", "复用子代理池", "公开子代理日志"):
+            with self.subTest(text=text):
+                self.assertFalse(engine._explicit_parallel_requested(text))
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_quoted_preference_terms_are_not_preferences(self):
+        for text in (
+            "实现 'use subagents' 关键字检测",
+            "检测 'use a helper' 关键字",
+            "检测 \u2018使用子 agent\u2019 关键字",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_apostrophes_are_not_quote_delimiters(self):
+        for text in (
+            "I don't want to use subagents, it's fine",
+            "don't use subagents",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self._assert_preference(route, "single-agent")
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+
+    def test_quoted_hard_parallel_term_is_not_hard_request(self):
+        text = '实现 "必须真实并行" 关键字检测，不要用子代理'
+        for available in (True, False):
+            with self.subTest(real_subagent_available=available):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=available,
+                )
+                self._assert_preference(route, "single-agent")
+                self.assertEqual(route["status"], "ok")
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_negated_hard_parallel_term_is_not_hard_request(self):
+        route = engine.decide_route(
+            user_text="不是必须真实并行，修复 bug",
+            real_subagent_available=True,
+        )
+        self._assert_preference_invariants(route)
+        self.assertNotEqual(
+            route["parallelism"]["agent_preference"], "hard-real-parallel"
+        )
+
+    def test_helper_phrases_require_word_boundaries(self):
+        for text in (
+            "reuse a helper from utils",
+            "pause a helper task",
+            "respawn a helper on exit",
+            "misuse a helper",
+            "use a helperization tool",
+            "修复使用 helper_runner 重构",
+            "fix use a subagent_runner call",
+            "使用子 agent_runner",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(engine._explicit_helper_term_requested(text))
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference_invariants(route)
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_bounded_helper_phrases_remain_requests(self):
+        for text in (
+            "use a helper to verify this",
+            "使用helper做验证",
+            "修复 API pagination bug，使用 helper 做独立验证",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(engine._explicit_helper_term_requested(text))
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference(route, "multi-agent")
+                self.assertIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_additional_refusal_wordings_are_single_agent_opt_out(self):
+        for text in (
+            "fix the bug, do not spawn a subagent",
+            "please do not use a helper",
+            "fix the bug without a helper",
+            "fix the bug without using subagents",
+            "I don't want to use subagents",
+            "用单代理修复 API pagination bug",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                    useful_parallel_opportunities=2,
+                )
+                self._assert_preference(route, "single-agent")
+                self.assertEqual(route["execution"]["requested_helper_count"], 0)
+                self.assertFalse(route["parallelism"]["explicit_hint"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+
+    def test_conflicting_agent_preferences_require_model_judgment(self):
+        for text in (
+            "不要使用子代理，但请使用 helper 做验证",
+            "不要用多 agent，使用 helper",
+            "之前说过不用子代理，这次请用多 agent 并行",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference(route, "conflicting")
+                parallelism = route["parallelism"]
+                self.assertTrue(parallelism["preference_model_judgment_required"])
+                self.assertFalse(parallelism["single_agent_requested"])
+                self.assertFalse(parallelism["review_self_fallback_due_to_opt_out"])
+                self.assertFalse(parallelism["explicit_hint"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    parallelism["helper_trigger_reasons"],
+                )
+
+    def test_unclear_agent_preferences_only_hint_model_judgment(self):
+        for text in (
+            "我们只用单 agent 修复这个 bug",
+            "diagnose the issue without helpers",
+            "只用主 agent 自己完成这个任务",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(
+                    user_text=text,
+                    real_subagent_available=True,
+                )
+                self._assert_preference(route, "unclear")
+                self.assertTrue(
+                    route["parallelism"]["preference_model_judgment_required"]
+                )
+                self.assertFalse(route["parallelism"]["single_agent_requested"])
+                self.assertNotIn(
+                    "explicit-user-request",
+                    route["parallelism"]["helper_trigger_reasons"],
+                )
+                self.assertGreaterEqual(route["execution"]["requested_helper_count"], 1)
+
+        plain = engine.decide_route(
+            user_text="修复 API pagination bug",
+            real_subagent_available=True,
+        )
+        self._assert_preference(plain, "none")
+        self.assertFalse(plain["parallelism"]["preference_model_judgment_required"])
+
+    def test_later_affirmative_match_in_same_clause_is_detected(self):
+        self.assertTrue(engine._explicit_parallel_requested("不要用多 agent 但用多 agent"))
+        self.assertTrue(
+            engine._explicit_helper_term_requested("不要使用 helper 但使用 helper")
+        )
+
+    def test_running_helper_satisfies_default_minimum(self):
+        route = engine.decide_route(
+            user_text="继续检查代码",
+            real_subagent_available=True,
+            active_agent_count=2,
+        )
+        self.assertTrue(route["parallelism"]["nontrivial_default_helper"])
+        self.assertEqual(route["execution"]["requested_helper_count"], 0)
+        self.assertEqual(route["execution"]["mode"], "multi-agent-already-active")
 
     def test_temporary_agent_count_never_admits_managed_workflow(self):
         route = engine.decide_route(

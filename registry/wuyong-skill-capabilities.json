@@ -7,28 +7,28 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-11-26T05:39:22Z",
+  "generated_at": "2026-12-03T08:51:47Z",
   "schema_version": "1.2",
   "skills": [
     {
       "activation_priority": "required",
       "capability_path": "wuyong-task-wizard/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 12328,
+        "activation_bytes": 12550,
         "activation_files": [
           "wuyong-task-wizard/SKILL.md"
         ],
-        "activation_skill_md_bytes": 12328,
-        "activation_skill_md_tokens_estimate": 1922,
-        "activation_tokens_estimate": 1922,
-        "active_total_bytes": 12521,
-        "active_total_tokens_estimate": 1940,
-        "always_loaded_bytes": 12521,
+        "activation_skill_md_bytes": 12550,
+        "activation_skill_md_tokens_estimate": 1947,
+        "activation_tokens_estimate": 1947,
+        "active_total_bytes": 12743,
+        "active_total_tokens_estimate": 1965,
+        "always_loaded_bytes": 12743,
         "always_loaded_files": [
           "wuyong-task-wizard/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1940,
+        "always_loaded_tokens_estimate": 1965,
         "catalog_description_bytes": 193,
         "catalog_description_tokens_estimate": 18,
         "catalog_resident_bytes": 193,
@@ -36,11 +36,11 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 18,
-        "conditional_bytes": 35224,
-        "conditional_reference_bytes": 35224,
+        "conditional_bytes": 38044,
+        "conditional_reference_bytes": 38044,
         "conditional_reference_count": 14,
-        "conditional_reference_tokens_estimate": 5508,
-        "conditional_tokens_estimate": 5508,
+        "conditional_reference_tokens_estimate": 5882,
+        "conditional_tokens_estimate": 5882,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 2,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
@@ -49,63 +49,63 @@
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": 343,
-        "active_total_tokens_estimate": 41,
-        "always_loaded_bytes": 343,
-        "always_loaded_tokens_estimate": 41,
+        "active_total_bytes": 565,
+        "active_total_tokens_estimate": 66,
+        "always_loaded_bytes": 565,
+        "always_loaded_tokens_estimate": 66,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": 5674,
-            "active_total_tokens_estimate": 789
+            "active_total_bytes": 5896,
+            "active_total_tokens_estimate": 814
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -293,
-            "active_total_tokens_estimate": -112
+            "active_total_bytes": -71,
+            "active_total_tokens_estimate": -87
           },
           "answer-html-integration": {
-            "active_total_bytes": 2647,
-            "active_total_tokens_estimate": 333
+            "active_total_bytes": 2869,
+            "active_total_tokens_estimate": 358
           },
           "architecture-intelligence-v1": {
-            "active_total_bytes": 5159,
-            "active_total_tokens_estimate": 733
+            "active_total_bytes": 5381,
+            "active_total_tokens_estimate": 758
           },
           "external-skill-code-integration": {
-            "active_total_bytes": 538,
-            "active_total_tokens_estimate": 70
+            "active_total_bytes": 760,
+            "active_total_tokens_estimate": 95
           },
           "external-skill-code-integration-complete": {
-            "active_total_bytes": 343,
-            "active_total_tokens_estimate": 41
+            "active_total_bytes": 565,
+            "active_total_tokens_estimate": 66
           },
           "external-skill-code-integration-final": {
-            "active_total_bytes": 341,
-            "active_total_tokens_estimate": 41
+            "active_total_bytes": 563,
+            "active_total_tokens_estimate": 66
           },
           "less-ai-tone-integration": {
-            "active_total_bytes": 1584,
-            "active_total_tokens_estimate": 205
+            "active_total_bytes": 1806,
+            "active_total_tokens_estimate": 230
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": 1588,
-            "active_total_tokens_estimate": 206
+            "active_total_bytes": 1810,
+            "active_total_tokens_estimate": 231
           },
           "less-ai-tone-three-guides": {
-            "active_total_bytes": 1588,
-            "active_total_tokens_estimate": 206
+            "active_total_bytes": 1810,
+            "active_total_tokens_estimate": 231
           },
           "provider-integration-v1": {
-            "active_total_bytes": 3108,
-            "active_total_tokens_estimate": 390
+            "active_total_bytes": 3330,
+            "active_total_tokens_estimate": 415
           },
           "stc-integration": {
-            "active_total_bytes": 2333,
-            "active_total_tokens_estimate": 297
+            "active_total_bytes": 2555,
+            "active_total_tokens_estimate": 322
           },
           "wizard-session-store-v1": {
-            "active_total_bytes": 3541,
-            "active_total_tokens_estimate": 450
+            "active_total_bytes": 3763,
+            "active_total_tokens_estimate": 475
           }
         },
         "regression": false,
@@ -144,10 +144,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:b74124f96aada7bcd0a43f3793447da55e729f2d58a2918ceeae0c4d5a6d5f32",
+      "source_hash": "sha256:e3a41ac72d186833d5caddff1f53a2cd70310b8174348a4cc20b201da1b02bcb",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.39.0",
+      "version": "4.40.0",
       "wizard_branches": []
     },
     {

@@ -1,5 +1,16 @@
 # 工程地图变更记录
 
+## 2026-12-03：非 trivial 任务默认启用多 agent（Wizard 4.40.0）
+
+- 背景：`15c2926` 曾要求每次 Wizard 激活都启用 helper，`b648305` 改为按条件触发；条件规则只写在懒加载的 `temporary-delegation.md`，而 Codex `spawn_agent` 要求用户或 skill 明确要求 sub-agent，导致三个宿主上实际几乎不派生 helper。
+- Wizard 入口 `SKILL.md` 直接写明：非 trivial 任务在 initial scope 后至少起 1 个宿主原生 helper，本条即宿主所需授权；trivial、用户拒绝或宿主不可用时单 Agent。`temporary-delegation.md` 的加载条件改为每次非 trivial 激活，并列出 Codex、Claude Code、Gemini CLI 与 Antigravity 的真实子代理工具。
+- 路由引擎新增 `nontrivial_default_helper`、`single_agent_requested`、`review_self_fallback_due_to_opt_out`、`minimum_helpers_for_this_activation` 与 `host_tool_bindings`；多 agent 请求与单 Agent 退出改为按子句识别（`_explicit_parallel_requested`、`_single_agent_opt_out_requested`、`_explicit_helper_term_requested`）：覆盖 “多agent”“多代理”“子代理”“subagent”“multi-agent” 等写法；请求前有否定词判为中性，主题词、故障描述与引号内文字（“多代理商”“subagent_runner”“不要 agent 化”“派生子 agent 失败”）不算偏好；先压缩空白，长输入保持线性；hard real-parallel 优先于退出；退出时强制评审降为 self-review，用户明确要求独立审查或评审 policy fail-closed 时除外；已存活 helper 计入默认 1 个。Managed Workflow 的 worker 规则不变。
+- `parallelism_activation_contract.py` 前置常量改为 `MINIMUM_DECISION_OPPORTUNITIES`（trivial 也需至少 1 个 opportunity 才能作决策），trivial 任务可用 `spawn_overhead_not_worth_it` 回退单 Agent，非 trivial 仍不可。Capability schema 与 Wizard capability 新增 `nontrivial_task_default`、`minimum_helpers_per_nontrivial_activation`、`single_agent_opt_out`，`default_action` 改为 `spawn_minimum_helper_unless_trivial`。
+- 宿主适配：`AGENTS.md` 同步规则；`CLAUDE.md` 用 `@AGENTS.md` 导入权威规则并写明 `Agent` 工具；`GEMINI.md` 区分 Gemini CLI（同名子代理工具、默认只读 `GEMINI.md`）与 Antigravity（`invoke_subagent`），并说明官方文档未列出 `image-generator` 子代理类型。
+- 偏好识别修复：路由引擎新增 `parallelism.agent_preference`（`none|single-agent|multi-agent|hard-real-parallel|conflicting|unclear`）与 `parallelism.preference_model_judgment_required`；同一消息既拒绝又请求（硬性真实并行除外）判为 `conflicting`，仅出现带否定或单 agent 字样的委派名词判为 `unclear`，二者不置 `single_agent_requested`、不产生 `explicit-user-request`，交模型按用户最新、最明确的指令判断。修复三处高危误判：停用、禁用、弃用、关闭、避开、绕开、跳过、去掉、停止、取消等否定动词不再算多 agent 请求——只在子句开头接 agent 名词时视为拒绝（`_ZH_NEGATING_VERB_DIRECTIVE_PATTERN`，如“停止使用 helper”“修复 bug，停用子代理”），句中出现为任务主题（“支持禁用子 agent”“修复调度器提前停止子 agent”）；只有紧贴请求前（可隔再/继续/掉/去）时才吞掉该请求（`_ADJACENT_NEGATING_VERB_PATTERN`），如“跳过测试用多 agent 修复”仍为 `multi-agent`；否定词在前的双重否定（“不要关闭子 agent”“不停用子代理，而是用多 agent”）不算拒绝；挂起、复用、公开不再算请求；引号剥离新增 `'...'` 与 `‘...’`（撇号不受影响），硬性真实并行改按剥离引号后的文本判断，只有紧贴其前的否定（“不必须真实并行”）使其不计，“不要降级必须真实并行”仍为硬性要求；helper 固定短语加词边界（reuse、pause、respawn、`helper_runner` 不再命中），同一子句逐个检查全部匹配。补充 “do not spawn a subagent”“without a helper”“stop using subagents”“I don't want to use subagents”“用单代理修复…” 等拒绝写法，英文 that/when 等从句里的 without 不算拒绝；“启用子 agent 后”等时间描述、“不过多”“但凡”等词内片段、“instead of”“与其”不再误判为请求，“一个代理”（可能指 proxy）与后接“的”的 agent 名词不再按单 Agent 或 `unclear` 处理；单 Agent 或 `conflicting` 时 helper 词不再使 `parallelism.explicit_hint` 为 true。
+- `GEMINI.md` 更正 Antigravity CLI 的 Skill 发现路径：`agy` 1.5.16 起读取 `~/.agents/skills` 与 `~/.gemini/config/skills`，不读 `~/.gemini/skills`，因此 Antigravity 使用 `--scope user`。
+- 同步 `CODE_STRUCTURE_MAP.md`、`CODE_LOGIC_MAP.md`、`BUSINESS_FUNCTION_MAP.md`、`WUYONG_SKILL_CLUSTER.md`、版本注册表、外部集成 owner 版本与能力注册表。
+
 ## 2026-11-25：移除 `wuyong-answer-html` 及 `answer-me-with-html` 上游快照
 
 - 删除根级公开 Skill `wuyong-answer-html`、`3rd-project/answer-me-with-html` 固定源码快照与 `.upstream.json` 清单、`scripts/update_answer_html_snapshot.py` 及其快照回归测试。

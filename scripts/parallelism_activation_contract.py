@@ -21,7 +21,7 @@ HOST_DELEGATION_STATES = frozenset({"available", "unavailable", "unknown"})
 MAX_CONCURRENT_AGENTS = 5
 MAIN_AGENT_SLOTS = 1
 MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
-MINIMUM_WIZARD_HELPERS = 1
+MINIMUM_DECISION_OPPORTUNITIES = 1
 DISCOVERY_OPERATIONS = frozenset(
     {"repo_inventory", "full_repo_search", "graph_query", "git_status", "git_diff"}
 )
@@ -42,6 +42,7 @@ FALLBACK_REASONS = frozenset(
         "agent_concurrency_limit",
         "host_unavailable",
         "host_spawn_failed",
+        "spawn_overhead_not_worth_it",
     }
 )
 PARALLEL_OPPORTUNITY_FIELDS = (
@@ -70,9 +71,11 @@ def build_parallel_decision(
 ) -> dict[str, Any]:
     """Evaluate ephemeral Direct fan-out opportunities without scheduling work.
 
-    Every Wizard activation must request at least one temporary helper when the
-    Host can delegate. Read-only helpers remain non-blocking; writer conflicts
-    serialize only the conflicting writers. Main plus helpers never exceeds 5.
+    Every non-trivial Wizard activation must request at least one temporary
+    helper when the Host can delegate; a trivial task is evaluated only for an
+    observed opportunity and may stay single-agent when spawn overhead is not
+    worth it. Read-only helpers remain non-blocking; writer conflicts serialize
+    only the conflicting writers. Main plus helpers never exceeds 5.
     """
 
     scope_digest = _required_digest("scope_kernel_digest", scope_kernel_digest)
@@ -86,7 +89,7 @@ def build_parallel_decision(
     active_helper_count = active_agent_count - MAIN_AGENT_SLOTS
     available_helper_slots = MAX_CONCURRENT_HELPERS - active_helper_count
     normalized = [_parallel_opportunity(item) for item in parallel_opportunities]
-    if len(normalized) < MINIMUM_WIZARD_HELPERS:
+    if len(normalized) < MINIMUM_DECISION_OPPORTUNITIES:
         raise ActivationContractError(
             "Wizard activation requires at least one materialized helper opportunity"
         )
@@ -180,9 +183,9 @@ def build_parallel_decision(
     spawn_overhead_not_worth_it = _required_boolean(
         "spawn_overhead_not_worth_it", spawn_overhead_not_worth_it
     )
-    if spawn_overhead_not_worth_it:
+    if spawn_overhead_not_worth_it and not task_trivial:
         raise ActivationContractError(
-            "spawn overhead cannot suppress the mandatory Wizard helper"
+            "spawn overhead cannot suppress the default non-trivial Wizard helper"
         )
     spawn_requested = False
     lightweight_host_probe = False
@@ -192,6 +195,8 @@ def build_parallel_decision(
         fallback_reason = "agent_concurrency_limit"
     elif host["status"] == "unavailable":
         fallback_reason = "host_unavailable"
+    elif spawn_overhead_not_worth_it:
+        fallback_reason = "spawn_overhead_not_worth_it"
     elif host["status"] == "unknown":
         spawn_requested = True
         lightweight_host_probe = True

@@ -82,12 +82,15 @@ archive 不构成 Managed admission。没有真实业务歧义或风险边界时
 Business Map `CONTEXT.md` 与 Business Knowledge Review Pack 生成只读、临时、预算受控的 Agent
 Map Context；它不是 Task Context，不创建/刷新 Map、不联网、不持久化。缺失、陈旧、部分覆盖、盲区
 和截断必须显式报告，不能把零命中冒充事实不存在；普通无关任务不加载这些 projection。
-Wizard 只在存在可独立产生价值的调查、独立验证、强制独立评审、多个互不依赖的 work units，或
-用户明确要求 multi-agent 时使用宿主原生 helper；trivial 和没有独立工作单元的任务可以保持单 Agent。
+每次 Wizard 激活中，非 trivial 任务在 initial scope 后至少请求 1 个宿主原生 helper；这条规则本身就是
+宿主（如 Codex `spawn_agent`）要求的明确授权。trivial（单文件小改、纯问答）或用户明确要求单 Agent 时
+可以保持单 Agent。没有可拆分实现时，用只读 helper（影响面、独立验证、调研、diff 复核）满足默认，
+不为凑数制造冲突写；更多 helper 只在存在可独立产生价值的调查、独立验证、强制独立评审、多个互不依赖的
+work units，或用户明确要求 multi-agent 时增加。各宿主工具见 `wuyong-task-wizard/references/temporary-delegation.md`。
 实际数量按 Host 容量、安全重叠、依赖和写冲突动态决定；整个 task tree 同时存活的 agent 总数最多
 5 个，Main 计入，因此 helper/worker 合计最多 4 个。每次 spawn 前由 Host 基于真实 live task-tree
 agent 数原子扣减 slot；nested spawn、verification 再 fan-out 和 Managed worker 共用同一上限。
-Host unavailable 时，除用户明确要求真实并行等硬性条件外，普通任务继续由单 Agent 执行。
+Host unavailable 时，除用户明确要求真实并行等硬性条件外，普通任务继续由单 Agent 执行并在报告中说明。
 
 写任务在执行开始时通过
 `wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 从真实 workspace
@@ -115,7 +118,7 @@ project-local roots，但不提供恢复能力。Managed Workflow 在同一
 trace、截图、视频、JSON dump 与二进制。Managed 持久化失败必须 fail closed；三次 session archive
 不能替代 Managed state、Task Context 或 Resume。
 
-Managed Workflow 同样只在有独立 work units、独立验证/评审价值或用户明确要求时使用 helper；
+Managed Workflow 的 worker 只在有独立 work units、独立验证/评审价值或用户明确要求时派生；
 并发写仍只用于无共享写状态或路径冲突的 work units。共享写路径必须串行化；无 delegation 的宿主
 对普通任务自动回退单 agent。Worker 必须绑定唯一 ownership、acceptance、`assignment_id` 与 Host 报告的
 agent identity reference，不 commit、不 push；Runtime 只校验该引用的结构和状态绑定，不认证

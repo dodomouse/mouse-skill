@@ -23,6 +23,13 @@ MAX_CONCURRENT_AGENTS = 5
 MAIN_AGENT_SLOTS = 1
 MAX_CONCURRENT_HELPERS = MAX_CONCURRENT_AGENTS - MAIN_AGENT_SLOTS
 MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES = 1
+MINIMUM_NONTRIVIAL_HELPERS = 1
+HOST_HELPER_TOOL_BINDINGS = {
+    "codex": "spawn_agent (load with tool_search when deferred)",
+    "claude-code": "Agent",
+    "gemini-cli": "same-name subagent tool, e.g. codebase_investigator",
+    "antigravity": "invoke_subagent",
+}
 WIZARD_SESSION_RETENTION = 3
 WIZARD_SESSION_PERSISTENCE = {
     "required": False,
@@ -918,15 +925,301 @@ DIAGRAM_NEGATIVE_RE = re.compile(
     r"仅用文字|纯文字(?:即可|输出|说明|解释)?)",
     re.IGNORECASE,
 )
-PARALLEL_TERMS = (
-    "多 agents",
-    "多agents",
-    "多 agent",
-    "并行 agent",
-    "并发 agent",
-    "parallel agents",
-    "subagents",
+_ASCII_WORD_END = r"(?![A-Za-z0-9_]|\.[A-Za-z])"
+_AGENT_WORD = rf"agents?{_ASCII_WORD_END}"
+_HELPER_WORD = rf"helpers?{_ASCII_WORD_END}"
+_MULTI_AGENT_NOUN = (
+    rf"(?:多 ?个? ?{_AGENT_WORD}|多个?代理(?!商)|子 ?{_AGENT_WORD}|子代理(?!商)"
+    rf"|(?:并行|并发) ?(?:{_AGENT_WORD}|代理(?!商))"
+    rf"|(?<![A-Za-z0-9_])(?:sub[- ]?{_AGENT_WORD}|multi[- ]?{_AGENT_WORD}|parallel {_AGENT_WORD}))"
 )
+_EN_HELPER_NOUN = (
+    rf"(?:sub[- ]?{_AGENT_WORD}|multi[- ]?{_AGENT_WORD}|parallel {_AGENT_WORD}|{_HELPER_WORD})"
+)
+_OPT_OUT_NOUN_ATOM = (
+    rf"(?:{_MULTI_AGENT_NOUN}|(?<![A-Za-z0-9_])(?:{_AGENT_WORD}|{_HELPER_WORD}))"
+)
+_OPT_OUT_NOUN = rf"{_OPT_OUT_NOUN_ATOM}(?: ?(?:或|和|与|及|/|or|and) ?{_OPT_OUT_NOUN_ATOM})?"
+_ZH_NEGATING_VERB = (
+    r"(?<![不别勿没莫])(?:停用|禁用|弃用|关闭|关掉|避开|绕开|绕过|跳过|去掉|停止|停掉|取消)"
+)
+_NEGATING_VERB_GAP = r"(?:再|继续|掉|去)?"
+_ZH_PROXY_NOUN = r"代理(?!商|服务|请求|地址|池|转发|配置|ip)"
+_ZH_NEGATION = (
+    r"(?:不要|不用|不想|不希望|不打算|不需要|不必|没必要|没有必要|用不着|无需|无须|禁止|请勿|勿|避免"
+    r"|不准|不许|(?<![特区类级识分告个辨差性派鉴])别)"
+)
+_DIRECTIVE_VERB = r"(?:使用|启用|开启|启动|派生|调用|拉起|创建|新建|用|开|起|派)"
+_DIRECTIVE_MODIFIER = r"(?:多个|任何|几个|一些|并行的?|并发的?|额外的?|其他的?|更多的?)"
+_DIRECTIVE_ACTION = r"(?: ?(?:来|去)? ?(?:做|跑|执行|处理|完成|并行|协作|干活|帮忙))?"
+_DIRECTIVE_TAIL = (
+    r"(?: ?(?:了|啦|吧|哈|哦|呀|即可|就行|就好|就可以|就够了|足够|please|thanks"
+    r"|for (?:this|now|this task)))?"
+)
+_ZH_NEGATED_DIRECTIVE = (
+    rf"(?:{_ZH_NEGATION} ?(?:再|去)? ?(?:{_DIRECTIVE_VERB} ?)?|不 ?{_DIRECTIVE_VERB} ?)"
+    rf"(?:{_DIRECTIVE_MODIFIER} ?)?{_OPT_OUT_NOUN}{_DIRECTIVE_ACTION}{_DIRECTIVE_TAIL}"
+)
+_TASK_VERB = (
+    r"(?:修复|修改|修正|实现|完成|处理|执行|做|跑|分析|排查|调查|检查|审查|重构|编写|写|开发|改|优化"
+    r"|整理|迁移|测试|review|fix|implement)"
+)
+_DESCRIPTION_WORDS = (
+    r"的|之|时|功能|接口|模块|调度|失败|报错|不通|崩溃|超时|异常|会(?!话|议|员|签)|能否|是否|吗|么"
+    r"|开销|机制|逻辑|架构|框架|系统|配置|进程|实例|支持|后(?!续|端|台|面)|之后|以后|期间|过程中"
+    r"|(?<![A-Za-z])(?:fails?|failed|failing|crash(?:es|ed)?|errors?|support|mode|orchestration"
+    r"|runner|process|api|framework|system|config)(?![A-Za-z])"
+)
+_PREFIX_DESCRIPTION_MARKER_PATTERN = re.compile(
+    r"失败|报错|不通|崩溃|超时|异常|会(?!话|议|员|签)|能否|是否|吗|么|架构|机制|逻辑|开销"
+    r"|(?<![A-Za-z])(?:fails?|failed|failing|crash(?:es|ed)?|errors?)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_DESCRIPTION_NEXT_PATTERN = re.compile(rf" ?(?:{_DESCRIPTION_WORDS})", re.IGNORECASE)
+_EN_IMPERATIVE_PATTERN = re.compile(
+    r"(?:please )?(?:fix|implement|refactor|add|update|review|investigate|debug|write|build|change"
+    r"|do|handle|complete|finish|check|analy[sz]e|clean up|remove|rename|test|create|make|resolve"
+    r"|migrate|document)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_CLAUSE_SPLIT_PATTERN = re.compile(r"[，。,;；!！?？:：、\u3000\r\n]+|\.(?=\s|$)")
+_QUOTED_SEGMENT_PATTERN = re.compile(
+    r'"[^"\r\n]{0,200}"|“[^”\r\n]{0,200}”|「[^」\r\n]{0,200}」|`[^`\r\n]{0,200}`'
+    r"|‘[^’\r\n]{0,200}’|(?<![A-Za-z0-9_])'[^'\r\n]{1,200}'(?![A-Za-z0-9_])"
+)
+_CLAUSE_LEAD_PATTERN = re.compile(
+    r"^(?:(?:[$/@]wuyong-[\w-]+|但是?|而且|并且|同时|另外|还有|千万|最好|一定|也(?!许)|请(?!求)"
+    r"|麻烦|这次|本次|我(?!们)|你(?!们)|(?:and|but|also|please|then|so)(?![A-Za-z])) ?){0,4}",
+    re.IGNORECASE,
+)
+_SINGLE_AGENT_CLAUSE_PATTERNS = (
+    re.compile(_ZH_NEGATED_DIRECTIVE, re.IGNORECASE),
+    re.compile(
+        rf"{_OPT_OUT_NOUN} ?(?:就|都|也)? ?(?:不要|不用|别|不必|不需要|免了)"
+        r"(?: ?(?:用|开|启用|启动|派))?(?: ?了)?",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:(?:只|仅) ?)?(?:(?:用|使用|采用|以|保持|走) ?)?"
+        rf"(?:(?:一个|单个|1 ?个|单|一) ?{_AGENT_WORD}|(?:单 ?个?|1 ?个) ?{_ZH_PROXY_NOUN})"
+        rf"(?: ?模式)?{_DIRECTIVE_ACTION}{_DIRECTIVE_TAIL}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:please )?(?:(?:i )?(?:do not|don't|dont|never|won't|will not|wont|no need to"
+        r"|prefer not to|would rather not)(?: want to)? (?:use|spawn|start|launch|create|run|enable) "
+        r"|(?:avoid|disable) (?:using |spawning )?|(?:stop|quit|cease) (?:using |spawning )"
+        r"|without (?:using )?|no need for |no )"
+        rf"(?:any |additional |extra |more |a |an )?{_EN_HELPER_NOUN}(?: (?:or|and) {_EN_HELPER_NOUN})?"
+        r"(?: please| for (?:this|now|this task))?",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:please )?(?:use )?(?:only )?(?:a |one )?single[- ]?agent"
+        r"(?: only| mode)?(?: please)?|(?:please )?(?:use )?only one agent(?: please)?"
+        r"|one agent only",
+        re.IGNORECASE,
+    ),
+)
+_SINGLE_AGENT_ZH_SUFFIX_PATTERN = re.compile(rf"{_ZH_NEGATED_DIRECTIVE}$", re.IGNORECASE)
+_SINGLE_AGENT_PREFIX_PATTERNS = (
+    re.compile(
+        r"(?:(?:只|仅) ?)?(?:用|使用|采用|以) ?"
+        rf"(?:(?:一个|单个|1 ?个|单) ?{_AGENT_WORD}|(?:单 ?个?|1 ?个) ?{_ZH_PROXY_NOUN})"
+        rf" ?(?:(?:来|去) ?)?{_TASK_VERB}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:please )?(?:use|using|with) (?:only )?(?:a |one )?single[- ]?agent(?: only)? "
+        r"(?:to|and|for) ",
+        re.IGNORECASE,
+    ),
+)
+_ZH_NEGATING_VERB_DIRECTIVE_PATTERN = re.compile(
+    rf"(?:(?:直接|先|全部|都|就|统一|一律) ?)?{_ZH_NEGATING_VERB} ?{_NEGATING_VERB_GAP} ?"
+    rf"(?:{_DIRECTIVE_VERB} ?)?(?:{_DIRECTIVE_MODIFIER} ?)?{_OPT_OUT_NOUN}"
+    rf"{_DIRECTIVE_ACTION}{_DIRECTIVE_TAIL}(?:$| ?(?:直接 ?)?(?!改用|改成|改为){_TASK_VERB})",
+    re.IGNORECASE,
+)
+_EN_SUBORDINATE_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?:that|which|who|when|whenever|while|where|if|because|since|after|before"
+    r"|once|until)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_SINGLE_AGENT_EN_SUFFIX_PATTERN = re.compile(
+    r"(?<!used )(?<!running )(?<!run )(?<!runs )(?<!works )(?<!work )(?<!working )(?<!fine )"
+    r"(?<!operate )(?<!operating )(?<!support for )(?<!supports )(?<!has )(?<!have )"
+    rf"(?:without|with no) (?:using )?(?:any |a |an )?{_EN_HELPER_NOUN}(?: please)?$",
+    re.IGNORECASE,
+)
+_PARALLEL_REQUEST_VERB_PATTERN = re.compile(
+    r"(?:使用|启用|开启|启动|派生|拉起|采用|(?<![使调作应费适通信效采启停禁弃复])用"
+    r"|(?<![离打展召启避绕公])开|(?<![发引拉挂])起|派|让)"
+    rf" ?(?:\d+ ?个|几个|多个|一些|若干)? ?{_MULTI_AGENT_NOUN}"
+    r"|(?<![A-Za-z])(?:use|using|spawn|spawning|launch|launching|enable|start|starting|employ"
+    r"|leverage) (?:a |an |some |multiple |several |parallel |two |three |four |\d+ )?"
+    rf"(?:sub[- ]?{_AGENT_WORD}|multi[- ]?{_AGENT_WORD}|parallel {_AGENT_WORD})",
+    re.IGNORECASE,
+)
+_PARALLEL_REQUEST_LEAD_PATTERN = re.compile(
+    rf"{_MULTI_AGENT_NOUN} ?(?:并行|并发|同时|协作|分工)",
+    re.IGNORECASE,
+)
+_REQUEST_NEGATION_PATTERN = re.compile(
+    r"不(?!同|断|少|仅|只是|但|管|论|久|错|如)|(?<![特区类级识分告个辨差性派鉴])别|勿|没|无需|无须|毋|免|禁"
+    r"|与其|(?<![A-Za-z])(?:not|no|never|won't|wont|don't|dont|avoid|without|disable|instead of"
+    r"|rather than)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_ADJACENT_NEGATING_VERB_PATTERN = re.compile(
+    rf"(?:{_ZH_NEGATING_VERB}|挂起) ?{_NEGATING_VERB_GAP} ?$"
+    r"|(?<![A-Za-z])(?:stop|quit|cease) $",
+    re.IGNORECASE,
+)
+_PREFERENCE_NEGATION_PATTERN = re.compile(
+    rf"{_REQUEST_NEGATION_PATTERN.pattern}|{_ZH_NEGATING_VERB}|挂起",
+    re.IGNORECASE,
+)
+_CONTRAST_PATTERN = re.compile(
+    r"但(?!凡)是?|而是|(?<![通跑绕])不过(?![多度分])"
+    r"|(?<![A-Za-z])(?:but|however|instead(?! of))(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_MAX_REQUEST_MATCHES_PER_CLAUSE = 8
+_SINGLE_AGENT_NOUN = (
+    rf"(?:主|(?<!简)单 ?个?|(?<![每第另])一 ?个) ?(?:{_AGENT_WORD}|{_ZH_PROXY_NOUN})"
+    rf"|(?<![A-Za-z0-9_])(?:single[- ]?{_AGENT_WORD}|one {_AGENT_WORD})"
+)
+_PREFERENCE_NOUN_PATTERN = re.compile(
+    rf"{_MULTI_AGENT_NOUN}|(?<![A-Za-z0-9_]){_HELPER_WORD}|(?P<single>{_SINGLE_AGENT_NOUN})",
+    re.IGNORECASE,
+)
+_HARD_PARALLEL_NEGATED_PREFIX_PATTERN = re.compile(
+    r"(?:不是?|不必|不需要|不要求|无需|无须|并非|未必|不一定|别|勿"
+    r"|(?<![A-Za-z])(?:not|no|never|isn't|without|no longer))\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_quoted(text: str) -> str:
+    return _QUOTED_SEGMENT_PATTERN.sub(" ", text or "")
+
+
+def _instruction_clauses(text: str) -> list[str]:
+    clauses = []
+    for raw in _CLAUSE_SPLIT_PATTERN.split(_strip_quoted(text)):
+        clause = _CLAUSE_LEAD_PATTERN.sub("", " ".join(raw.split()), count=1).strip()
+        if clause:
+            clauses.append(clause)
+    return clauses
+
+
+def _single_agent_opt_out_requested(text: str) -> bool:
+    for clause in _instruction_clauses(text):
+        if any(pattern.fullmatch(clause) for pattern in _SINGLE_AGENT_CLAUSE_PATTERNS):
+            return True
+        if _SINGLE_AGENT_ZH_SUFFIX_PATTERN.search(clause):
+            return True
+        negating_verb = _ZH_NEGATING_VERB_DIRECTIVE_PATTERN.match(clause)
+        if negating_verb and (
+            negating_verb.end() == len(clause)
+            or not _PREFIX_DESCRIPTION_MARKER_PATTERN.search(clause)
+        ):
+            return True
+        if any(
+            pattern.match(clause) for pattern in _SINGLE_AGENT_PREFIX_PATTERNS
+        ) and not _PREFIX_DESCRIPTION_MARKER_PATTERN.search(clause):
+            return True
+        if _EN_IMPERATIVE_PATTERN.match(clause):
+            suffix = _SINGLE_AGENT_EN_SUFFIX_PATTERN.search(clause)
+            if suffix and not _EN_SUBORDINATE_PATTERN.search(clause, 0, suffix.start()):
+                return True
+    return False
+
+
+def _affirmative_request_at(clause: str, start: int, end: int) -> bool:
+    segment_start = 0
+    for contrast in _CONTRAST_PATTERN.finditer(clause, 0, start):
+        segment_start = contrast.end()
+    return not (
+        _REQUEST_NEGATION_PATTERN.search(clause, segment_start, start)
+        or _ADJACENT_NEGATING_VERB_PATTERN.search(clause, segment_start, start)
+        or _DESCRIPTION_NEXT_PATTERN.match(clause, end)
+    )
+
+
+def _explicit_parallel_requested(text: str) -> bool:
+    for clause in _instruction_clauses(text):
+        lead = _PARALLEL_REQUEST_LEAD_PATTERN.match(clause)
+        if lead and _affirmative_request_at(clause, lead.start(), lead.end()):
+            return True
+        for index, match in enumerate(_PARALLEL_REQUEST_VERB_PATTERN.finditer(clause)):
+            if index >= _MAX_REQUEST_MATCHES_PER_CLAUSE:
+                break
+            if _affirmative_request_at(clause, match.start(), match.end()):
+                return True
+    return False
+
+
+def _explicit_helper_term_requested(text: str) -> bool:
+    for clause in _instruction_clauses(text):
+        for index, match in enumerate(_EXPLICIT_HELPER_TERM_PATTERN.finditer(clause)):
+            if index >= _MAX_REQUEST_MATCHES_PER_CLAUSE:
+                break
+            if _affirmative_request_at(clause, match.start(), match.end()):
+                return True
+    return False
+
+
+def _hard_real_parallel_requested(text: str) -> bool:
+    lowered = _strip_quoted(text).lower()
+    for term in HARD_REAL_PARALLEL_TERMS:
+        needle = term.lower()
+        start = lowered.find(needle)
+        while start >= 0:
+            window = lowered[max(0, start - 64) : start]
+            clause_prefix = _CLAUSE_SPLIT_PATTERN.split(window)[-1]
+            if not _HARD_PARALLEL_NEGATED_PREFIX_PATTERN.search(clause_prefix):
+                return True
+            start = lowered.find(needle, start + len(needle))
+    return False
+
+
+def _agent_preference_unresolved(text: str) -> bool:
+    for clause in _instruction_clauses(text):
+        nouns = []
+        for index, match in enumerate(_PREFERENCE_NOUN_PATTERN.finditer(clause)):
+            if index >= _MAX_REQUEST_MATCHES_PER_CLAUSE:
+                break
+            if not _DESCRIPTION_NEXT_PATTERN.match(clause, match.end()):
+                nouns.append(match)
+        if any(match.group("single") for match in nouns):
+            return True
+        if nouns and _PREFERENCE_NEGATION_PATTERN.search(clause):
+            return True
+    return False
+
+
+def _agent_preference(
+    text: str,
+    *,
+    hard_parallel: bool,
+    opt_out: bool,
+    requested: bool,
+) -> str:
+    if hard_parallel:
+        return "hard-real-parallel"
+    if opt_out and requested:
+        return "conflicting"
+    if opt_out:
+        return "single-agent"
+    if requested:
+        return "multi-agent"
+    if _agent_preference_unresolved(text):
+        return "unclear"
+    return "none"
+
+
 EXPLICIT_HELPER_TERMS = (
     "使用 helper",
     "启动 helper",
@@ -936,6 +1229,19 @@ EXPLICIT_HELPER_TERMS = (
     "spawn a helper",
     "use a subagent",
     "spawn a subagent",
+)
+
+
+def _helper_term_regex(term: str) -> str:
+    escaped = re.escape(term)
+    if not term.isascii():
+        escaped = escaped.replace(r"\ ", " ?")
+    return rf"(?<![A-Za-z0-9_]){escaped}s?(?![A-Za-z0-9_])"
+
+
+_EXPLICIT_HELPER_TERM_PATTERN = re.compile(
+    "|".join(_helper_term_regex(term) for term in EXPLICIT_HELPER_TERMS),
+    re.IGNORECASE,
 )
 PARALLEL_HINT_TERMS = (
     "中型任务",
@@ -1999,14 +2305,25 @@ def _route_result(
     )
     host_delegation = _project_host_delegation(real_subagent_available)
     host_delegation_status = host_delegation["status"]
-    parallel_requested = _contains_any(user_text, PARALLEL_TERMS)
+    hard_parallel = _hard_real_parallel_requested(user_text)
+    parallel_detected = _explicit_parallel_requested(user_text)
+    helper_term_detected = _explicit_helper_term_requested(user_text)
+    agent_preference = _agent_preference(
+        user_text,
+        hard_parallel=hard_parallel,
+        opt_out=_single_agent_opt_out_requested(user_text),
+        requested=parallel_detected or helper_term_detected,
+    )
+    single_agent_requested = agent_preference == "single-agent"
+    preference_request_honored = agent_preference in {"multi-agent", "hard-real-parallel"}
+    parallel_requested = parallel_detected and preference_request_honored
+    helper_term_requested = helper_term_detected and preference_request_honored
     parallel_hint = bool(
         parallel_requested
-        or _contains_any(user_text, EXPLICIT_HELPER_TERMS)
+        or helper_term_requested
         or _contains_any(user_text, PARALLEL_HINT_TERMS)
     )
     trivial_task = _is_high_confidence_trivial(user_text)
-    hard_parallel = _contains_any(user_text, HARD_REAL_PARALLEL_TERMS)
     hard_parallel_blocked = hard_parallel and host_delegation_status == "unavailable"
     risk_decision, risk_reason = _risk_policy(
         user_text,
@@ -2076,18 +2393,42 @@ def _route_result(
         user_text,
     )
     opportunistic_parallelism = True
-    explicit_helper_request = (
-        parallel_requested
-        or hard_parallel
-        or _contains_any(user_text, EXPLICIT_HELPER_TERMS)
+    explicit_helper_request = hard_parallel or parallel_requested or helper_term_requested
+    explicit_review_request = "explicit_user_request" in independent_review_requirement.get(
+        "matched_trigger_ids", []
     )
-    mandatory_independent_review = bool(independent_review_requirement["required"])
-    observed_useful_parallel_opportunities = useful_parallel_opportunities or 0
+    review_self_fallback_due_to_opt_out = bool(
+        independent_review_requirement["required"]
+        and independent_review_requirement.get("policy_load_status") == "loaded"
+        and single_agent_requested
+        and not explicit_review_request
+    )
+    mandatory_independent_review = bool(
+        independent_review_requirement["required"]
+        and not review_self_fallback_due_to_opt_out
+    )
+    nontrivial_default_helper = bool(
+        risk_decision == "allow"
+        and not managed
+        and not trivial_task
+        and not single_agent_requested
+    )
+    minimum_helpers_for_activation = (
+        MINIMUM_NONTRIVIAL_HELPERS if nontrivial_default_helper else 0
+    )
+    default_helper_shortfall = max(
+        0,
+        minimum_helpers_for_activation - (active_agent_count - MAIN_AGENT_SLOTS),
+    )
+    observed_useful_parallel_opportunities = (
+        0 if single_agent_requested else useful_parallel_opportunities or 0
+    )
     helper_trigger_reasons = [
         reason
         for reason, matched in (
             ("explicit-user-request", explicit_helper_request),
             ("mandatory-independent-review", mandatory_independent_review),
+            ("nontrivial-task-default", nontrivial_default_helper),
             (
                 "caller-observed-independent-opportunity",
                 observed_useful_parallel_opportunities > 0,
@@ -2099,6 +2440,7 @@ def _route_result(
         opportunistic_parallelism
         and risk_decision == "allow"
         and not trivial_task
+        and not single_agent_requested
         and useful_parallel_opportunities is None
     )
     effective_useful_parallel_opportunities = (
@@ -2107,6 +2449,7 @@ def _route_result(
             MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES
             if explicit_helper_request or mandatory_independent_review
             else 0,
+            default_helper_shortfall,
         )
         if risk_decision == "allow"
         else 0
@@ -2248,6 +2591,12 @@ def _route_result(
                 trivial_task and not temporary_delegation_eligible
             ),
             "task_shape_trivial": trivial_task,
+            "single_agent_requested": single_agent_requested,
+            "agent_preference": agent_preference,
+            "preference_model_judgment_required": agent_preference
+            in {"conflicting", "unclear"},
+            "review_self_fallback_due_to_opt_out": review_self_fallback_due_to_opt_out,
+            "nontrivial_default_helper": nontrivial_default_helper,
             "wizard_multi_agent_required": bool(
                 explicit_helper_request or mandatory_independent_review
             ),
@@ -2266,6 +2615,8 @@ def _route_result(
                 if explicit_helper_request
                 else "mandatory-independent-review"
                 if mandatory_independent_review
+                else "nontrivial-task-default"
+                if nontrivial_default_helper
                 else "not-yet-observed"
             ),
             "agent_concurrency": {
@@ -2288,7 +2639,11 @@ def _route_result(
             "assistive_fanout": {
                 "minimum_useful_opportunities": MINIMUM_USEFUL_PARALLEL_OPPORTUNITIES,
                 "minimum_helpers_per_wizard_activation": 0,
-                "default_action": "single_agent_unless_eligible",
+                "minimum_helpers_per_nontrivial_activation": MINIMUM_NONTRIVIAL_HELPERS,
+                "minimum_helpers_for_this_activation": minimum_helpers_for_activation,
+                "default_action": "spawn_minimum_helper_unless_trivial",
+                "trivial_task_action": "single_agent_unless_eligible",
+                "single_agent_opt_out": "explicit_user_request_only",
                 "read_only_default": "non_blocking_parallel",
             },
             "parallel_writers": {
@@ -2297,6 +2652,7 @@ def _route_result(
                 "read_only_helpers_continue_on_conflict": True,
             },
             "host_unknown_default": "attempt_lightweight_spawn_only_when_eligible",
+            "host_tool_bindings": dict(HOST_HELPER_TOOL_BINDINGS),
         },
         "host_delegation": host_delegation,
         "execution": {
@@ -2343,7 +2699,7 @@ def _route_result(
                 temporary_delegation_eligible
                 and host_delegation_status == "unknown"
             ),
-            "activation_condition": "eligible-opportunity-or-explicit-request",
+            "activation_condition": "nontrivial-default-or-eligible-opportunity-or-explicit-request",
         },
         "direct_temporary_delegation": temporary_delegation_allowed,
         "temporary_delegation_requires_workflow": False,

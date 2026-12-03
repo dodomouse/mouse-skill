@@ -135,7 +135,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.39.0 | 唯一公开任务生命周期入口；支持 Codex/Claude Opus/Gemini 多宿主调用归一化、Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与按能力触发协作 |
+| `wuyong-task-wizard` | 4.40.0 | 唯一公开任务生命周期入口；支持 Codex/Claude Opus/Gemini 多宿主调用归一化、Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与非 trivial 默认 helper 协作 |
 | `wuyong-architecture` | 0.2.1 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.6 | user-only project-local canonical snapshot 只读恢复别名（跨宿主共享工程目录状态） |
 | `wuyong-code-map` | 1.8.2 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |

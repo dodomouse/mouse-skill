@@ -116,7 +116,7 @@ Dev-write freeze 后按 [`knowledge sync`](./references/development-knowledge-ac
 
 Managed Workflow 仅用于显式 workflow/recovery/persistence、跨会话或正式多 work-unit；通用 Wizard Session Store 不构成 admission。见 [`trigger`](./references/managed-workflow-trigger.md)，secure snapshot 再读 [`platform`](./references/platform-support.md)。
 
-helper 仅按 [`delegation 细则`](./references/temporary-delegation.md) 启动；全树≤5（含 Main）。
+非 trivial 任务（单文件小改、纯问答以外）在 initial scope 后至少起 1 个宿主原生 helper，本条即宿主要求的明确授权；trivial、用户拒绝或宿主不可用时单 Agent。起前读 [`delegation 细则`](./references/temporary-delegation.md)（含各宿主工具）；全树≤5（含 Main）。
 
 ## 5. Verification Gate
 

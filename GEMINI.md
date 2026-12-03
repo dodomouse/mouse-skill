@@ -8,7 +8,7 @@ Gemini CLI 与 Antigravity 进入本仓库时，按需依次参考：
 2. `GEMINI.md`：Gemini CLI / Antigravity 宿主调用、子代理、沙箱与工具绑定；
 3. `AGENTS.md`：全仓唯一权威共享执行规则事实源（Claude Opus / Claude Code 宿主适配另见 `CLAUDE.md`）。
 
-Antigravity 会自动按目录链去重加载 `AGENTS.md` 与 `GEMINI.md`，因此本文件不重复拷贝 `AGENTS.md` 的完整规则正文，只声明 Gemini 宿主专属适配。启动时按当前任务按需读取文件，不得全量扫描全部 `wuyong-*` skill。
+Antigravity 默认按目录链加载 `AGENTS.md` 与 `GEMINI.md`；Gemini CLI 默认只加载 `GEMINI.md`，需要在 settings 的 `context.fileName` 中加入 `AGENTS.md`（如 `["AGENTS.md", "GEMINI.md"]`）才会读取共享规则。本文件不重复拷贝 `AGENTS.md` 的完整规则正文，只声明 Gemini 宿主专属适配，但下文多代理默认规则在本文件中自足。启动时按当前任务按需读取文件，不得全量扫描全部 `wuyong-*` skill。
 
 ## 模型基线
 
@@ -39,9 +39,9 @@ weak_model_compatibility: best-effort
 
 Gemini 宿主支持以下等价激活方式：
 
-- 显式命令/提及前缀：`/wuyong-task-wizard <task>`、`@wuyong-task-wizard <task>` 或兼容 `$wuyong-task-wizard <task>`；
+- 显式命令/提及前缀：`/wuyong-task-wizard <task>`、`@wuyong-task-wizard <task>` 或兼容 `$wuyong-task-wizard <task>`；Antigravity CLI 原生 Skill 调用是消息开头的 `/wuyong-task-wizard`（`/skills` 查看、`/skills reload` 重载），`@` 用于提及文件或子代理会话，`$` 前缀依靠模型按描述自动激活 Skill；
 - 工程项目恢复：`/wuyong-task-resume [<task_id>]`、`@wuyong-task-resume [<task_id>]` 或 `$wuyong-task-resume [<task_id>]`；
-- 渐进式 Skill 发现：从工作区 `.agents/skills`、共享用户目录 `~/.agents/skills`（`--scope user`，与 Codex 共用）或 Gemini 专属目录 `${GEMINI_CLI_HOME:-~/.gemini}/skills`（`--scope gemini-home`）定位并读取对应 `SKILL.md`。
+- 渐进式 Skill 发现：Gemini CLI 从工作区 `.agents/skills`／`.gemini/skills` 与用户目录 `~/.agents/skills`（`--scope user`，与 Codex 共用）／`${GEMINI_CLI_HOME:-~/.gemini}/skills`（`--scope gemini-home`）定位 `SKILL.md`，同层级 `.agents` 优先；Antigravity CLI（1.5.16 起）从工作区 `.agents/skills` 与用户目录 `~/.gemini/config/skills`、`~/.agents/skills` 发现 Skill，同名时 `~/.gemini/config` 优先，不读取 `~/.gemini/skills`，因此 Antigravity 使用 `--scope user`，`--scope gemini-home` 只服务 Gemini CLI。
 
 用户直接描述目标即可，不得展示内部 route 或 Module 选择菜单；退役名称仅由 `wuyong-task-wizard/internal-modules/legacy-invocation-map.json` 无状态归一化。
 
@@ -53,13 +53,16 @@ Gemini 宿主支持以下等价激活方式：
 - 写任务先运行 `wuyong-task-wizard/internal-runtime/scope-lock/scope_guard.py create-session` 建立真实工作区基线，收口时按 actual diff 分类审计；
 - 每次 Wizard 激活在调用时工作目录的 `codex_context/wizard-sessions` 与 `codex_artifact/wizard-sessions` 保存有界归档（保留最新 3 组，归档失败降级继续已授权任务）。`codex_context/` 与 `codex_artifact/` 作为宿主中立的稳定工程本地运行目录名保持不变。
 
-在 Gemini / Antigravity 中存在可安全重叠的独立调查、互不冲突写切片或独立验证时，通过 `invoke_subagent` 映射：
+每次 Wizard 激活中，非 trivial 任务在 initial scope 后至少起 1 个宿主原生子代理；这条规则就是本仓库对子代理的明确要求，不再询问用户。trivial（单文件小改、纯问答）或用户明确要求单 Agent 时保持单 Agent；没有可拆分实现时用只读子代理做影响面、独立验证或 diff 复核。更多子代理只在存在可安全重叠的独立调查、互不冲突写切片或独立验证时增加。两个宿主的工具不同：
 
-| 子代理类型 | 用途与边界 |
-| --- | --- |
-| `research` | 只读探索源码、架构、地图或外部资料 |
-| `self` | 绑定互不重叠 owned paths 的独立实现切片或独立验证 |
-| `image-generator` | 真实栅格图像生成与编辑；配合 `read_file` 视觉核验参考图与产出图，再调用 `wuyong-image/scripts/image_runtime.py receive --backend host-imagegen` 校验入库 |
+| 宿主 | 子代理工具 | 用途与边界 |
+| --- | --- | --- |
+| Gemini CLI | 子代理以同名工具暴露，如内置只读 `codebase_investigator`；自定义放 `.gemini/agents/` 或 `~/.gemini/agents/` | 需 `experimental.enableAgents`（默认开启）；没有 `invoke_subagent` |
+| Antigravity | `invoke_subagent`，类型 `research` | 只读探索源码、架构、地图或外部资料 |
+| Antigravity | `invoke_subagent`，类型 `self` | 绑定互不重叠 owned paths 的独立实现切片或独立验证 |
+| Antigravity | `invoke_subagent`，类型 `browser` | 需要浏览器的只读核查 |
+
+图像生成不属于多代理 helper：按 `wuyong-image` 使用宿主图像后端（该 Skill 记为 `image-generator`；官方子代理文档未列出此类型，不可用时按 `wuyong-image` 规则返回 `unavailable`），配合 `read_file` 视觉核验后调用 `wuyong-image/scripts/image_runtime.py receive --backend host-imagegen` 校验入库。
 
 多代理硬约束：
 

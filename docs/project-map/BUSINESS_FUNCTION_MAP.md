@@ -93,9 +93,11 @@ Agent Map Context：Code Map 给当前实现，Business Map `CONTEXT.md` 给已�
 Knowledge Review Pack 给已有外部知识。切片包含来源身份、新鲜度、覆盖、预算与缺口，超预算稳定
 截断；它不广播完整主 Agent 上下文，也不把 missing/stale/partial/blind/truncated 误报为事实不存在。
 
-Wizard 只在存在可独立调查、独立验证、mandatory independent review 路由信号、多个无共享写冲突 work unit，
-或用户明确要求多 Agent 时启用 `opportunistic-safe-fanout`。trivial 与纯串行任务保持单 Agent；宿主不可
-委派时普通任务安全回退，不因缺少 helper 阻断。新 surface 与 verification 可按真实需要再次 fan-out。
+Wizard 的 `opportunistic-safe-fanout` 对每次激活中的非 trivial 任务默认至少请求 1 个宿主原生 helper
+（Codex `spawn_agent`、Claude Code `Agent`、Gemini CLI 同名子代理工具、Antigravity `invoke_subagent`），
+Skill 指令即宿主所需授权；trivial 任务或用户明确要求单 Agent 时保持单 Agent。更多 helper 由可独立调查、
+独立验证、mandatory independent review 路由信号、多个无共享写冲突 work unit 或用户明确要求多 Agent
+触发；宿主不可委派时普通任务安全回退并报告，不因缺少 helper 阻断。新 surface 与 verification 可按真实需要再次 fan-out。
 该路由信号只决定是否请求 helper；未绑定真实 Host 任务指令时不拥有 mandatory completion authority。
 不同写路径及无资源冲突
 验证可并行；只有 capacity 内已请求且 Host 已观察到的 blocking helper 才成为等待目标；共享写冲突或精确命名的 resource-conflict writer 只串行相关 writer，readonly helper 与其他 writer 继续。主 Agent 复用一次 repo inventory/Graph 子图，当前任务内存 telemetry 记录 worker 重复

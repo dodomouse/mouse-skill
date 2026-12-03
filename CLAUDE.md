@@ -2,7 +2,9 @@
 
 ## 读取顺序
 
-Claude Opus（Claude Code）进入本仓库时先读 `README.md`，它是 AI 入口和导航文档；然后读取本文件（Claude 宿主适配绑定）。需要完整共享执行规则时再读唯一权威规则文件 `AGENTS.md`（Gemini CLI / Antigravity 宿主适配另见 `GEMINI.md`）。
+Claude Opus（Claude Code）进入本仓库时先读 `README.md`，它是 AI 入口和导航文档；然后读取本文件（Claude 宿主适配绑定）。仓库存在 `CLAUDE.md` 时 Claude Code 默认不加载 `AGENTS.md`，因此下一行导入唯一权威规则文件（Gemini CLI / Antigravity 宿主适配另见 `GEMINI.md`）：
+
+@AGENTS.md
 
 使用短上下文并按需加载信息，不得在启动时扫描全部 `wuyong-*` skill。
 
@@ -53,6 +55,8 @@ Context。该切片只在内存/标准输出存在，不等于 Managed Task Cont
 大型工作默认也不得插入单独的执行前规划阶段。仅在用户明确要求计划、必须披露风险或跨仓库范围、必须定义真实并行 ownership、需要跨会话恢复，或长任务需要方向性进度时展示短计划。
 
 ## 托管工作流（Managed Workflow）与 agent
+
+每次 Wizard 激活中，非 trivial 任务在 initial scope 后至少用 `Agent` 工具（旧名 `Task`）起 1 个 helper：只读调研用 `Explore`，独立实现或验证用 `general-purpose`。这条规则就是本仓库对 subagent 的明确要求，不再询问用户。trivial（单文件小改、纯问答）或用户明确要求单 Agent 时保持单 Agent。没有可拆分实现时，用只读 helper 做影响面、独立验证或 diff 复核。整个 task tree 同时最多 5 个 agent（含 Main）。细则见 `wuyong-task-wizard/references/temporary-delegation.md`。
 
 仅在显式 workflow、bounded loop 或持久化请求、跨会话恢复、多个真实独立且需要协调的 work units，或带持久化证据的有界恢复中使用 Managed Workflow。Direct Execution 不创建 Managed state；通用 Session Store 归档不构成 Managed admission，也不提供恢复能力。
 

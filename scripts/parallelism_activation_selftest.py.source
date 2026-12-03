@@ -57,7 +57,14 @@ def load_route_engine() -> ModuleType:
     return module
 
 
-def _assert_opportunistic(
+NONTRIVIAL_DEFAULT_EXPECTATIONS = {
+    "available": ("spawn-eligible-helper", True, 1),
+    "unavailable": ("single-agent-fallback", False, 0),
+    "unknown": ("lightweight-spawn-probe", True, 1),
+}
+
+
+def _assert_nontrivial_default(
     route: dict[str, object],
     host_status: str,
 ) -> None:
@@ -67,14 +74,17 @@ def _assert_opportunistic(
     assert isinstance(parallelism, dict), route
     assert isinstance(host, dict), route
     assert isinstance(execution, dict), route
+    mode, allowed, requested = NONTRIVIAL_DEFAULT_EXPECTATIONS[host_status]
     assert parallelism["policy"] == "opportunistic-safe-fanout", route
     assert parallelism["trivial_override"] is False, route
+    assert parallelism["nontrivial_default_helper"] is True, route
+    assert "nontrivial-task-default" in parallelism["helper_trigger_reasons"], route
     assert host["status"] == host_status, route
-    assert execution["temporary_delegation_eligible"] is False, route
-    assert execution["temporary_delegation_allowed"] is False, route
+    assert execution["temporary_delegation_eligible"] is True, route
+    assert execution["temporary_delegation_allowed"] is allowed, route
     assert execution["temporary_delegation_active"] is False, route
-    assert execution["mode"] == "single-agent", route
-    assert execution["requested_helper_count"] == 0, route
+    assert execution["mode"] == mode, route
+    assert execution["requested_helper_count"] == requested, route
     assert execution["parallel_opportunity_discovery_required"] is True, route
     assert execution["fanout_checkpoint"] == (
         "post-initial-scope-pre-deep-discovery"
@@ -98,7 +108,7 @@ def main() -> int:
         for text in implicit_cases
     ]
     for route in implicit_routes:
-        _assert_opportunistic(route, "available")
+        _assert_nontrivial_default(route, "available")
 
     pagination = route_engine.decide_route(
         user_text="修复 API pagination bug",
@@ -134,13 +144,13 @@ def main() -> int:
     unavailable = route_engine.decide_route(
         user_text=implicit_cases[1], real_subagent_available=False
     )
-    _assert_opportunistic(unavailable, "unavailable")
+    _assert_nontrivial_default(unavailable, "unavailable")
     assert unavailable["execution"]["temporary_delegation_active"] is False, unavailable
 
     unknown = route_engine.decide_route(user_text=implicit_cases[2])
-    _assert_opportunistic(unknown, "unknown")
+    _assert_nontrivial_default(unknown, "unknown")
     assert unknown["execution"]["temporary_delegation_active"] is False, unknown
-    assert unknown["execution"]["capability_dependent"] is False, unknown
+    assert unknown["execution"]["capability_dependent"] is True, unknown
     unknown_with_opportunity = route_engine.decide_route(
         user_text=implicit_cases[2], useful_parallel_opportunities=1
     )
@@ -448,6 +458,19 @@ def main() -> int:
     )
     assert trivial_decision["decision"]["spawn_requested"] is True
     assert trivial_decision["decision"]["requested_agent_count"] == 1
+    trivial_overhead = build_parallel_decision(
+        parallel_opportunities=[_opportunity("typo", "README.md")],
+        host_delegation=True,
+        task_trivial=True,
+        spawn_overhead_not_worth_it=True,
+    )
+    assert trivial_overhead["decision"]["spawn_requested"] is False
+    assert trivial_overhead["decision"]["requested_agent_count"] == 0
+    assert trivial_overhead["decision"]["fallback_reason"] == "spawn_overhead_not_worth_it"
+    assert (
+        activation_contract._validated_parallel_decision(trivial_overhead)
+        == trivial_overhead
+    )
     for retired_field, value in (("estimated_weight", "small"), ("depends_on", [])):
         try:
             build_parallel_decision(

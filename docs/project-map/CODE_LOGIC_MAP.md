@@ -103,10 +103,26 @@ missing/stale/partial/blind/truncated 均不能解释为事实不存在。
 Diagram Capability 不是普通 route 的启动依赖；只有明确 diagram intent 命中时才按需加载和探测
 外部 engine。
 
-Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。协作由能力和任务事实触发：
-存在可独立并行的调查、独立验证、用户明确要求的独立复核、多个无共享写冲突的 work unit，或用户明确
-要求多 Agent 时才请求 helper；trivial 与纯串行任务默认单 Agent。Route 不把普通关键词当作并行资格，
-也不推断完整工作 DAG。宿主 `available|unavailable|unknown` capability 与是否需要协作分别表达；没有
+Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。非 trivial Direct 任务在
+initial scope 后默认请求 1 个 helper（`nontrivial_default_helper`，已存活 helper 计入，纯串行实现用只读
+影响面/验证 helper 满足），Skill 指令本身构成宿主所需的明确 subagent 授权；trivial 任务和用户显式要求
+单 Agent（`single_agent_requested`）时不设默认。更多 helper 仍由独立调查、独立验证、用户明确要求的
+独立复核、多个无共享写冲突的 work unit 或用户明确要求多 Agent 触发；Route 剥离双引号、单引号与中文引号
+（撇号不受影响）后按标点切子句，将中英文偏好投影为 `parallelism.agent_preference`
+（`none|single-agent|multi-agent|hard-real-parallel|conflicting|unclear`）：整句/句尾拒绝或句首单 Agent
+指令为退出；停用、禁用、弃用、关闭、跳过、停止、取消等否定动词只在子句开头接 agent 名词时算退出
+（`_ZH_NEGATING_VERB_DIRECTIVE_PATTERN`），句中出现（“支持禁用子 agent”）是任务主题；未被否定的动词接
+agent 名词为请求，否定动词（及挂起、英文 stop/quit）只在紧贴请求前（可隔再/继续/掉/去）时吞掉该请求
+（`_ADJACENT_NEGATING_VERB_PATTERN`），因此“停止使用 helper”为 `single-agent`、“跳过测试用多 agent 修复”
+为 `multi-agent`；否定词在前的双重否定（“不要关闭子 agent”）不算退出。主题词、“启用子 agent 后”等时间描述
+与 helper 固定短语词边界外的标识符（reuse、`helper_runner`）不算；硬性真实并行按剥离引号后的文本判断，
+只有紧贴其前的否定（“不必”“不是”“not”）使其不计，且不参与冲突判定。同一消息既拒绝又请求为
+`conflicting`，仅出现带否定或单 agent 字样、且后面不接“的”等描述词的委派名词为
+`unclear`，二者不置 `single_agent_requested`、不产生 `explicit-user-request`，并置
+`preference_model_judgment_required` 交模型按用户最新、最明确的指令判断；单 Agent 或 `conflicting` 时
+helper 词不使 `explicit_hint` 为 true。退出时强制评审降为 self-review
+（`review_self_fallback_due_to_opt_out`，用户明确要求独立审查除外），不推断完整工作 DAG。宿主
+`available|unavailable|unknown` capability 与是否需要协作分别表达；没有
 真实 delegation 能力时普通 Direct 任务安全回退单 Agent，不因形式上的 helper 缺失而阻断。
 只有 capacity 内已 requested 且 Host 已观察到的 helper 才在真实 consumer edge 成为 wait target，未请求、
 unavailable 或 spawn failure 不制造等待，也不设置全局 barrier。首轮新 surface 与 verification 阶段可按
