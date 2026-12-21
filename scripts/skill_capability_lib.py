@@ -51,6 +51,8 @@ PUBLIC_ENTRY = "wuyong-task-wizard"
 
 DISCOVERABLE_CONTRACTS = {
     "wuyong-image": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=image"},
+    "wuyong-vedio": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=video"},
+    "wuyong-voice": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=voice"},
     "wuyong-less-ai-tone": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=less-ai-tone"},
     "wuyong-simplified-technical-chinese": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard+route_modifier=simplified-technical-chinese"},
     "wuyong-task-wizard": {"model_discoverable": True, "public_modifier": False, "normalization_target": "task-wizard"},
@@ -850,7 +852,7 @@ def skill_validation_commands(root: Path, item: dict[str, Any]) -> list[str]:
                 f"python3 {path_value}/scripts/zh_operations_selftest.py", f"python3 {path_value}/scripts/en_operations_selftest.py",
                 f"python3 {path_value}/scripts/lieflat_operations_selftest.py", f"python3 {path_value}/scripts/pipeline_selftest.py"]
 
-    if str(item.get("name") or "") in {"wuyong-simplified-technical-chinese", "wuyong-image"}:
+    if str(item.get("name") or "") in {"wuyong-simplified-technical-chinese", "wuyong-image", "wuyong-vedio", "wuyong-voice"}:
         return [f"python3 {path_value}/scripts/selftest.py"]
 
     if str(item.get("name") or "") == "wuyong-architecture":

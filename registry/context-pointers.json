@@ -2,6 +2,8 @@
   "owner": "scripts/context_governance.py",
   "schema_version": "1.0",
   "skills": {
+    "wuyong-vedio": [],
+    "wuyong-voice": [],
     "wuyong-image": [
       {"path": "wuyong-image/references/api-backend.md", "load_when": "using an explicitly authorized standard Image API backend instead of the native host tool", "role": "same-process Policy authorization and real API execution"},
       {"path": "wuyong-image/references/upstream.md", "load_when": "checking fixed image source identity, license conflicts or upgrade changes", "role": "fixed source provenance and original equivalent implementation"}

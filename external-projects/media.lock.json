@@ -1,0 +1,26 @@
+{
+  "hyperframes": {
+    "url": "https://github.com/heygen-com/hyperframes.git",
+    "version": "0.10.58",
+    "commit": "1d6a8392ec771cc74550b8f9c9b1359dc66b277e",
+    "license": "Apache-2.0"
+  },
+  "remotion": {
+    "url": "https://github.com/remotion-dev/remotion.git",
+    "version": "4.0.550",
+    "commit": "cb0fd4d3c3211ac016b6214925e7e93a422cde5e",
+    "license": "Remotion License"
+  },
+  "VoiceStudio": {
+    "url": "https://github.com/debpalash/VoiceStudio.git",
+    "version": "0.6.1",
+    "commit": "941939f6a75fe71b21fe3d62d9de0f4795b8bc4a",
+    "license": "AGPL-3.0-only"
+  },
+  "GPT-code-video-skills": {
+    "url": "https://github.com/zhenbai123/GPT-code-video-skills.git",
+    "version": "ef323ef",
+    "commit": "ef323efe68a14e215307f067cc45782fcab9a279",
+    "license": "MIT"
+  }
+}

@@ -49,6 +49,8 @@ Archify 3.1.0 的受管安装，再调用其公开命令行接口。DiagramSpec�
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-vedio` | `USER_ENTRY+MODEL_DISCOVERABLE` |
+| `wuyong-voice` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` |
 
 Only `model_discoverable=true` descriptions pay catalog context cost; user-only entries remain installed and explicitly callable.

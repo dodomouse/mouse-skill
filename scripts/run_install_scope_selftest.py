@@ -342,7 +342,10 @@ def case_static_all_installers_have_scope_contract() -> None:
     )
     for installer in installers:
         text = installer.read_text(encoding="utf-8")
-        if installer == ROOT / "wuyong-code-review/scripts/macos/install.sh":
+        if installer in {
+            ROOT / name / "scripts/macos/install.sh"
+            for name in ("wuyong-code-review", "wuyong-vedio", "wuyong-voice")
+        }:
             # This fixed macOS entry delegates to the same Skill's POSIX
             # implementation. Verify the complete wrapper and its target,
             # rather than requiring a second copy of the scope parser.

@@ -26,7 +26,7 @@ Registry、源码、schema 和测试为准。
 非目标：弱模型教程、固定角色/cohort、普通计划/切片/Review 方法、无界完整历史或用通用 session
 archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知识沉淀、未授权的 PR 创建或 force push。
 
-## 公开能力（11）
+## 公开能力（13）
 
 | ID | 用户能力 | 公开入口 | 默认加载 |
 | --- | --- | --- | --- |
@@ -39,10 +39,12 @@ archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知�
 | `F08` | 对实际差异、全量代码或指定故障线索执行可核对范围、覆盖率和验证状态的代码审查 | `wuyong-code-review` | 显式调用或明确审查意图；归一化到同一 Wizard 生命周期 |
 | `F10` | 用简明技术中文撰写／改写技术说明、操作步骤和接口文档，检查受控词汇与句法 | `wuyong-simplified-technical-chinese` | 显式调用或中文技术文稿写作意图；普通聊天不自动触发 |
 | `F11` | 中英文文稿去 AI 味改写、逐条标注、两遍审读及 Lieflat 前后检测与报告 | `wuyong-less-ai-tone` | 显式调用或文稿自然表达／去 AI 味意图 |
+| `F13` | 制作和剪辑视频，按时间码分析画面、叙事和系统架构 | `wuyong-vedio` | 制作或拆解影片 |
+| `F14` | 从文稿合成本地 WAV 旁白，可作为影片音轨 | `wuyong-voice` | 明确合成语音或视频配音 |
 | `F12` | 通过真实宿主或已授权后端生成与编辑栅格图片，校验实际产物文件、尺寸与透明度 | `wuyong-image` | 显式调用或明确栅格图片生成／编辑意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |
 
-Wizard 是唯一任务生命周期入口，支持 Codex（`$wuyong-*`）、Claude Opus / Claude Code（`/wuyong-*`）与 Gemini CLI / Antigravity（`/wuyong-*`、`@wuyong-*` 或按需激活）三种宿主的统一调用归一化。公开可安装 Skill 共 11 个（`F09` 已退役，编号不复用），仅因多宿主领域
+Wizard 是唯一任务生命周期入口，支持 Codex（`$wuyong-*`）、Claude Opus / Claude Code（`/wuyong-*`）与 Gemini CLI / Antigravity（`/wuyong-*`、`@wuyong-*` 或按需激活）三种宿主的统一调用归一化。公开可安装 Skill 共 13 个（`F09` 已退役，编号不复用），仅因多宿主领域
 触发可靠性保持 discoverable，不构成用户菜单。旧 habit/loop/check-version 名称只无状态
 归一化到当前 Wizard 能力，不安装或加载旧 Skill。
 
@@ -270,7 +272,7 @@ Business Map 支持从空目录建立、增量维护、候选晋升、冲突保�
 
 Code Map、Business Map 与 Business Knowledge 的 copy 安装依赖 Wizard 持有的 canonical Graph IR；根安装
 先由统一 Provider Manager（Provider 安装事务管理器）准备并核验 Graphify、code-review-graph、CodeGraph、Archify、xerj 和 Moli，再安装版本
-注册表中的 11 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
+注册表中的 13 个公开 Skill。任一必需 Provider 失败时不修改公开 Skill；Provider 提交后若 Skill 安装或
 交叉核对失败，则恢复本次安装前的 Provider、运行清单和 Skill 组合。
 
 用户可通过 Windows 的 `install.bat`、`uninstall.bat`，或 macOS/Linux 的 `install.sh`、

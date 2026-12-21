@@ -137,6 +137,30 @@
       "conditional_reference_bytes": 32144,
       "conditional_reference_tokens_estimate": 5092
     },
+    "wuyong-vedio": {
+      "activation_bytes": 3791,
+      "activation_tokens_estimate": 526,
+      "active_total_bytes": 3970,
+      "active_total_tokens_estimate": 551,
+      "always_loaded_bytes": 3970,
+      "always_loaded_tokens_estimate": 551,
+      "catalog_resident_bytes": 179,
+      "catalog_resident_tokens_estimate": 25,
+      "conditional_reference_bytes": 0,
+      "conditional_reference_tokens_estimate": 0
+    },
+    "wuyong-voice": {
+      "activation_bytes": 4576,
+      "activation_tokens_estimate": 733,
+      "active_total_bytes": 4745,
+      "active_total_tokens_estimate": 750,
+      "always_loaded_bytes": 4745,
+      "always_loaded_tokens_estimate": 750,
+      "catalog_resident_bytes": 169,
+      "catalog_resident_tokens_estimate": 17,
+      "conditional_reference_bytes": 0,
+      "conditional_reference_tokens_estimate": 0
+    },
     "wuyong-workflow-runtime": {
       "activation_bytes": 5399,
       "activation_tokens_estimate": 905,

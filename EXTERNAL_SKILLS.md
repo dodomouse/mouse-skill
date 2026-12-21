@@ -110,7 +110,7 @@ Diagram Design 独立资源安装完成后，标准 `install.ps1` 或 `install.s
 3. 核对官方来源、版本、完整性、冻结依赖、包身份、运行时身份和兼容矩阵。
 4. 把候选 Provider 准备到 mouse-skill 管理的 `.wuyong-third-party/` 隔离目录结构中。
 5. 使用受管入口绝对路径逐个执行版本、doctor（健康诊断）和 adapter handshake（适配器握手，即确认请求、运行身份与输出合同一致），并在提交前运行固定小型能力夹具：Graphify 离线代码提取、code-review-graph 只读建图、CodeGraph 索引与查询、Archify 校验与交付。XERJ 在安装时核对版本、帮助和 `autoindex` 命令合同，真实索引与查询由独立端到端验收检查。每步都限制时间和输出，禁止残留后台进程，结果写入 Provider 安装回执。
-6. 六个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 11 个公开 Skills。
+6. 六个必需 Provider 全部成功后，才按公开 Skill Registry（技能注册表）暂存、核对并更新当前 13 个公开 Skills。
 7. 从最终安装后的 Wizard 执行 Provider 与 Skills 交叉核对，确认适配器、Diagram Designer、能力元数据和运行清单一致。
 8. 写入 `provider-runtime.json` 与完整安装回执，并在所有检查成功后清理事务临时目录。
 
@@ -175,7 +175,7 @@ check-upstream → prepare-candidate → compatibility-test → activate
 - `check-upstream` 只报告候选变化，不修改 active lock、受管运行目录或 Skills。
 - `prepare-candidate` 必须通过 `--candidate-lock` 指定完整候选 Lock；候选版本需要不同兼容声明时，再通过 `--candidate-compatibility` 指定候选兼容矩阵。Manager 把两份合同和摘要复制到空的 `--candidate-root`，并按候选而不是当前 active lock 准备隔离安装。
 - `compatibility-test` 只读取该候选目录中已绑定摘要的 Lock、兼容矩阵和候选运行组合；文件在准备后发生变化会直接阻断。
-- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与公开 Skill Registry 对应的完整 Skills（当前 11 个）。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
+- `activate` 必须显式提供 `--target-root --install-skills`，而且目标中必须已有一组身份完整的 Provider 与公开 Skill Registry 对应的完整 Skills（当前 13 个）。它先在仓库同卷事务目录采用候选 `provider-lock.json` 和兼容矩阵，再安装并核对候选 Provider/Skills；任一步失败会同时恢复仓库合同和目标组合。成功后只保留一代可回退快照。
 - 安装事务在 Provider 提交后发生 Skill 或交叉核对失败时，会自动恢复旧 Provider bundle、运行清单和
   Skills。独立的历史版本 `rollback` 子命令会恢复上一代 Provider、Skills、运行清单、安装回执以及当时的 active Lock/兼容矩阵；没有安全快照或身份不符时明确阻断，不猜测恢复目标。
 

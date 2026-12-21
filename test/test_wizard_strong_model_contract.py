@@ -133,6 +133,23 @@ class WizardStrongModelContractTests(unittest.TestCase):
         )
         self.assertEqual(route["weak_model_compatibility"], "best-effort")
 
+    def test_media_actions_respect_negative_clauses_and_discussion(self):
+        for text, expected in (
+            ("制作演示视频，包含中文配音", ["wuyong-vedio", "wuyong-voice"]),
+            ("制作一个数据库架构演示视频", ["wuyong-vedio"]),
+            ("分析这段视频里的代码架构", ["wuyong-vedio"]),
+            ("分析视频生成接口", []),
+            ("制作产品视频不要配音", ["wuyong-vedio"]),
+            ("生成中文旁白，不要制作视频", ["wuyong-voice"]),
+            ("你可以制作视频吗？需要收费吗", []),
+            ("做一个视频编辑器", []),
+            ("检查 foo/wuyong-voice/VERSION 和 foo/wuyong-vedio/VERSION", []),
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(user_text=text)
+                self.assertEqual(route["optional_discoverable_skills"], expected)
+                self.assertEqual(route["execution_mode"], "direct-execution")
+
     def test_multi_host_activation_normalization_and_route_selection(self):
         expected_modifiers = {
             "wuyong-task-wizard": [],
@@ -145,6 +162,8 @@ class WizardStrongModelContractTests(unittest.TestCase):
             "wuyong-simplified-technical-chinese": ["simplified-technical-chinese"],
             "wuyong-less-ai-tone": ["less-ai-tone"],
             "wuyong-image": ["image"],
+            "wuyong-vedio": ["video"],
+            "wuyong-voice": ["voice"],
             "wuyong-workflow-runtime": ["workflow-runtime"],
         }
         for prefix in ("$", "/", "@", ""):
@@ -194,6 +213,8 @@ class WizardStrongModelContractTests(unittest.TestCase):
             ("wuyong-business-map", "简单总结网页，不需要业务地图或知识库治理。"),
             ("wuyong-business-knowledge", "整理参考资料"),
             ("wuyong-image", "准备素材"),
+            ("wuyong-vedio", "准备素材"),
+            ("wuyong-voice", "准备素材"),
         )
         for skill_name, suffix in domain_route_cases:
             baseline = engine.decide_route(user_text=f"${skill_name} {suffix}")

@@ -664,13 +664,13 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 
 ```text
 provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
-wuyong-skill-versions.md -> 11 个 public/installable Skill installer inputs
+wuyong-skill-versions.md -> 13 个 public/installable Skill installer inputs
 internal-modules/registry.json -> lazy route inputs
 component capability metadata -> generated registry projections
 ```
 
 生成脚本只投影事实，不反向发明版本、数量或路径。标准安装严格执行：宿主检查、六个 Provider
-暂存与逐个握手、Provider 原子认领、11 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
+暂存与逐个握手、Provider 原子认领、13 个公开 Skill 暂存与认领、最终交叉核对、完整回执。任一必需
 Provider 失败时不会开始修改公开 Skill；Provider 认领后若 Skill 或交叉核对失败，则恢复本次事务前
 的 Provider runtime、Provider bundle 与 Skill 组合。`check` 和 `dry-run` 无写入，离线安装缺少固定
 artifact 时直接失败且不回退联网。Catalog/Lock 不接受 shell、任意参数或安装脚本字段。
@@ -808,3 +808,11 @@ canonical Policy allow 后也不把发布动作重新包装为 Verification Gate
 Image 必须实际调用后端并接收真实图像，标准 API 使用同进程 canonical Policy，拒绝 caller bool 和任意凭据目标。图形设计初始选择后端；失败不切换。CLI-Anything 开发产物实际运行测试，开发通过不产生生产审计或发布权限。
 
 外部升级命令只读官方 API，比较固定提交与完整运行／许可变化；缺少身份、截断 diff 或网络失败不能判为无需整合。代码和安装 pin 保持不变，采用新版本需显式同步与行为验收。
+
+
+## 音视频
+
+视频和语音意图分别路由至 wuyong-vedio 和 wuyong-voice。外部仓库按需独立安装。
+media.py 的 render 按项目入口调用引擎，核对视频流、时长和解码；指定旁白时还要核对音轨。
+analyze 校验上游探针摘要，抽帧和生成镜头时间表后由宿主结合原片补全内容分析。
+voice.py 在回环地址核对服务版本，合成后验证 WAV。显式选择 say 才走 macOS 语音。

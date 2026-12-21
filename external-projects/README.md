@@ -59,3 +59,32 @@ py -3 scripts\provider_e2e.py <已完成标准安装的Skill根>
 三平台端到端工作流还会在根安装前后运行 `provider_side_effect_probe.py`，独立比较全局包、PATH、配置、Git Hook 与 Provider 相关残留进程；比较结果与 Provider Manager 自身回执分开保存。
 
 该命令实际执行 Graphify 代码提取及固定本地 Markdown/PDF 提取器，核对中文、章节或页码定位和候选边界；同时执行 code-review-graph 建图与差异影响、CodeGraph 索引与符号查询，以及 Archify 的 Typed IR（带类型的图形中间表示）校验与交付。离线路径不请求模型后端，模型辅助语义增强另行授权。
+
+## 音视频外部仓库
+
+这些项目为可选依赖。Codex 和 Gemini 共用两个技能以及同一个本地运行目录。需要 Git、
+Python 3.11+、Node.js 22.19+、npm、Chrome 和 uv。只安装视频或语音源码时给 setup 加
+`--only video` 或 `--only voice`。在 mouse-skill 根执行以下命令。
+
+```bash
+python3 external-projects/media.py setup
+python3 external-projects/media.py verify
+python3 wuyong-vedio/scripts/media.py doctor
+python3 wuyong-voice/scripts/voice.py setup
+python3 wuyong-voice/scripts/voice.py doctor
+```
+
+默认目录为 `~/.local/share/mouse-skill/media`。如设置 MOUSE_MEDIA_HOME，应给两端传入相同绝对路径。
+setup 按 [media.lock.json](media.lock.json) 检出分离的 HEAD，视频命令使用
+[锁定的 npm 包](locks/media/package-lock.json) 和独立的 FFmpeg。verify 离线核对来源、提交、
+已跟踪文件、npm 清单和直接依赖。遇到版本不符或本地改动就停止，升级时在新目录验证后再切换。
+
+| 外部项目 | 用途和授权 |
+|---|---|
+| [HyperFrames](https://github.com/heygen-com/hyperframes) | HTML + GSAP、时间轴和导出，Apache-2.0 |
+| [Remotion](https://github.com/remotion-dev/remotion) | React 逐帧渲染，使用前检查[授权资格](https://www.remotion.dev/pricing) |
+| [GPT-code-video-skills](https://github.com/zhenbai123/GPT-code-video-skills) | 切镜、抽帧、视听分类与拆解手册，MIT，另见上游 NOTICE |
+| [VoiceStudio](https://github.com/debpalash/VoiceStudio) | 本地合成服务，AGPL-3.0-only，模型有独立使用条件 |
+
+视频示例见 [wuyong-vedio](../wuyong-vedio/SKILL.md)。分析命令提取证据，主题、叙事和架构由宿主查阅关键帧并结合音轨核实。
+语音的 setup 只安装运行依赖，模型按需另取。启动服务、选模型和验证音频见 [wuyong-voice](../wuyong-voice/SKILL.md)。

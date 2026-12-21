@@ -41,7 +41,7 @@ $wuyong-code-review <instruction> # 或 /wuyong-code-review、@wuyong-code-revie
 <!-- BEGIN GENERATED: public-capabilities -->
 <!-- SOURCE OF TRUTH: wuyong-skill-versions.md + skill.capability.json + internal module registry. DO NOT EDIT. -->
 
-公开可安装 Skill 共 11 个；invocation 三轴由 capability metadata 决定：
+公开可安装 Skill 共 13 个；invocation 三轴由 capability metadata 决定：
 
 | Skill | Invocation | 角色 |
 | --- | --- | --- |
@@ -55,6 +55,8 @@ $wuyong-code-review <instruction> # 或 /wuyong-code-review、@wuyong-code-revie
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级 |
 | `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` | 完整合入四个固定上游编辑操作，实际宿主改写/标注/审读及原生前后检测/报告 |
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` | 真实宿主图像生成与编辑，校验实际图像文件 |
+| `wuyong-vedio` | `USER_ENTRY+MODEL_DISCOVERABLE` | 用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词 |
+| `wuyong-voice` | `USER_ENTRY+MODEL_DISCOVERABLE` | 通过 VoiceStudio 合成语音和旁白，核对本地音频文件 |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 7 个，全部为 `INTERNAL_ONLY`：
@@ -95,7 +97,7 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
-仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 11 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
+仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 13 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
 
@@ -116,7 +118,7 @@ xerj 随标准安装交付。Wizard 在工程分析、实现、故障定位和�
 
 Moli 随标准安装交付，Wizard 需要浏览器时优先使用其 `fetch` 或 `serve`/CDP。明确指定的浏览器和已有登录态优先；缺失、失败或协议不支持时报告原因，再回退已授权的宿主浏览器。普通任务不联网补装。见 [Moli 接入说明](external-projects/providers/moli.md)。
 
-标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述六个固定版本的配套软件、必需的 CLI-Anything 和 11 个公开技能。
+标准安装需要已可用的 Python 3、Node.js 20–24、Git 和 uv。安装器会安装上述六个固定版本的配套软件、必需的 CLI-Anything 和 13 个公开技能。
 
 Windows 使用批处理入口，它会选择本机 PowerShell，无须另行安装 PowerShell 7：
 
@@ -205,23 +207,137 @@ py -3 -B scripts\provider_side_effect_probe.py selftest
 
 ## 卸载与重新安装
 
-`uninstall.bat` 和 `uninstall.sh` 使用同一个卸载实现，处理指定安装根中的 `wuyong-*` 技能和归属明确的配套软件。默认范围为 `user`；`--scope all` 检查当前用户的各个已知技能安装根，适合清理旧版本和重复安装。
+**只更新版本时，直接运行[安装命令](#安装)。** 如果要清理旧副本，按下文操作。
+安装器使用当前检出的源码和锁定版本。先确认仓库已包含需要的新版本。
 
-先预览，再卸载并重新安装：
+| 现有内容 | 卸载范围 | 重新安装方式 |
+| --- | --- | --- |
+| `wuyong-*` 技能及内置的上游资源 | 根卸载器会检查同前缀的目录和链接。链接只移除入口。 | 根安装器按注册表安装 13 个技能 |
+| 受管外部工具和图形资源 | 核对 `.wuyong-third-party`、`.wuyong-diagram-design` 的归属后移除 | 根安装器按锁定版本安装 |
+| Codex 的 `cli-anything` | 仅在回执有效且其他安装目录不再依赖时移除 | 根安装器检查并准备此依赖 |
+| 独立安装的第三方技能 | 由原安装工具卸载 | [单独重装外部技能](#单独重装外部技能) |
+| 四个音视频仓库、运行环境和模型 | 根卸载器全部保留 | [重装音视频环境](#重装音视频环境) |
 
-```powershell
-.\uninstall.bat --scope all --dry-run
-.\uninstall.bat --scope all
-.\install.bat --copy
-```
+### 1. 预览卸载范围
+
+进入 `mouse-skill` 仓库根目录。退出正在使用相关技能的任务。备份自行修改的技能和配置。
+**不要删除整个 `~/.agents/skills` 目录。** 其他工具也会使用这个目录。
+
+macOS 和 Linux 在终端执行以下命令。
 
 ```bash
-bash uninstall.sh --scope all --dry-run
-bash uninstall.sh --scope all
-bash install.sh
+bash uninstall.sh --scope user --dry-run
+bash install.sh --scope user --copy --dry-run-external-dependencies
 ```
 
-单独处理指定安装根可使用 `--target-root <目录>`，此参数优先于 `--scope user|codex-home|claude-home|gemini-home|repo`，不能与 `--scope all` 合用；`--format json` 输出结构化结果。卸载链接技能时只移除链接本身，不删除工程源码。其他技能、共享 Python、Node.js、uv、全局工具和缓存保持不变；归属不明、仍在使用或发生变化的对象会保留并报告原因，不能把不完整卸载当作成功。卸载完成后，重新执行安装入口即可从头安装。
+Windows 在 PowerShell 中执行以下命令。
+
+```powershell
+.\uninstall.bat --scope user --dry-run
+.\install.bat --scope user --copy --dry-run-external-dependencies
+```
+
+Codex 和 Gemini / Antigravity 默认共用 `user` 范围。默认路径为 `~/.agents/skills`。
+如已设置 `AISKILL_SKILLS_ROOT`，以预览列出的路径为准。
+
+- 只清理一个宿主时，选择 `codex-home`、`claude-home` 或 `gemini-home`。
+- 清理重复安装时，先运行 `bash uninstall.sh --scope all --dry-run`。Windows 使用 `.\uninstall.bat --scope all --dry-run`。
+  `all` 包括 Claude 专用目录。它不扫描每个项目，也不代表全部第三方技能。
+- 指定单个目录时，卸载命令用 `--target-root <技能目录>` 替代 `--scope`。此模式跳过独立的 CLI-Anything 检查。
+
+核对每一条 `planned` 路径。脚本保留 `retained` 项，跳过 `missing` 项。
+如果出现 `blocked`，先按[排查步骤](#卸载受阻时)处理。
+
+### 2. 卸载旧版并安装新版
+
+预览通过后，逐行执行。**任何一步失败就停止。** 卸载成功后，已删除的旧版无法靠安装失败回退来恢复。
+
+```bash
+bash uninstall.sh --scope user
+bash install.sh --scope user --copy
+bash install.sh --scope user --check-external-dependencies
+```
+
+```powershell
+.\uninstall.bat --scope user
+.\install.bat --scope user --copy
+.\install.bat --scope user --check-external-dependencies
+```
+
+如果预览了 `all` 且要清理所有已知用户目录，只把**卸载命令**改为 `--scope all`。
+安装器不接受 `all`。只供 Codex 和 Gemini 共用时，安装一次 `user` 即可。
+若还需要 Claude 专用副本，再执行 `bash install.sh --scope claude-home --copy`。
+
+### 卸载受阻时
+
+1. 给原预览命令加上 `--format json`。查看每个 `blocked` 项的 `path` 和 `reason`。
+2. 若存在安装锁，先等安装进程结束。不要手动删锁。
+3. 若报告未知文件或历史版本，先把相关目录完整备份到技能目录之外。
+   对照 `provider-runtime.json` 和 `provider-install-receipt.json` 核对当前版本。
+   对图形资源，按安装预览的 `diagram_design_resources.resource_root` 核对当前提交。
+   只移出已确认废弃的旧记录或旧资源。保留归属不明的文件。
+4. 重新预览相同范围。若仍有阻塞，停止清理。保留报告和备份以便排查。
+
+若要检查受管工具版本，运行 `python3 scripts/provider_manager.py doctor --scope user --format text`。
+若提示 `catalog_digest` 不匹配，当前工具清单与仓库版本不同。不要手改回执。
+
+### 单独重装外部技能
+
+先确认安装来源。根安装器不会自动恢复[外部技能清单](EXTERNAL_SKILLS.md)中的独立技能。
+
+- **通过 [Skills CLI](https://github.com/vercel-labs/skills) 安装**。以下以全局安装的 `find-skills` 为例。
+  先核对技能名和目标宿主。项目级安装要在原项目中执行，并去掉 `-g`。
+
+```bash
+npx skills list -g
+npx skills remove find-skills -g
+npx skills add vercel-labs/skills --skill find-skills -g
+npx skills list -g
+```
+
+- **通过宿主插件安装**。在原宿主的插件管理器中卸载对应插件。再按插件来源安装新版。
+- **手动复制或链接**。将旧技能目录移到扫描路径之外。若是符号链接，只移走链接。
+  从原仓库复制或链接新版技能目录。检查目录内是否有 `SKILL.md`。
+
+### 重装音视频环境
+
+只重装两个技能时，可保留现有运行环境。在仓库根目录运行 `python3 external-projects/media.py verify`。
+校验通过后，直接检查下方两个 `doctor` 的结果。
+
+如需从头安装，先停止 VoiceStudio 和渲染任务。检查 `MOUSE_MEDIA_HOME` 的实际路径。
+下例适用于 macOS 和 Linux。先将旧环境改名备份。备份包含模型、语音数据和外部仓库的本地修改。
+
+```bash
+media_root="${MOUSE_MEDIA_HOME:-$HOME/.local/share/mouse-skill/media}"
+printf '%s\n' "$media_root"
+```
+
+核对路径确实指向音视频专用目录。仅在旧目录存在时执行下一行。
+
+```bash
+mv -- "$media_root" "$media_root.backup-$(date +%Y%m%d-%H%M%S)"
+```
+
+重新安装 HyperFrames、Remotion、GPT-code-video-skills 和 VoiceStudio。
+Windows 在 PowerShell 中先备份对应目录，再将以下命令中的 `python3` 换成 `py -3`。
+
+```bash
+python3 external-projects/media.py setup
+python3 wuyong-voice/scripts/voice.py setup
+python3 external-projects/media.py verify
+python3 wuyong-vedio/scripts/media.py doctor
+python3 wuyong-voice/scripts/voice.py doctor
+```
+
+`setup` 不下载语音模型。按[语音说明](wuyong-voice/SKILL.md)恢复或下载所需模型。
+服务未启动时，语音检查可能显示 `server_error`。启动服务后再验证合成。
+确认数据完整后再处理旧备份。
+
+### 确认新技能生效
+
+重新打开 Codex 和 Gemini 会话。确认两端均能发现 `wuyong-vedio` 和 `wuyong-voice`。
+若仍加载旧版，先检查项目中的 `.agents/skills` 和 Gemini 的 `~/.gemini/config/skills`。
+这些位置可能有优先级更高的同名副本。
 
 ## 相关文档
 
@@ -261,3 +377,10 @@ python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 `scripts/run_all_checks.py` 仅是内部 SafeNet 受保护执行镜像，不是独立的用户正式入口。
 
 计划、worker 输出、cache 或 checklist 不是 PASS 证据。`partial|blocked|unverified|waived_by_user` 不得写成 `pass`。
+
+
+## 本地音视频
+
+Codex 与 Gemini / Antigravity 共享 `~/.agents/skills`。用 `wuyong-vedio` 制作或分析视频，用
+`wuyong-voice` 合成旁白。安装公开技能后，按[音视频运行环境说明](external-projects/README.md#音视频外部仓库)
+单独准备所需引擎。普通安装不下载模型或媒体仓库。

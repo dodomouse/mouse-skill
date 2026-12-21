@@ -1,0 +1,215 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-12-21T05:36:25Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:2d7caedd9d84bae5ba913b326424bd7b4c55b65119f98860e58c6068b86fda34",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-vedio/SKILL.md": "sha256:5c58ff5728005271c3530dc84c09ec6f018a296b991f333594d53ff3efd498d4",
+        "wuyong-vedio/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-vedio/scripts/analyze.py": "sha256:3f78e0209489e34a4eea77a0fbea1530d96168eb6a785f9fb30e211710b167fc",
+        "wuyong-vedio/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-vedio/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-vedio/scripts/linux/install.sh": "sha256:7f52a925e2c5056f4fd163e1bbdbec2dab4bb1348b58e24b31654c5958246435",
+        "wuyong-vedio/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-vedio/scripts/macos/install.sh": "sha256:596644a6815abb8a8218c9b684e362b58d903d65ab2f82d199bf1a7e1f816eb7",
+        "wuyong-vedio/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-vedio/scripts/media.py": "sha256:a3b9fb7849a1eda951e1dd7a866a56678e6d78ebeedc70f0723fee6623e2cadf",
+        "wuyong-vedio/scripts/self-test.ps1": "sha256:5a92700a34179ea0c7201fc1954beacb18d39f7e84443ced217737cd6efd0841",
+        "wuyong-vedio/scripts/self-test.sh": "sha256:92c4f3b025e46ee047d215687773cd44666d70fdb9d0471379d0a56bead292bd",
+        "wuyong-vedio/scripts/selftest.py": "sha256:b07d5c02945c22af0f0257df4c1b3485a9c835396a49e0a351be98c3d64cfd99",
+        "wuyong-vedio/scripts/windows/install.ps1": "sha256:7dd03f3b9ff7462ab922a758ad8911676f507f53e2728edc42381c4f239e99fa",
+        "wuyong-vedio/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7",
+        "wuyong-vedio/templates/index.html": "sha256:0629ea5b396eb542b97466c67895a0c5bce09926ea9daeef1ba101f770b85ea8",
+        "wuyong-vedio/templates/index.jsx": "sha256:bd763bae8920d53791ce7ac0110069fe0ac1ee57e44e71c33d28b0615462f972"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。",
+    "manual_review_required": false,
+    "unknowns": [
+      "CLI discovery alone cannot verify the upstream runtime or media quality."
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "submit private inputs to a hosted service without authorization",
+      "present a project or mock as rendered media",
+      "overwrite source assets or existing outputs without authorization",
+      "commit, push, publish or create branches without explicit authorization"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "Process media locally. Use authorized downloads for pinned software and models. Do not upload user assets to a hosted service without user authorization.",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "authorized inputs, local engine files and generated media"
+    ],
+    "requires_user_confirmation": [
+      "paid service or external transfer not authorized by the user"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "task output files and explicitly requested runtime installations"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-vedio",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=video",
+      "reason": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。",
+      "syntax": [
+        "$wuyong-vedio <instruction>",
+        "/wuyong-vedio <instruction>",
+        "@wuyong-vedio <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [],
+    "selftests": [
+      "wuyong-vedio/scripts/linux/self-test.sh",
+      "wuyong-vedio/scripts/macos/self-test.sh",
+      "wuyong-vedio/scripts/self-test.ps1",
+      "wuyong-vedio/scripts/self-test.sh",
+      "wuyong-vedio/scripts/windows/self-test.ps1",
+      "wuyong-vedio/selftests/test_analysis.py"
+    ],
+    "templates": [
+      "wuyong-vedio/templates/index.html",
+      "wuyong-vedio/templates/index.jsx"
+    ],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-voice"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-vedio",
+      "制作产品演示视频",
+      "用 Remotion 渲染视频",
+      "剪辑这段视频",
+      "影片分析",
+      "分镜拆解",
+      "视频提示词反推"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "仅询问工具选型、实现相关开发接口、编写文案或明确拒绝生成媒体。"
+    ],
+    "when_to_use": [
+      "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-vedio",
+    "path": "wuyong-vedio",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-vedio/SKILL.md",
+      "version_file": "wuyong-vedio/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-vedio/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-vedio/scripts/selftest.py",
+      "python3 -B wuyong-vedio/selftests/test_analysis.py"
+    ],
+    "required_files": [
+      "wuyong-vedio/SKILL.md",
+      "wuyong-vedio/VERSION",
+      "wuyong-vedio/skill.capability.json"
+    ],
+    "required_markers": [
+      "HyperFrames",
+      "Remotion",
+      "scripts/media.py",
+      "GPT-code-video-skills",
+      "analyze"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "不要生成视频",
+        "比较两种视频渲染库",
+        "实现视频生成器单元测试",
+        "写一个视频脚本",
+        "不要分析影片",
+        "怎么做视频分析",
+        "实现视频分析接口",
+        "生成一个视频提示词",
+        "帮我分析视频播放器的性能"
+      ],
+      "should_trigger": [
+        "$wuyong-vedio 准备素材",
+        "制作产品演示视频",
+        "用 Remotion 渲染视频",
+        "剪辑这段视频",
+        "分析这部影片",
+        "分析视频内容和架构",
+        "视频结构分析",
+        "拆解这段视频的分镜",
+        "分镜拆解",
+        "反推视频生成提示词",
+        "视频提示词反推",
+        "Analyze this film"
+      ]
+    }
+  }
+}

@@ -47,6 +47,8 @@ RETIRED_MODULES = {
 }
 EXPECTED_PUBLIC = {
     "wuyong-image",
+    "wuyong-vedio",
+    "wuyong-voice",
     "wuyong-less-ai-tone",
     "wuyong-simplified-technical-chinese",
     "wuyong-architecture",

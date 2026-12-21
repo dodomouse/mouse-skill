@@ -1,0 +1,190 @@
+{
+  "context": {
+    "pointer_manifest": "registry/context-pointers.json",
+    "token_estimate_divisor": 4
+  },
+  "governance": {
+    "behavior_delta": {
+      "evidence": [],
+      "measurement_status": "not_measured"
+    },
+    "deterministic_value": "high",
+    "native_capability_overlap": "medium"
+  },
+  "invocation": {
+    "internal_only": false,
+    "model_discoverable": true,
+    "user_entry": true
+  },
+  "metadata_sync": {
+    "generated_fields": [
+      "skill",
+      "routing.references",
+      "routing.templates",
+      "routing.selftests",
+      "validation.required_files",
+      "validation.commands"
+    ],
+    "last_synced_at": "2026-12-21T05:39:17Z",
+    "manual_fields": [
+      "skill.discoverable",
+      "routing.public_modifier",
+      "routing.direct_activation.normalization_target",
+      "scheduling",
+      "risk",
+      "notes",
+      "validation.trigger_eval_cases",
+      "context",
+      "invocation",
+      "governance"
+    ],
+    "mode": "hybrid",
+    "source_hashes": {
+      "aggregate": "sha256:75c88ca89d42328e875aa816bdc0534bbe5b44b545891fed6ccce7e435c5da40",
+      "algorithm": "sha256",
+      "files": {
+        "wuyong-voice/SKILL.md": "sha256:55c1182de3264892f7d2684506568ada2e9e881b497134867b4c311353aba416",
+        "wuyong-voice/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+        "wuyong-voice/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
+        "wuyong-voice/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
+        "wuyong-voice/scripts/linux/install.sh": "sha256:7f52a925e2c5056f4fd163e1bbdbec2dab4bb1348b58e24b31654c5958246435",
+        "wuyong-voice/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-voice/scripts/macos/install.sh": "sha256:596644a6815abb8a8218c9b684e362b58d903d65ab2f82d199bf1a7e1f816eb7",
+        "wuyong-voice/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
+        "wuyong-voice/scripts/self-test.ps1": "sha256:5a92700a34179ea0c7201fc1954beacb18d39f7e84443ced217737cd6efd0841",
+        "wuyong-voice/scripts/self-test.sh": "sha256:92c4f3b025e46ee047d215687773cd44666d70fdb9d0471379d0a56bead292bd",
+        "wuyong-voice/scripts/selftest.py": "sha256:796a935eae45c665e79bab1f98f3ef24e35d1580710a7e9f8c32ead517580933",
+        "wuyong-voice/scripts/voice.py": "sha256:f6af954702a3f643670e7ebfc5883ca644d2cd09667dfda7ca5d5ba934cdc21f",
+        "wuyong-voice/scripts/windows/install.ps1": "sha256:7dd03f3b9ff7462ab922a758ad8911676f507f53e2728edc42381c4f239e99fa",
+        "wuyong-voice/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7"
+      }
+    },
+    "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
+  },
+  "notes": {
+    "human_summary": "通过 VoiceStudio 合成语音和旁白，核对本地音频文件。",
+    "manual_review_required": false,
+    "unknowns": [
+      "CLI discovery alone cannot verify the upstream runtime or media quality."
+    ]
+  },
+  "risk": {
+    "forbidden_operations": [
+      "submit private inputs to a hosted service without authorization",
+      "present a project or mock as rendered media",
+      "overwrite source assets or existing outputs without authorization",
+      "commit, push, publish or create branches without explicit authorization"
+    ],
+    "may_access_credentials": false,
+    "may_access_network": true,
+    "may_commit": false,
+    "may_push": false,
+    "network_policy": "Process media locally. Use authorized downloads for pinned software and models. Do not upload user assets to a hosted service without user authorization.",
+    "raw_evidence_policy": "artifact-root-only",
+    "reads": [
+      "authorized inputs, local engine files and generated media"
+    ],
+    "requires_user_confirmation": [
+      "paid service or external transfer not authorized by the user"
+    ],
+    "risk_level": "high",
+    "runs_commands": true,
+    "uses_git": true,
+    "writes": [
+      "task output files and explicitly requested runtime installations"
+    ]
+  },
+  "routing": {
+    "canonical_internal_name": "wuyong-voice",
+    "direct_activation": {
+      "allowed": true,
+      "normalization_target": "task-wizard+route_modifier=voice",
+      "reason": "通过 VoiceStudio 合成语音和旁白，核对本地音频文件。",
+      "syntax": [
+        "$wuyong-voice <instruction>",
+        "/wuyong-voice <instruction>",
+        "@wuyong-voice <instruction>"
+      ]
+    },
+    "public_menu_visible": false,
+    "public_modifier": false,
+    "references": [],
+    "selftests": [
+      "wuyong-voice/scripts/linux/self-test.sh",
+      "wuyong-voice/scripts/macos/self-test.sh",
+      "wuyong-voice/scripts/self-test.ps1",
+      "wuyong-voice/scripts/self-test.sh",
+      "wuyong-voice/scripts/windows/self-test.ps1",
+      "wuyong-voice/selftests/test_voice.py"
+    ],
+    "templates": [],
+    "wizard_branches": []
+  },
+  "scheduling": {
+    "activation_priority": "likely",
+    "compatible_skills": [
+      "wuyong-task-wizard",
+      "wuyong-vedio"
+    ],
+    "conflicting_skills": [],
+    "intent_signatures": [
+      "$wuyong-voice",
+      "合成中文语音",
+      "给这段文字配音",
+      "生成中文旁白音频"
+    ],
+    "menu_branches": [],
+    "when_not_to_use": [
+      "仅询问工具选型、实现相关开发接口、编写文案或明确拒绝生成媒体。"
+    ],
+    "when_to_use": [
+      "通过 VoiceStudio 合成语音和旁白，核对本地音频文件。"
+    ]
+  },
+  "schema_version": "1.2",
+  "skill": {
+    "discoverable": true,
+    "name": "wuyong-voice",
+    "path": "wuyong-voice",
+    "public_entry": false,
+    "role": "internal-support",
+    "source_of_truth": {
+      "skill_md": "wuyong-voice/SKILL.md",
+      "version_file": "wuyong-voice/VERSION",
+      "version_registry": "wuyong-skill-versions.md"
+    },
+    "version": "0.1.0"
+  },
+  "validation": {
+    "commands": [
+      "python3 wuyong-voice/scripts/selftest.py"
+    ],
+    "covered_by": [
+      "python3 wuyong-voice/scripts/selftest.py",
+      "python3 -B wuyong-voice/selftests/test_voice.py"
+    ],
+    "required_files": [
+      "wuyong-voice/SKILL.md",
+      "wuyong-voice/VERSION",
+      "wuyong-voice/skill.capability.json"
+    ],
+    "required_markers": [
+      "VoiceStudio",
+      "scripts/voice.py"
+    ],
+    "trigger_eval_cases": {
+      "should_not_trigger": [
+        "不需要配音",
+        "如何合成语音",
+        "实现语音合成接口",
+        "写一篇旁白文案"
+      ],
+      "should_trigger": [
+        "$wuyong-voice 准备素材",
+        "合成中文语音",
+        "给这段文字配音",
+        "生成中文旁白音频"
+      ]
+    }
+  }
+}

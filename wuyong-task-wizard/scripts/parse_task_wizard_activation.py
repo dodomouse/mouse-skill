@@ -25,6 +25,8 @@ CANONICAL_TARGETS = {
         "business-knowledge",
     ),
     "wuyong-image": ("task-wizard+route_modifier=image", "image"),
+    "wuyong-vedio": ("task-wizard+route_modifier=video", "video"),
+    "wuyong-voice": ("task-wizard+route_modifier=voice", "voice"),
     "wuyong-task-resume": ("task-wizard+route_modifier=project-resume", "project-resume"),
     "wuyong-workflow-runtime": ("task-wizard+route_modifier=workflow-runtime", "workflow-runtime"),
 }

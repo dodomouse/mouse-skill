@@ -1,5 +1,11 @@
 # 工程地图变更记录
 
+## 2026-12-21 音视频制作与内容分析
+
+新增 wuyong-vedio 和 wuyong-voice，公开技能从 11 项增至 13 项，Wizard 4.41.0 同步多宿主路由。
+四个外部 Git 项目由独立锁文件和安装器管理。验证入口为 external-projects/media.py verify、
+两项技能的自测及本地渲染、分镜和语音合成测试。
+
 ## 2026-12-03：非 trivial 任务默认启用多 agent（Wizard 4.40.0）
 
 - 背景：`15c2926` 曾要求每次 Wizard 激活都启用 helper，`b648305` 改为按条件触发；条件规则只写在懒加载的 `temporary-delegation.md`，而 Codex `spawn_agent` 要求用户或 skill 明确要求 sub-agent，导致三个宿主上实际几乎不派生 helper。

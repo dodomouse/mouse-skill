@@ -6,8 +6,8 @@
 
 ```json
 {
-  "discoverable_skill_count": 11,
-  "installable_skill_count": 11,
+  "discoverable_skill_count": 13,
+  "installable_skill_count": 13,
   "internal_module_registry": "wuyong-task-wizard/internal-modules/registry.json",
   "public_entry": "wuyong-task-wizard",
   "registry_scope": "public_installable_skills",
@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.40.0"
+      "version": "4.41.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -74,12 +74,24 @@
       "description": "通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件，不以提示词或占位图冒充。"
     },
     {
+      "name": "wuyong-vedio",
+      "path": "wuyong-vedio",
+      "version": "0.1.0",
+      "description": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。"
+    },
+    {
+      "name": "wuyong-voice",
+      "path": "wuyong-voice",
+      "version": "0.1.0",
+      "description": "通过 VoiceStudio 合成语音和旁白，核对本地音频文件。"
+    },
+    {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",
       "name": "wuyong-workflow-runtime",
       "path": "wuyong-workflow-runtime",
       "version": "3.7.4"
     }
   ],
-  "updated_at": "2026-11-25"
+  "updated_at": "2026-12-21"
 }
 ```
