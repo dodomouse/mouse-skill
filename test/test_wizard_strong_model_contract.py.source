@@ -1278,6 +1278,36 @@ class WizardStrongModelContractTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 engine.decide_route(user_text="检查代码", active_agent_count=invalid)
 
+    def test_wizard_prefix_does_not_add_work_to_a_mechanical_edit(self):
+        for prefix in ("", "$wuyong-task-wizard ", "/wuyong-task-wizard ", "@wuyong-task-wizard\n"):
+            for task in ("修复 README 中一个拼写错误", "修正 README 的一处拼写错误", "fix a typo in README.md"):
+                with self.subTest(prefix=prefix, task=task):
+                    route = engine.decide_route(user_text=prefix + task, real_subagent_available=True)
+                    self.assertTrue(route["parallelism"]["task_shape_trivial"])
+                    self.assertEqual(route["execution"]["requested_helper_count"], 0)
+                    self.assertFalse(route["agent_context_plan"]["enabled"])
+                    self.assertFalse(route["local_search_plan"]["enabled"])
+                    self.assertFalse(route["can_commit_by_default"])
+                    self.assertFalse(route["can_push_by_default"])
+
+    def test_wizard_prefix_does_not_hide_additional_work(self):
+        for text in (
+            "$wuyong-task-wizard 修复 README 中一个拼写错误并修复分页错误",
+            "/wuyong-task-wizard fix auth and README typo",
+            "@wuyong-task-wizard-extra 修正 README 的一处拼写错误",
+        ):
+            with self.subTest(text=text):
+                route = engine.decide_route(user_text=text, real_subagent_available=True)
+                self.assertFalse(route["parallelism"]["task_shape_trivial"])
+                self.assertTrue(route["parallelism"]["nontrivial_default_helper"])
+
+    def test_local_search_reuses_the_selected_map_sources(self):
+        with patch.object(engine, "_agent_context_plan", wraps=engine._agent_context_plan) as select:
+            route = engine.decide_route(user_text="修复分页越界问题并更新测试")
+        select.assert_called_once()
+        self.assertIn("code_map", route["agent_context_plan"]["sources"])
+        self.assertTrue(route["local_search_plan"]["enabled"])
+
     def test_trivial_task_uses_helper_only_for_observed_opportunity(self):
         medium = engine.decide_route(
             user_text="处理中型任务的实现、依赖和测试",

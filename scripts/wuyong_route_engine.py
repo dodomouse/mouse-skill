@@ -1260,10 +1260,11 @@ HARD_REAL_PARALLEL_TERMS = (
     "must use real subagents",
     "real parallel required",
 )
+_WIZARD_INVOCATION = re.compile(r"^\s*[$/@]wuyong-task-wizard\s+")
 TRIVIAL_TASK_PATTERNS = (
     re.compile(
-        r"^\s*(?:请)?(?:修改|修复|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
-        r"\s*(?:中|里|里的|内)?\s*(?:的)?\s*(?:一个|1\s*个)?\s*(?:错别字|拼写(?:错误)?|typo)"
+        r"^\s*(?:请\s*)?(?:修改|修复|修正|更正)\s*[`'\"]?(?:README(?:\.md)?|文档)[`'\"]?"
+        r"(?:\s*[中里内])?(?:\s*的)?(?:\s*[一1]\s*[个处])?\s*(?:错别字|拼写(?:错误)?|typo)"
         r"\s*[。.!]?\s*$",
         re.IGNORECASE,
     ),
@@ -1274,7 +1275,12 @@ TRIVIAL_TASK_PATTERNS = (
     ),
     re.compile(r"^\s*(?:请)?(?:修改单个配置值|简单配置值修改)\s*[。.!]?\s*$", re.IGNORECASE),
     re.compile(r"^\s*(?:请)?(?:机械(?:式)?\s*rename|mechanical\s+rename)\s*[。.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(?:please\s+)?(?:fix|correct|change).{0,12}README.{0,12}(?:one\s+)?typo\s*[.!]?\s*$", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:please\s+)?(?:fix|correct|change)\s+(?:(?:a|one|the)\s+)?"
+        r"(?:README(?:\.md)?\s+(?:one\s+)?typo|typo\s+in\s+(?:the\s+)?README(?:\.md)?)"
+        r"\s*[.!]?\s*$",
+        re.IGNORECASE,
+    ),
     re.compile(r"^\s*(?:请)?(?:格式化|format)\s+(?:README(?:\.md)?|单个文件|one\s+file)\s*[。.!]?\s*$", re.IGNORECASE),
 )
 LEGACY_PROVIDER_TERMS = (
@@ -1454,7 +1460,9 @@ def _diagram_requested(text: str, task_intent: str | None) -> bool:
 def _is_high_confidence_trivial(text: str) -> bool:
     """Return true only for narrow, explicit, investigation-free edits."""
 
-    return any(pattern.search(text) for pattern in TRIVIAL_TASK_PATTERNS)
+    # Only the size heuristic ignores the host prefix. Policy sees the original text.
+    task = _WIZARD_INVOCATION.sub("", text, count=1)
+    return any(pattern.search(task) for pattern in TRIVIAL_TASK_PATTERNS)
 
 
 def detect_host_environment(
@@ -1929,15 +1937,15 @@ def _browser_plan(text: str, task_intent: str | None, *, permitted: bool = True)
             "explicit_browser_choice_wins": True}
 
 
-def _local_search_plan(primary: str | None, text: str, task_intent: str | None, *, permitted: bool = True) -> dict[str, Any]:
-    """Request a bounded installed XERJ lookup without claiming it has run."""
+def _context_plans(primary: str | None, text: str, task_intent: str | None, *, permitted: bool) -> dict[str, Any]:
+    """Select Map sources once and reuse them for the bounded XERJ request."""
     joined = " ".join((text, task_intent or ""))
     negative = bool(re.search(r"(?:不要|不用|禁用|禁止|不使用).{0,12}(?:xerj|索引|检索)|(?:do not|don't|disable|without).{0,16}(?:xerj|index|search)", joined, re.I))
     frozen = _contains_any(joined, ("只读", "readonly", "read-only", "不写入", "禁止写入", "no writes"))
     map_plan = _agent_context_plan(primary, text, task_intent)
     relevant = "code_map" in map_plan["sources"] or _contains_any(joined, ("xerj", "本地代码检索", "local code search"))
     enabled = bool(permitted and primary and relevant and not negative and not frozen and not _is_high_confidence_trivial(joined) and primary not in {"publish.push", "healthcheck", "project-init"})
-    return {
+    search_plan = {
         "enabled": enabled,
         "provider": "xerj",
         "capability": "local-code-search",
@@ -1956,6 +1964,7 @@ def _local_search_plan(primary: str | None, text: str, task_intent: str | None, 
         "fallback": "rg-and-targeted-source-read",
         "disabled_reason": "readonly-or-frozen" if frozen else "explicit-opt-out" if negative else "policy" if not permitted else "unrelated-or-trivial" if not enabled else None,
     }
+    return {"agent_context_plan": map_plan, "local_search_plan": search_plan}
 
 
 def _force_push_requested(text: str) -> bool:
@@ -2569,12 +2578,7 @@ def _route_result(
         "internal_module_routes": internal_module_routes,
         "optional_modules": _unique(optional_modules),
         "optional_discoverable_skills": _unique(domain_skills),
-        "agent_context_plan": _agent_context_plan(
-            primary,
-            user_text,
-            task_intent,
-        ),
-        "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=risk_decision == "allow"),
+        **_context_plans(primary, user_text, task_intent, permitted=risk_decision == "allow"),
         "browser_plan": _browser_plan(user_text, task_intent, permitted=risk_decision == "allow"),
         "execution_mode": "managed-workflow" if managed else "direct-execution",
         "workflow_control_required": managed,
@@ -2807,17 +2811,12 @@ def decide_route(
     if not primary or shape is None:
         legacy_provider = _legacy_provider_requested(user_text)
         return {
-            "local_search_plan": _local_search_plan(None, user_text, task_intent, permitted=False),
+            **_context_plans(None, user_text, task_intent, permitted=False),
             "browser_plan": _browser_plan(user_text, task_intent, permitted=False),
             "status": "needs-instruction-analysis",
             "primary_route_id": "",
             "required_route_skills": [],
             "optional_modules": [],
-            "agent_context_plan": _agent_context_plan(
-                None,
-                user_text,
-                task_intent,
-            ),
             "execution_mode": "direct-execution",
             "workflow_control_required": False,
             "task_persistence_required": False,
@@ -2851,13 +2850,8 @@ def decide_route(
         if secondary is None:
             return {
                 "status": "invalid",
-                "local_search_plan": _local_search_plan(primary, user_text, task_intent, permitted=False),
+                **_context_plans(primary, user_text, task_intent, permitted=False),
                 "primary_route_id": primary,
-                "agent_context_plan": _agent_context_plan(
-                    primary,
-                    user_text,
-                    task_intent,
-                ),
                 **_decision_metadata(current_user_interactions),
                 **MODEL_METADATA,
             }

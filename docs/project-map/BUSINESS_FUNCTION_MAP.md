@@ -95,6 +95,8 @@ Agent Map Context：Code Map 给当前实现，Business Map `CONTEXT.md` 给已�
 Knowledge Review Pack 给已有外部知识。切片包含来源身份、新鲜度、覆盖、预算与缺口，超预算稳定
 截断；它不广播完整主 Agent 上下文，也不把 missing/stale/partial/blind/truncated 误报为事实不存在。
 
+三个宿主前缀下，单独修正 README 一处拼写错误默认无需助手、地图或源码索引。附带其他任务时按完整请求判断。
+
 Wizard 的 `opportunistic-safe-fanout` 对每次激活中的非 trivial 任务默认至少请求 1 个宿主原生 helper
 （Codex `spawn_agent`、Claude Code `Agent`、Gemini CLI 同名子代理工具、Antigravity `invoke_subagent`），
 Skill 指令即宿主所需授权；trivial 任务或用户明确要求单 Agent 时保持单 Agent。更多 helper 由可独立调查、

@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-11-26T03:24:47Z",
+    "last_synced_at": "2026-12-12T14:34:21Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "manual",
     "source_hashes": {
-      "aggregate": "sha256:94c2f6f655b8be4737bb26850ebd89939c33c86b423fc9c3ff1306150949e659",
+      "aggregate": "sha256:a6a4b849092ca2bbccdda8e9f485d21648f51b4271843bfad51e33a55d54ecbd",
       "algorithm": "sha256",
       "files": {
         "wuyong-task-resume/README.md": "sha256:2a162a9323267764efae8596eaa2f3342e5de369f8de5c8d2acb7f5c9d5c4d8f",
-        "wuyong-task-resume/SKILL.md": "sha256:728fac413d77e7dab8cca5a72d4d5594e0cec6f3106dc8c2e4acbea6f63654dd",
-        "wuyong-task-resume/VERSION": "sha256:aad816ea07062223f75fb606f5c0d42dfaa51388c7f56625c3109025bb90112f",
+        "wuyong-task-resume/SKILL.md": "sha256:34c9601d677d50713b1c02a7b236b90a4c8945b12ab38ef3a6ac818034665540",
+        "wuyong-task-resume/VERSION": "sha256:87b241b275c591694846560e9879f50c9da3150f854efdabd782c539772f3033",
         "wuyong-task-resume/scripts/install.ps1": "sha256:89fdafcb6c1dd5d952dbecdede62f49be78daf5c6b462e1cba7919624b1335c5",
         "wuyong-task-resume/scripts/install.sh": "sha256:64ea2f4810d41ea37ac5d918479a2e235ca658ee2640451af6018f92bbdfaf36",
         "wuyong-task-resume/scripts/linux/install.sh": "sha256:156eb6272591e9d1c77fe24dfb3fe810e628a99cbbe779d0719859be056bb6a3",
@@ -181,7 +181,7 @@
       "version_file": "wuyong-task-resume/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.6"
+    "version": "0.6.1"
   },
   "validation": {
     "commands": [

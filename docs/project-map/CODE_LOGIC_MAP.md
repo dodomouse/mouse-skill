@@ -103,6 +103,9 @@ missing/stale/partial/blind/truncated 均不能解释为事实不存在。
 Diagram Capability 不是普通 route 的启动依赖；只有明确 diagram intent 命中时才按需加载和探测
 外部 engine。
 
+路由仅在判断机械小改时剥离一次行首独立的 `$wuyong-task-wizard`、`/wuyong-task-wizard` 或
+`@wuyong-task-wizard`。Policy 仍检查原文。每次路由只选择一次 Map 来源，供上下文和本地检索计划共用。
+
 Direct 可以使用宿主原生 temporary subagents，但不因此进入 Managed Workflow。非 trivial Direct 任务在
 initial scope 后默认请求 1 个 helper（`nontrivial_default_helper`，已存活 helper 计入，纯串行实现用只读
 影响面/验证 helper 满足），Skill 指令本身构成宿主所需的明确 subagent 授权；trivial 任务和用户显式要求

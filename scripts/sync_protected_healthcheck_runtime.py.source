@@ -172,6 +172,9 @@ EXPECTED_PREVIOUS_SHA256: dict[str, frozenset[str]] = {
     ),
     "test/test_wizard_strong_model_contract.py": frozenset(
         {
+            # f04e49d contract tests before the Wizard prefix regression cases (LF/CRLF).
+            "4cb84dfa10c9e6c5377c4b75fe6cad64b5aad820d65aae487517537d110083ad",
+            "7103364070ebd8aa43af4977ebb840b1ba506959eab0789e9c88861c1eb7ed8b",
             "861d19084b0c59314f125eb77f0d45e7dcfeeb3b531e0ec91b7b0496ba74406a",
             "0e90cc4dee8cc847541a1b22a50a2f2dfe3ee4a29a5fd98a05def0c2f3e81ec8",
             "1d34ab64fe2e4a20ecbd33ce3dabda79607e26753528fcf1c0de902dcdbb8496",

@@ -17,13 +17,13 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.41.0"
+      "version": "4.41.1"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
       "name": "wuyong-task-resume",
       "path": "wuyong-task-resume",
-      "version": "0.6"
+      "version": "0.6.1"
     },
     {
       "description": "确定性代码地图：维护代码结构、跨层影响、业务行为候选、稳定身份、新鲜度和可追溯运行结果。",
