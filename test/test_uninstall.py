@@ -512,6 +512,51 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["status"], "planned")
         self.assertTrue(managed.exists())
 
+    def test_combined_providers_can_exceed_one_payload_budget(self):
+        managed, rows = self.modern_payloads()
+        limit = 16 * 1024
+        for row in rows:
+            nested = Path(row["runtime_root"]) / "lib"
+            nested.mkdir()
+            (nested / "data").write_bytes(b"x" * (limit // 2))
+        with mock.patch.object(uninstall.manager, "_assert_replaceable_provider_target"), \
+                mock.patch.object(uninstall.manager, "MAX_ARCHIVE_BYTES", limit):
+            with self.assertRaises(uninstall.manager.ProviderError):
+                uninstall.manager._tree_cleanup_identity(managed)
+            preview = self.execute(dry_run=True)
+            self.assertEqual(preview["status"], "pass", preview)
+            self.assertTrue(managed.exists())
+            self.assertNotIn("provider_roots", preview["items"][0])
+            result = self.execute()
+        self.assertEqual(result["items"][0]["status"], "removed", result)
+        self.assertFalse(managed.exists())
+
+    def test_provider_entry_count_remains_global(self):
+        managed, _ = self.modern_payloads()
+        count = sum(1 for _ in managed.rglob("*"))
+        with mock.patch.object(uninstall.manager, "_assert_replaceable_provider_target"), \
+                mock.patch.object(uninstall.manager, "MAX_ARCHIVE_FILES", count - 1):
+            result = self.execute()
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertTrue(managed.exists())
+
+    def test_provider_budget_still_blocks_oversize_subtrees_before_any_removal(self):
+        skill = self.skill()
+        managed, rows = self.modern_payloads(old_layout=True)
+        limit = 16 * 1024
+        payload = Path(rows[0]["runtime_root"])
+        (payload / "lib").mkdir()
+        for path in (payload / "lib/data", managed / "cleanup-intent.json", skill / "data.txt"):
+            with self.subTest(path=path), mock.patch.object(uninstall.manager, "_assert_replaceable_provider_target"), \
+                    mock.patch.object(uninstall.manager, "MAX_ARCHIVE_BYTES", limit):
+                # Siblings count together even when no individual file exceeds the limit.
+                path.write_bytes(b"x" * limit)
+                result = self.execute()
+                self.assertEqual(result["status"], "blocked", result)
+                self.assertTrue(skill.exists())
+                self.assertTrue(managed.exists())
+                path.unlink()
+
     def test_modern_unknown_aggregate_children_preserve_entire_batch(self):
         old = self.skill()
         managed, _rows = self.modern_payloads()

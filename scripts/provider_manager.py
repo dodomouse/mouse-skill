@@ -1465,16 +1465,20 @@ def _tree_identity(root: Path) -> dict[str, Any]:
     return {"file_count": len(rows), "total_bytes": total, "manifest_digest": _canonical_digest(rows)}
 
 
-def _tree_cleanup_identity(root: Path) -> dict[str, Any]:
-    """Capture a complete tree manifest before it becomes cleanup-authoritative."""
+def _tree_cleanup_identity(root: Path, *, provider_roots: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """Capture one exact manifest, budgeting validated provider payloads separately."""
 
     if _is_indirect(root) or not root.is_dir():
         raise ProviderError(f"cleanup identity root is missing or indirect: {root}")
     root_metadata = root.lstat()
     rows: list[dict[str, Any]] = []
     total = 0
+    # Only uninstall supplies verified runtime roots. All other files (including
+    # metadata and old transactions) share the original single-tree byte limit.
+    bytes_by_root = dict.fromkeys((root, *provider_roots), 0)
     for current_raw, directories, files in os.walk(root, topdown=True, followlinks=False):
         current = Path(current_raw)
+        owner = next((p for p in provider_roots if current.is_relative_to(p)), root)
         directories.sort()
         for name in directories:
             child = current / name
@@ -1495,6 +1499,7 @@ def _tree_cleanup_identity(root: Path) -> dict[str, Any]:
             digest = str(cleanup_row["sha256"])
             size = int(cleanup_row["bytes"])
             total += size
+            bytes_by_root[owner] += size
             rows.append({
                 "path": child.relative_to(root).as_posix(),
                 "kind": "file",
@@ -1503,7 +1508,7 @@ def _tree_cleanup_identity(root: Path) -> dict[str, Any]:
                 "device": int(cleanup_row["device"]),
                 "inode": int(cleanup_row["inode"]),
             })
-        if len(rows) > MAX_ARCHIVE_FILES or total > MAX_ARCHIVE_BYTES:
+        if len(rows) > MAX_ARCHIVE_FILES or bytes_by_root[owner] > MAX_ARCHIVE_BYTES:
             raise ProviderError("cleanup identity exceeds structural limits")
     rows.sort(key=lambda row: (str(row["path"]), str(row["kind"])))
     return {

@@ -167,13 +167,14 @@ def _rolled_back_transaction(managed: Path, transaction: Path) -> set[str]:
     return {transaction.name, receipt_name}
 
 
-def _validate_managed(managed: Path) -> str:
+def _validate_managed(managed: Path) -> tuple[str, tuple[Path, ...]]:
     _plain_ancestry(managed)
     if not managed.is_dir():
         raise ValueError("私有 Provider 根不是直接目录")
     if _exists(managed / manager.INSTALL_LOCK):
         raise ValueError("存在 Provider 安装锁；保留现场，不执行恢复")
     allowed: set[str] = set()
+    provider_roots: list[Path] = []
     if _exists(managed / manager.RUNTIME_MANIFEST):
         runtime = _json(managed / manager.RUNTIME_MANIFEST)
         receipt = _json(managed / manager.INSTALL_RECEIPT)
@@ -211,6 +212,7 @@ def _validate_managed(managed: Path) -> str:
             if not target.is_dir() or manager._is_indirect(target):
                 raise ValueError("Provider 载荷缺失或不是直接目录")
             manager._assert_replaceable_provider_target(managed.parent, row["id"], target)
+            provider_roots.append(target)
             allowed.add(relative.parts[0])
             for depth in range(1, len(relative.parts)):
                 parent = managed.joinpath(*relative.parts[:depth])
@@ -239,7 +241,7 @@ def _validate_managed(managed: Path) -> str:
     unknown = {path.name for path in managed.iterdir()} - allowed
     if unknown:
         raise ValueError(f"私有目录存在未确认内容，全部保留：{sorted(unknown)}")
-    return reason
+    return reason, tuple(provider_roots)
 
 
 def _validate_cli(path: Path) -> str:
@@ -249,9 +251,18 @@ def _validate_cli(path: Path) -> str:
     return "CLI-Anything 固定来源回执与实际文件已核对"
 
 
-
-
-def _candidate(path: Path, component: str, reason: str) -> dict[str, Any]:
+def _candidate(path: Path, component: str) -> dict[str, Any]:
+    provider_roots: tuple[Path, ...] = ()
+    if component == "managed-providers":
+        reason, provider_roots = _validate_managed(path)
+    elif component == "skill":
+        reason = _skill_reason(path)
+    elif component == "diagram-design":
+        reason = _validate_diagram_design(path)
+    elif component == "cli-anything":
+        reason = _validate_cli(path)
+    else:
+        raise ValueError(f"未知卸载项目：{component}")
     _plain_ancestry(path.parent)
     if manager._is_indirect(path):
         if component != "skill":
@@ -262,14 +273,15 @@ def _candidate(path: Path, component: str, reason: str) -> dict[str, Any]:
                 "link_target": os.readlink(path),
                 "directory_link": bool(getattr(metadata, "st_file_attributes", 0) & 0x10)}
     return {"path": str(path), "component": component, "status": "planned",
-            "reason": reason, "kind": "directory", "manifest": manager._tree_cleanup_identity(path)}
+            "reason": reason, "kind": "directory", "provider_roots": [str(p) for p in provider_roots],
+            "manifest": manager._tree_cleanup_identity(path, provider_roots=provider_roots)}
 
 
-def _add(rows: list[dict[str, Any]], path: Path, component: str, validator: Any) -> None:
+def _add(rows: list[dict[str, Any]], path: Path, component: str) -> None:
     if not _exists(path):
         return
     try:
-        rows.append(_candidate(path, component, validator()))
+        rows.append(_candidate(path, component))
     except (OSError, ValueError, manager.ProviderError) as exc:
         rows.append({"path": str(path), "component": component, "status": "blocked", "reason": str(exc)})
 
@@ -304,11 +316,11 @@ def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
             continue
         for path in sorted(root.iterdir()):
             if path.name.startswith("wuyong-"):
-                _add(rows, path, "skill", lambda p=path: _skill_reason(p))
+                _add(rows, path, "skill")
         managed = root / manager.MANAGED_DIRECTORY
-        _add(rows, managed, "managed-providers", lambda p=managed: _validate_managed(p))
+        _add(rows, managed, "managed-providers")
         design = root / ".wuyong-diagram-design"
-        _add(rows, design, "diagram-design", lambda p=design: _validate_diagram_design(p))
+        _add(rows, design, "diagram-design")
     # Legacy dependencies have a separate canonical root, never a PATH-derived root.
     shared_reason = ""
     if roots and not target_root:
@@ -338,7 +350,7 @@ def build_plan(scope: str, target_root: str | None) -> dict[str, Any]:
             rows.append({"path": str(cli), "component": "cli-anything", "status": "retained",
                          "reason": "独立 CLI-Anything 没有本工程归属回执；保留整个目录"})
         else:
-            _add(rows, cli, "cli-anything", lambda: _validate_cli(cli))
+            _add(rows, cli, "cli-anything")
     return {"schema_version": "wuyong-uninstall/v1", "scope": scope,
             "roots": [str(p) for p in roots], "items": rows,
             "guidance": "repo 范围不安装或卸载全局技能；请选择 user、codex-home、claude-home、gemini-home 或显式根" if not roots else ""}
@@ -352,7 +364,7 @@ def _check_candidate(row: dict[str, Any]) -> None:
         if (not manager._is_indirect(path) or [metadata.st_dev, metadata.st_ino] != row["identity"]
                 or os.readlink(path) != row["link_target"]):
             raise ValueError("技能链接身份在删除前改变；保留")
-    elif manager._tree_cleanup_identity(path) != row["manifest"]:
+    elif manager._tree_cleanup_identity(path, provider_roots=tuple(map(Path, row["provider_roots"]))) != row["manifest"]:
         raise ValueError("目录内容或文件身份在删除前改变；保留")
 
 
@@ -387,7 +399,7 @@ def execute_plan(plan: dict[str, Any], *, dry_run: bool = False) -> dict[str, An
                 row.update(status="retained", reason="其他目标核对或删除失败，本项保留")
     return {**{k: v for k, v in plan.items() if k != "items"}, "dry_run": dry_run,
             "status": "blocked" if blocked else "pass", "exit_code": 1 if blocked else 0,
-            "items": [{k: v for k, v in row.items() if k not in {"manifest", "identity", "link_target", "directory_link"}} for row in rows]}
+            "items": [{k: v for k, v in row.items() if k not in {"manifest", "provider_roots", "identity", "link_target", "directory_link"}} for row in rows]}
 
 
 def main(argv: list[str] | None = None) -> int:

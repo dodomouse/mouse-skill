@@ -662,6 +662,10 @@ environment-cache candidate、no-op/native overlap 与 unmeasured behavior delta
 不带 `--target-root` 时，`--scope repo` 只提供使用说明；显式目标根优先于单根 scope，不能与 all 合用。卸载不跟随技能末端链接，不删除源码、其他技能或共享
 运行时；活动安装和无法确认归属的对象保留并报告。卸载入口不调用故障恢复或创建恢复状态。
 
+卸载 `.wuyong-third-party` 时，`_validate_managed` 先核实每个工具的安装回执和实际目录。
+生成计划和删除前复核都按相同的目录分别计算大小，每个工具上限为 1 GiB，其余文件合计上限为 1 GiB。
+整棵目录仍共用一份清单，最多 50,000 项。删除时逐项核对文件身份和摘要。
+
 ```text
 provider-catalog.json + provider-lock.json + compatibility-matrix.json -> Provider installer inputs
 wuyong-skill-versions.md -> 13 个 public/installable Skill installer inputs
