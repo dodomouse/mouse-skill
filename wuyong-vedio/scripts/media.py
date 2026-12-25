@@ -260,8 +260,23 @@ def main():
     ap_cmd.add_argument("spec", type=Path)
     ap_cmd.add_argument("out_dir", type=Path)
     ap_cmd.add_argument("--base-assets", type=Path)
+    ap_cmd.add_argument("--reuse-from", type=Path)
     ap_cmd.add_argument("--port", type=int, default=3900)
     ap_cmd.add_argument("--no-auto-serve", action="store_true")
+
+    wb_cmd = sub.add_parser("workbench")
+    wb_cmd.add_argument("spec", type=Path)
+    wb_cmd.add_argument("out_dir", type=Path)
+    wb_cmd.add_argument("--base-assets", type=Path)
+
+    rb_cmd = sub.add_parser("reburn-captions")
+    rb_cmd.add_argument("delivery_dir", type=Path)
+    rb_cmd.add_argument("out_dir", type=Path)
+    rb_cmd.add_argument("--timeline", type=Path, default=None)
+    rb_cmd.add_argument("--captions", type=Path, default=None)
+    rb_cmd.add_argument("--lang", choices=("both", "zh", "en"), default="both")
+    rb_cmd.add_argument("--caption-preset", choices=("clean_sans", "cinema", "warm_gold", "tech_cyan"),
+                        default=None)
 
     sfx_cmd = sub.add_parser("synthesize-sfx")
     sfx_cmd.add_argument("preset", choices=SFX_CHOICES)
@@ -324,6 +339,8 @@ def main():
             command.add_argument("--narration-words", type=Path)
         if action == "compose":
             command.add_argument("--caption-style", choices=("srt", "ass_karaoke"), default="srt")
+            command.add_argument("--caption-preset",
+                                 choices=("clean_sans", "cinema", "warm_gold", "tech_cyan"), default=None)
     args = parser.parse_args()
 
     if args.action == "doctor":
@@ -372,9 +389,31 @@ def main():
         result = autopilot.run_autopilot(
             args.spec, args.out_dir, base_assets=args.base_assets,
             port=args.port, auto_serve=not args.no_auto_serve,
+            reuse_from=args.reuse_from,
         )
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
         if result.get("status") in ("partial", "needs_rewrite", "blocked", "failed", "fail", "error"):
+            raise SystemExit(2)
+        return
+
+    if args.action == "workbench":
+        import workbench
+        configure()
+        result = workbench.export_workbench(args.spec, args.out_dir, base_assets=args.base_assets)
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        if result.get("status") in ("partial", "blocked", "failed", "fail", "error"):
+            raise SystemExit(2)
+        return
+
+    if args.action == "reburn-captions":
+        import captions
+        configure()
+        result = captions.reburn_captions(
+            args.delivery_dir, args.out_dir, timeline_path=args.timeline,
+            captions_patch=args.captions, lang=args.lang, caption_preset=args.caption_preset,
+        )
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        if result.get("status") in ("partial", "blocked", "failed", "fail", "error"):
             raise SystemExit(2)
         return
 
@@ -425,7 +464,10 @@ def main():
         else:
             import compose
             if args.action == "compose":
-                receipt = compose.compose(args.timeline, args.out_dir, caption_style=args.caption_style)
+                kwargs = dict(caption_style=args.caption_style)
+                if args.caption_preset is not None:
+                    kwargs["caption_preset"] = args.caption_preset
+                receipt = compose.compose(args.timeline, args.out_dir, **kwargs)
             else:
                 receipt = compose.verify(args.timeline, args.video, args.out_dir)
         print(json.dumps(receipt, ensure_ascii=False, allow_nan=False))

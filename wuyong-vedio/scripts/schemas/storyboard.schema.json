@@ -278,6 +278,76 @@
         "ass_karaoke"
       ]
     },
+    "caption_preset": {
+      "enum": [
+        "clean_sans",
+        "cinema",
+        "warm_gold",
+        "tech_cyan"
+      ]
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "hard_cut",
+            "soft_dip"
+          ]
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 30,
+          "default": 6
+        }
+      }
+    },
+    "bgm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -36,
+          "maximum": 0,
+          "default": -18
+        },
+        "duck_db": {
+          "type": "number",
+          "minimum": -36,
+          "maximum": 0,
+          "default": -10
+        },
+        "fade_in_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15000,
+          "default": 800
+        },
+        "fade_out_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15000,
+          "default": 1500
+        },
+        "loop": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "sfx": {
       "type": "array",
       "maxItems": 200,

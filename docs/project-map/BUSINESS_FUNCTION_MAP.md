@@ -39,7 +39,7 @@ archive 冒充跨会话恢复、公开 route 菜单、未经核验的自动知�
 | `F08` | 对实际差异、全量代码或指定故障线索执行可核对范围、覆盖率和验证状态的代码审查 | `wuyong-code-review` | 显式调用或明确审查意图；归一化到同一 Wizard 生命周期 |
 | `F10` | 用简明技术中文撰写／改写技术说明、操作步骤和接口文档，检查受控词汇与句法 | `wuyong-simplified-technical-chinese` | 显式调用或中文技术文稿写作意图；普通聊天不自动触发 |
 | `F11` | 中英文文稿去 AI 味改写、逐条标注、两遍审读及 Lieflat 前后检测与报告 | `wuyong-less-ai-tone` | 显式调用或文稿自然表达／去 AI 味意图 |
-| `F13` | 一句话生成程序化动画与配音视频（autopilot），检索公开素材和 Poly Haven 资产、登记宿主图片和署名，可选 Blender 三维或外置插件镜头，多镜头混剪、采样级音效、中英双语字幕、响度质检与影片分析 | `wuyong-vedio` | 制作或拆解影片 |
+| `F13` | 一句话生成横竖屏程序化动画与配音视频（autopilot 单镜增量复用与外部片段混排）、离线分镜工作台（workbench）、双母带零重混音字幕重烧（reburn-captions）、三轨配乐自动闪避、公开素材/Poly Haven 检索、可选 Blender/插件镜头、响度质检与影片分析 | `wuyong-vedio` | 制作或拆解影片 |
 | `F14` | 本地 VoiceStudio 自动启停与音色预检、逐句合成 WAV、一键词级对齐、标记超时旁白与本地转写 | `wuyong-voice` | 语音合成、视频配音或音频转写 |
 | `F12` | 通过真实宿主或已授权后端生成与编辑栅格图片，校验实际产物文件、尺寸与透明度 | `wuyong-image` | 显式调用或明确栅格图片生成／编辑意图 |
 | `F06` | 运行可恢复的 Managed Workflow | `wuyong-workflow-runtime` | admission 后 |

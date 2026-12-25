@@ -33,8 +33,10 @@ python3 "$A" batch jobs.json speech
 # 可选：一键生成保留原稿标点的逐词时码清单 words/words.json
 python3 "$A" align-takes speech/takes.json words --engine mlx-whisper --language zh
 python3 "$V" plan storyboard.json assets.json speech/takes.json timeline.json --narration-words words/words.json
-python3 "$V" compose timeline.json delivery --caption-style srt
+python3 "$V" compose timeline.json delivery --caption-style srt --caption-preset clean_sans
 python3 "$V" verify timeline.json delivery/film.mp4 review
+# 基于 delivery/film_clean.mp4 零重混音（-c:a copy）重烧单语/双语字幕或切换预设：
+python3 "$V" reburn-captions delivery delivery_warm --lang both --caption-preset warm_gold
 # 可选：按平台响度标准（如 -16 LUFS）导出两遍 loudnorm 标准化派生成片
 python3 "$V" loudnorm delivery/film.mp4 delivery/film-16lufs.mp4 --target-i -16.0
 ```

@@ -1,5 +1,6 @@
 """Deterministic local narration mix, picture assembly and delivery checks."""
 from array import array
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -10,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+import bgm
+import captions
 import qc
 import timeline
 
@@ -66,12 +69,14 @@ def _narration(plan):
 
 
 def _mix(plan, speech):
-    base = _background(plan, speech)
-    if not plan.get("sfx"):
-        return base
-    # Accumulate before limiting so overlapping effects are order independent.
-    track = array("i", base)
-    for fx in plan["sfx"]:
+    # Keep all three layers wide until the final limiter.
+    track = _background(plan, speech)
+    bed = bgm.render_bgm_track(plan)
+    if bed is not None:
+        for i, sample in enumerate(bed):
+            track[i] += sample
+        del bed
+    for fx in plan.get("sfx", []):
         start, end = fx["start_sample"], fx["end_sample"]
         if not 0 <= start < end <= len(track) or timeline.sha256(fx["path"]) != fx["sha256"]:
             raise ValueError("Stale or out-of-bounds sound effect")
@@ -100,7 +105,7 @@ def _background(plan, speech):
     source = plan["source"]
     n = len(speech)
     if not source or not source["has_audio"]:
-        return array("h", (round(0.8 * s) for s in speech))
+        return array("i", (round(0.8 * s) for s in speech))
 
     original = _pcm(source["path"], VIDEO_FORMATS, n, source["audio_offset_us"])
     if not original:
@@ -110,7 +115,7 @@ def _background(plan, speech):
     # A 100 ms linear attack precedes each line. Never pump up to full gain
     # between two contiguous lines. Reserve headroom even for full-scale inputs.
     duck = 10 ** (plan["mix"]["duck_db"] / 20)
-    result = array("h", (round(0.8 * s) for s in original[:n]))
+    result = array("i", (round(0.8 * s) for s in original[:n]))
     previous_end = 0
     scenes = plan["scenes"]
     for i, scene in enumerate(scenes):
@@ -122,7 +127,7 @@ def _background(plan, speech):
             distance = max(start - j, j - end, 0)
             gain = duck + (1 - duck) * distance / RAMP
             value = round(0.8 * (speech[j] + gain * original[j]))
-            result[j] = min(31000, max(-31000, value))
+            result[j] = value
         previous_end = end
     return result
 
@@ -194,12 +199,11 @@ def _chinese_font():
     return None
 
 
-def _subtitle_filter(multiline=False):
+def _subtitle_filter(plan, preset):
     name = _chinese_font()
     if name:
-        size, margin = (11, 10) if multiline else (14, 14)
-        return (f"subtitles=captions.srt:force_style='FontName={name},FontSize={size},"
-                f"OutlineColour=&H80100C06,Outline=1.2,Shadow=0.5,MarginV={margin},WrapStyle=2'")
+        multiline = any("\n" in _srt_text(c["text"]) for c in plan["cues"])
+        return captions.subtitle_filter(plan["canvas"], name, preset, multiline)
     return None
 
 
@@ -208,17 +212,19 @@ def _ass_time(cs):
     return f"{minutes//60}:{minutes%60:02}:{rest//100:02}.{rest%100:02}"
 
 
-def _karaoke(plan, font):
+def _karaoke(plan, font, preset="clean_sans"):
     """Use absolute centisecond boundaries. Only the active token changes color."""
     grid = round(720 * plan["canvas"]["width"] / plan["canvas"]["height"])
+    color = captions.COLORS[preset]
+    margin = 104 if grid < 720 else 42
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {grid}", "PlayResY: 720",
         "[V4+ Styles]",
         "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,"
         "Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,"
         "Alignment,MarginL,MarginR,MarginV,Encoding",
-        f"Style: Default,{font},{max(12,min(36,grid//16))},&H00FFFFFF,&H00FFFFFF,&H00161107,&H80161107,"
-        "-1,0,0,0,100,100,0,0,1,2,1,2,20,20,42,1",
+        f"Style: Default,{font},{max(12,min(36,grid//16))},&H00{color},&H00FFFFFF,&H00161107,&H80161107,"
+        f"-1,0,0,0,100,100,0,0,1,2,1,2,20,20,{margin},1",
         "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
     ]
     def emit(start, end, text):
@@ -363,32 +369,71 @@ def _shots(plan, folder, inputs, filters):
             else:
                 raise ValueError("Unsupported shot type")
             chain += f",loop=loop={frames-1}:size=1:start=0"
+        transition = plan.get("transition", {})
+        if transition.get("kind") == "soft_dip":
+            dip = min(transition["frames"], max(0, frames // 3))
+            if dip:
+                chain += f",fade=t=in:s=0:n={dip},fade=t=out:s={frames-dip}:n={dip}"
         filters.append(f"{chain},setsar=1,format=yuv420p,settb=1/({fps}),setpts=N[s{i}]")
     join = "".join(f"[s{i}]" for i in range(len(plan["scenes"])))
     filters.append(f"{join}concat=n={len(plan['scenes'])}:v=1:a=0,settb=1/({fps}),setpts=N[base]")
     return count, fps
 
 
-def _render(plan, folder, subtitle):
+def _clock(plan):
+    if not plan["source"]:
+        return ["-r", "{num}/{den}".format(**plan["fps"])]
+    # Preserve the last packet duration as well as every presentation timestamp.
+    tail = rf"setts=duration=if(eq(N\,{plan['total_frames']-1})\,{plan['duration_us']}-PTS\,DURATION)"
+    return ["-bsf:v", tail, "-fps_mode", "passthrough", "-enc_time_base:v", "1:1000000",
+            "-video_track_timescale", "1000000"]
+
+
+def _render(plan, folder):
     inputs, filters = [], []
     if plan["source"]:
         inputs = _input(plan["source"]["path"], VIDEO_FORMATS)
         filters.append("[0:v:0]setpts=PTS-STARTPTS[base]")
-        # Passthrough preserves VFR timestamps but the muxer can repeat the
-        # penultimate interval. End the last packet at the measured boundary.
-        tail = rf"setts=duration=if(eq(N\,{plan['total_frames']-1})\,{plan['duration_us']}-PTS\,DURATION)"
-        clock = ["-bsf:v", tail, "-fps_mode", "passthrough", "-enc_time_base:v", "1:1000000",
-                 "-video_track_timescale", "1000000"]
         count = 1
     else:
-        count, fps = _shots(plan, folder, inputs, filters)
-        clock = ["-r", fps]
-    filters.append("[base]" + (subtitle or "null") + "[film]")
+        count, _ = _shots(plan, folder, inputs, filters)
     _ffmpeg(*inputs, "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "mix.pcm",
             "-filter_complex_threads", "2", "-filter_complex", ";".join(filters),
-            "-map", "[film]", "-map", f"{count}:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
-            *clock, "-c:v", "libx264", "-threads", "2", "-bf", "0", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "film.mp4", cwd=folder)
+            "-map", "[base]", "-map", f"{count}:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
+            *_clock(plan), "-c:v", "libx264", "-preset", "fast", "-crf", "14",
+            "-threads", "2", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "film_clean.mp4", cwd=folder)
+
+
+def _burn(plan, folder, subtitle):
+    clean, film = folder / "film_clean.mp4", folder / "film.mp4"
+    clean_pts = _check_video(plan, clean, _streams(clean)[0])
+    if not subtitle:
+        os.link(clean, film)
+        return
+    _ffmpeg(*_input(clean, "mov"), "-map", "0:v:0", "-map", "0:a:0", "-vf", subtitle,
+            "-map_metadata", "-1", "-map_chapters", "-1", *_clock(plan), "-c:v", "libx264",
+            "-preset", "fast", "-crf", "17", "-threads", "2", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-c:a", "copy", "-movflags", "+faststart", "film.mp4", cwd=folder)
+    if _check_video(plan, film, _streams(film)[0]) != clean_pts:
+        raise ValueError("Caption burn changed presentation timestamps")
+    if captions._audio_packets(clean) != captions._audio_packets(film):
+        raise ValueError("Caption burn changed the audio packets")
+
+
+@contextmanager
+def _delivery(target):
+    """Publish a complete set of sidecars and masters in a single directory rename."""
+    if target.exists():
+        raise FileExistsError(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        folder = Path(temp) / "delivery"
+        folder.mkdir()
+        yield folder
+        if timeline.safe_path(target).exists():
+            raise FileExistsError(target)
+        folder.rename(target)
 
 
 def _write(path, data):
@@ -400,34 +445,36 @@ def _json(path, data):
     _write(path, (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
 
 
-def compose(timeline_path, out_dir, *, caption_style="srt"):
+def compose(timeline_path, out_dir, *, caption_style="srt", caption_preset=None):
     plan = timeline.revalidate(timeline_path)
+    preset = captions.resolve_preset(caption_preset, plan)
     if caption_style not in ("srt", "ass_karaoke"):
         raise ValueError("Unknown caption style")
     karaoke = "ass_karaoke" in (caption_style, plan.get("caption_style"))
     target = timeline.safe_path(out_dir)
-    target.mkdir(parents=True, exist_ok=False)
-    with tempfile.TemporaryDirectory(dir=target) as temp:
-        folder = Path(temp)
+    with _delivery(target) as folder:
         _write(folder / "captions.srt", _srt(plan))
         mix = _mix(plan, _narration(plan))
         if sys.byteorder != "little":
             mix.byteswap()
-        _write(folder / "mix.pcm", mix.tobytes())
-        multiline = any("\n" in _srt_text(c["text"]) for c in plan["cues"])
-        subtitle = _subtitle_filter(multiline) if multiline else _subtitle_filter()
-        names = ["film.mp4", "captions.srt"]
+        work = folder.parent
+        _write(work / "mix.pcm", mix.tobytes())
+        _render(plan, work)
+        clean = folder / "film_clean.mp4"
+        (work / clean.name).rename(clean)
+        subtitle = _subtitle_filter(plan, preset)
         ass = None
         if karaoke and subtitle and any(c.get("words") for c in plan["cues"]):
             font = _chinese_font()
-            ass = _karaoke(plan, font)
+            ass = _karaoke(plan, font, preset)
             _write(folder / "captions.ass", ass)
-            names.append("captions.ass")
             subtitle = "subtitles=captions.ass"
-        _render(plan, folder, subtitle)
+        _burn(plan, folder, subtitle)
         film = folder / "film.mp4"
-        _check_video(plan, film, _streams(film)[0])
         report = {"schema_version": 1, "status": "ok" if subtitle else "partial",
+                  "clean_video": str(target / clean.name), "clean_sha256": timeline.sha256(clean),
+                  "caption_preset": preset,
+                  "timeline_path": timeline.safe_path(timeline_path).relative_to(Path.cwd()).as_posix(),
                   "video": str(target / "film.mp4"), "srt": str(target / "captions.srt"),
                   "sha256": timeline.sha256(film), "burned": bool(subtitle),
                   "timeline_sha256": timeline.sha256(timeline_path),
@@ -437,9 +484,7 @@ def compose(timeline_path, out_dir, *, caption_style="srt"):
                           ass_sha256=timeline.sha256(folder / "captions.ass"), font=font)
         elif karaoke and subtitle:
             report.update(caption_style="srt", status="partial", reason="No aligned narration words")
-        for name in names:
-            os.link(folder / name, target / name)
-        _json(target / "receipt.json", report)
+        _json(folder / "receipt.json", report)
         return report
 
 
@@ -570,12 +615,14 @@ def verify(timeline_path, video_path, out_dir):
                 or receipt.get("timeline_sha256") != timeline.sha256(timeline_path)):
             raise ValueError("Film or timeline digest differs from composition receipt")
         burned = receipt.get("burned") is True
+        if "clean_sha256" in receipt or "clean_video" in receipt:
+            captions.check_clean(file.parent, receipt)
         if receipt.get("caption_style") == "ass_karaoke":
             path = file.with_name("captions.ass")
             font = receipt.get("font")
             if (not isinstance(font, str) or not re.fullmatch(r"[A-Za-z ]{1,64}", font)
                     or receipt.get("ass_sha256") != timeline.sha256(path)
-                    or _sidecar(path) != _karaoke(plan, font)):
+                    or _sidecar(path) != _karaoke(plan, font, captions.resolve_preset(None, receipt))):
                 raise ValueError("Unexpected ASS subtitle content or timestamps")
 
     stills = []

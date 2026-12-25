@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-12-25T09:15:50Z",
+  "generated_at": "2026-12-25T10:11:36Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -1321,11 +1321,11 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 21,
-        "conditional_bytes": 23223,
-        "conditional_reference_bytes": 23223,
+        "conditional_bytes": 24801,
+        "conditional_reference_bytes": 24801,
         "conditional_reference_count": 6,
-        "conditional_reference_tokens_estimate": 3587,
-        "conditional_tokens_estimate": 3587,
+        "conditional_reference_tokens_estimate": 3857,
+        "conditional_tokens_estimate": 3857,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
@@ -1373,10 +1373,10 @@
       "risk_level": "high",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:2cdbc2555d306946a4336ede3928d260a957601c73e1ee193af36ad3d8ec546e",
+      "source_hash": "sha256:f41ba18d3422c2560e77f9e94591be25220322eace7d3ba6d72e823935399426",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "0.3.0",
+      "version": "0.4.0",
       "wizard_branches": []
     },
     {

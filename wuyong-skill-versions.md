@@ -76,8 +76,8 @@
     {
       "name": "wuyong-vedio",
       "path": "wuyong-vedio",
-      "version": "0.3.0",
-      "description": "分析影片、按旁白或原片时间轴合成带字幕与采样级音效的视频，支持 FFmpeg 混音质检、HyperFrames/Remotion 渲染及受控外置镜头插件。"
+      "version": "0.4.0",
+      "description": "一句话生成程序化动画与配音片、导出离线分镜工作台、双母带秒级重烧字幕与三轨配乐混音，支持影片分析、HyperFrames/Remotion 渲染及受控外置镜头插件。"
     },
     {
       "name": "wuyong-voice",

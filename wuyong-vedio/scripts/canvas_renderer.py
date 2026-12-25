@@ -1,6 +1,6 @@
 """Render a trusted offline canvas composition using a disposable browser profile."""
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from fractions import Fraction
 import hashlib
 from http.client import HTTPConnection
@@ -17,6 +17,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+import shot_cache
 import timeline
 
 
@@ -51,17 +52,25 @@ def validate_spec(spec):
     if type(spec["schema_version"]) is not int or len(timeline._encode(spec)) > 8*1024*1024:
         raise ValueError("Invalid autopilot document")
     scenes = timeline._by_id(spec["scenes"])
-    if any(len(key) > 59 for key in scenes):
+    if any(len(key) > 59 and s["visual"]["kind"] != "external_clip" for key, s in scenes.items()):
         raise ValueError("Scene id exceeds 59 characters after reserving the anim_ asset prefix")
+    cover = spec.get("cover", {})
+    if "scene_id" in cover and cover["scene_id"] not in scenes:
+        raise ValueError("Unknown cover scene_id")
+    entities = timeline._by_id(spec.get("entity_bible", []))
     canvas = spec.get("canvas", {})
     fps = spec.get("fps", {"num": 30, "den": 1})
     if (any(type(v) is not int for v in (*canvas.values(), *fps.values()))
             or not 1 <= Fraction(fps["num"], fps["den"]) <= 120):
         raise ValueError("Expected integer dimensions and 1–120 fps")
     for scene in scenes.values():
+        if any(key not in entities for key in scene.get("entity_ids", [])):
+            raise ValueError("Unknown scene entity id")
         if type(scene.get("pause_ms", 0)) is not int:
             raise ValueError("Invalid pause_ms")
         v = scene["visual"]
+        if type(v.get("clip_in_us", 0)) is not int:
+            raise ValueError("Invalid clip_in_us")
         if v["kind"] == "flow_diagram":
             nodes = timeline._by_id(v["nodes"])
             for edge in v.get("edges", []):
@@ -136,6 +145,16 @@ def preview_html(spec, frame_counts, *, base_assets=None):
     return _preview(spec, frame_counts, _base_ledger(base_assets))
 
 
+def _settings(spec):
+    return dict(title=spec["title"], subtitle=spec.get("subtitle", ""),
+                fps=spec.get("fps", {"num": 30, "den": 1}),
+                canvas=spec.get("canvas", dict(width=1280, height=720)),
+                preset=spec.get("motion_preset", "explainer_geometric"),
+                accent=spec.get("brand_color", spec.get("accent", "#45E5C5")),
+                secondary=spec.get("secondary_accent", "#8FB5FF"),
+                customHaze="brand_color" in spec or "secondary_accent" in spec)
+
+
 def _preview(spec, frame_counts, assets):
     validate_spec(spec)
     fps = spec.get("fps", {"num": 30, "den": 1})
@@ -144,15 +163,10 @@ def _preview(spec, frame_counts, assets):
             or sum(frame_counts)*fps["den"] > timeline.MAX_SECONDS*fps["num"]):
         raise ValueError("Invalid frame counts or duration exceeds 600 seconds")
     # Publish only picture data. Narration text, voice and instructions stay private.
-    payload = dict(title=spec["title"], subtitle=spec.get("subtitle", ""), fps=fps,
-                   canvas=spec.get("canvas", dict(width=1280, height=720)),
-                   preset=spec.get("motion_preset", "explainer_geometric"),
-                   accent=spec.get("brand_color", spec.get("accent", "#45E5C5")),
-                   secondary=spec.get("secondary_accent", "#8FB5FF"),
-                   customHaze=bool("brand_color" in spec or "secondary_accent" in spec),
-                   counts=frame_counts,
+    payload = dict(_settings(spec), counts=frame_counts,
                    images=_product_images(spec["scenes"], assets),
-                   scenes=[scene["visual"] for scene in spec["scenes"]])
+                   scenes=[{k: v for k, v in scene["visual"].items() if k != "prompt_notes"}
+                           for scene in spec["scenes"]])
     data = json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2)
     return _HTML.replace("__CONFIG__", data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026"))
 
@@ -342,25 +356,50 @@ def _encode_shot(page, index, count, fps, path):
                 encoder.kill()
 
 
+def _external_shot(scene, count, fps, items, spans):
+    visual = scene["visual"]
+    key = visual["asset_id"]
+    item = items.get(key)
+    if not item or item["kind"] != "video" or item["rights_status"] != "verified":
+        raise ValueError(f"Missing or unverified external video: {key}")
+    offset = visual.get("clip_in_us", 0)
+    # _base_ledger already verified file digests. Probe a shared clip only once.
+    if key not in spans:
+        try:
+            spans[key] = timeline._stock_span(timeline._local(item["path"]), item["sha256"])
+        except (KeyError, StopIteration, subprocess.SubprocessError, ZeroDivisionError) as exc:
+            raise ValueError(f"Invalid external video: {key}") from exc
+    if spans[key] < Fraction(offset, timeline.US) + count / fps:
+        raise ValueError(f"External clip too short for scene {scene['id']}")
+    return dict(scene_id=scene["id"], kind="external_clip", asset_id=key, clip_in_us=offset,
+                frame_count=count, path=item["path"], sha256=item["sha256"])
+
+
 def render_animated_scenes(spec: dict, frame_counts: list[int], out_dir: Path | str, *,
-                           base_assets: Path | str | None = None) -> dict:
+                           base_assets: Path | str | None = None,
+                           reuse_from: Path | str | None = None) -> dict:
     assets = _base_ledger(base_assets)
     preview = _preview(spec, frame_counts, assets)
     folder = timeline.safe_path(out_dir)
     if folder.exists():
         raise FileExistsError(folder)
     rel = folder.relative_to(Path.cwd())
-    items = assets["items"]
-    ids = ["anim_"+scene["id"] for scene in spec["scenes"]]
-    if set(ids).intersection(timeline._by_id(items)) or len(items)+len(ids) > 200:
+    old = shot_cache.previous(reuse_from, folder)
+    items = timeline._by_id(assets["items"])
+    scenes = spec["scenes"]
+    ids = {i: "anim_" + s["id"] for i, s in enumerate(scenes) if s["visual"]["kind"] != "external_clip"}
+    if set(ids.values()).intersection(items) or len(items)+len(ids) > 200:
         raise ValueError("Duplicate animation asset id or full ledger")
-    executable = find_browser()
-    if not executable or not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")):
-        raise ValueError("Offline animation requires Chrome/Chromium/Edge and FFmpeg with FFprobe")
-    canvas = spec.get("canvas", dict(width=1280, height=720))
-    rate = spec.get("fps", dict(num=30, den=1))
+    settings = _settings(spec)
+    canvas, rate = settings["canvas"], settings["fps"]
     fps = Fraction(rate["num"], rate["den"])
-    shots = []
+    spans = {}
+    shots = {i: _external_shot(scene, frame_counts[i], fps, items, spans)
+             for i, scene in enumerate(scenes) if i not in ids}
+    executable = find_browser() if ids else None
+    if ids and (not executable or not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe"))):
+        raise ValueError("Offline animation requires Chrome/Chromium/Edge and FFmpeg with FFprobe")
+    renderer_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     folder.parent.mkdir(parents=True, exist_ok=True)
     # Stage on the same filesystem. Only the completed directory becomes visible.
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".canvas-") as tmp:
@@ -368,27 +407,49 @@ def render_animated_scenes(spec: dict, frame_counts: list[int], out_dir: Path | 
         stage.mkdir()
         html = stage / "scenes_preview.html"
         html.write_text(preview, encoding="utf-8")
-        with _browser(executable, html, canvas) as page:
-            for i, count in enumerate(frame_counts):
-                path = stage / f"shot-{i+1:04d}.mp4"
-                _encode_shot(page, i, count, fps, path)
-                digest = _verify(path, canvas, fps, count)
+        pending = {}
+        for i in ids:
+            count, visual = frame_counts[i], scenes[i]["visual"]
+            path = stage / f"shot-{i+1:04d}.mp4"
+            key = shot_cache.cache_key(settings, visual, i, len(scenes), count, items,
+                                       renderer_sha, executable)
+            cached = shot_cache.restore(old.get(i), key, path, canvas, fps, count, i, visual, _verify)
+            pending[i] = (path, key, cached)
+        # Preserve original indices even if only a single scene needs rendering.
+        misses = {i for i, (_, _, cached) in pending.items() if cached is None}
+        with (_browser(executable, html, canvas) if misses else nullcontext()) as page:
+            for i, (path, key, cached) in pending.items():
+                count, scene = frame_counts[i], scenes[i]
+                if cached is None:
+                    _encode_shot(page, i, count, fps, path)
+                    digest = _verify(path, canvas, fps, count)
+                else:
+                    digest = cached["sha256"]
                 row = dict(id=ids[i], kind="video", source="local-canvas", rights_status="verified",
                            path=(rel / path.name).as_posix(), sha256=digest)
-                items.append(row)
-                scene = spec["scenes"][i]
-                shot = dict(row, scene_id=scene["id"], frame_count=count)
+                assets["items"].append(row)
+                shot = dict(row, scene_id=scene["id"], frame_count=count, cache_key=key,
+                            reused=cached is not None,
+                            overflow_warnings=cached["overflow_warnings"] if cached else [])
                 if scene["visual"]["kind"] == "product_showcase":
-                    style = page.evaluate(f"window.__frameStyles[{i}]")
+                    style = cached["frame_style"] if cached else page.evaluate(f"window.__frameStyles[{i}]")
                     if style not in ("glass_card", "seamless_dark"):
                         raise ValueError("Missing product frame style")
                     shot.update(frame_style=style, image_asset_id=scene["visual"]["image_asset_id"])
-                shots.append(shot)
-            warnings = json.loads(page.evaluate("JSON.stringify(window.__overflowWarnings || [])"))
+                shots[i] = shot
+            if misses:
+                for warning in json.loads(page.evaluate("JSON.stringify(window.__overflowWarnings || [])")):
+                    if warning["scene_index"] in misses:
+                        shots[warning["scene_index"]]["overflow_warnings"].append(warning)
+        ordered = [shots[i] for i in range(len(scenes))]
+        warnings = [w for shot in ordered for w in shot.get("overflow_warnings", [])]
+        reuse = [dict(scene_id=shot["scene_id"], kind="canvas" if i in ids else "external_clip",
+                      reused=shot.get("reused", False), cache_key=shot.get("cache_key"))
+                 for i, shot in enumerate(ordered)]
         timeline._check("assets", assets)
         timeline._write(stage / "assets.json", assets)
-        report = dict(schema_version=1, status="ok", canvas=canvas, fps=rate, shots=shots,
-                      overflow_warnings=warnings,
+        report = dict(schema_version=1, status="ok", canvas=canvas, fps=rate, shots=ordered,
+                      reuse=reuse, overflow_warnings=warnings,
                       preview=(rel / html.name).as_posix(), preview_sha256=timeline.sha256(html),
                       assets=(rel / "assets.json").as_posix(), receipt=(rel / "receipt.json").as_posix())
         timeline._write(stage / "receipt.json", report)
@@ -400,6 +461,7 @@ def render_animated_scenes(spec: dict, frame_counts: list[int], out_dir: Path | 
 
 _DRAW = r'''
 function drawVisual(v,p) {
+  const portrait=H>W;
   const tau = 2*Math.PI;
   const n2 = n => String(n).padStart(2,"0");
   const enter = (i,n,d=.32) => ease((p-.54*i/Math.max(1,n-1))/d);
@@ -429,6 +491,11 @@ function drawVisual(v,p) {
   };
   const title = () => {
     const a=ease(p/.18);
+    if(portrait){
+      box(43,150,5,39*a+1,2,accent);
+      text(v.heading,68+12*(1-a),170,40,ink,750,"left",590,sans,"heading");
+      return;
+    }
     box(72,117,5,39*a+1,2,accent);
     text(v.heading,97+18*(1-a),137,42,ink,750,"left",1090);
   };
@@ -438,9 +505,139 @@ function drawVisual(v,p) {
   };
   c.save();
   c.beginPath();
-  c.rect(68,100,1144,460);
+  if(portrait)c.rect(30,125,660,866);
+  else c.rect(68,100,1144,460);
   c.clip();
-  if(v.kind==="kinetic_hero") {
+  if(v.kind==="external_clip"){
+    const x=portrait?360:640,y=portrait?540:322;
+    glass(x-283,y-125,566,250,24,.47);
+    circle(x,y-51,31,alpha(accent,.1),accent,1.5);
+    c.beginPath();c.moveTo(x-7,y-64);c.lineTo(x+13,y-51);c.lineTo(x-7,y-38);paint(accent);
+    text("外部视频 · 预览占位",x,y+19,26,ink,620,"center",514);
+    text(v.asset_id,x,y+66,19,muted,500,"center",514,mono,"asset_id");
+  } else if(portrait && v.kind==="kinetic_hero"){
+    const cy=346;
+    glow(360,cy,211,.19);
+    c.save();c.translate(360,cy);c.rotate(.47*p);
+    for(let i=0;i<96;i++)tick(0,0,170,tau*i/96,i%8?5:15,alpha(accent,i%8?.28:.8),1.5);
+    for(let i=0;i<4;i++){
+      const r=(72+i*26)*(.83+.17*ease(p/.43)),t=i*1.76+(i%2?-1:1)*p*3;
+      circle(0,0,r,null,alpha(ink,.13));
+      c.beginPath();c.arc(0,0,r,t,t+(.62+i*.4)*ease(p/.45));paint(null,alpha(accent,.83-i*.12),3);
+      glow(r*Math.cos(t),r*Math.sin(t),20,.53);
+      circle(r*Math.cos(t),r*Math.sin(t),4,ink);
+    }
+    for(let j=0;j<8;j++)tick(0,0,7,j*tau/8, j%2?16:38,accent,3);
+    c.restore();
+    if(v.eyebrow)text(v.eyebrow,360,570,21,accent,600,"center",592,mono,"eyebrow");
+    const shine=c.createLinearGradient(58,0,662,0),k=clamp((p-.09)/.7);
+    for(const [at,color] of [[0,ink],[clamp(k-.18),ink],[k,accent],[clamp(k+.18),ink],[1,ink]])
+      shine.addColorStop(at,color);
+    text(v.headline,360,642+16*(1-ease(p/.32)),66,shine,810,"center",612,sans,"headline");
+    if(v.subheadline)wrap(v.subheadline,64,718,592,25,muted,3,"subheadline");
+    (v.badges||[]).forEach((s,i)=>{
+      const a=spring((p-.22-i*.075)/.31),x=64+(i%2)*306,y=842+Math.floor(i/2)*60+16*(1-a);
+      c.save();c.globalAlpha=clamp(a);
+      box(x,y,286,46,23,alpha(accent,.08),alpha(accent,.34));
+      circle(x+21,y+23,4,accent);
+      text(s,x+39,y+23,19,ink,550,"left",226,sans,"badges["+i+"]");c.restore();
+    });
+  } else if(portrait && v.kind==="flow_diagram"){
+    title();
+    const n=v.nodes.length,gap=Math.min(209,602/(n-1));
+    const ys=v.nodes.map((_,j)=>590+(j-(n-1)/2)*gap);
+    const occupied=[[],[]];
+    const edges=v.edges||v.nodes.slice(1).map((node,j)=>({from:v.nodes[j].id,to:node.id}));
+    // Each edge gets its own lane and label row outside the node column.
+    edges.forEach((e,i)=>{
+      const a=v.nodes.findIndex(d=>d.id===e.from),b=v.nodes.findIndex(d=>d.id===e.to);
+      if(a<0||b<0||a===b)return;
+      const k=ease((p-.04-.31*i/edges.length)/.32);
+      const direct=Math.abs(a-b)===1&&!e.label,sign=Math.sign(b-a);
+      const side=i%2?1:-1,edge=360+side*154,lane=360+side*(174+10*Math.floor(i/2));
+      const pos=t=>direct?[360,ys[a]+53*sign+(ys[b]-ys[a]-106*sign)*t]:
+        [edge+(lane-edge)*Math.min(1,8*t,8*(1-t)),ys[a]+(ys[b]-ys[a])*clamp((t-.125)/.75)];
+      for(const end of [1,k]){
+        c.beginPath();c.moveTo(...pos(0));
+        for(let j=1;j<=32;j++)c.lineTo(...pos(j*end/32));
+        paint(null,end===1&&k<1?alpha(ink,.17):accent,2);
+      }
+      if(k>.95){
+        const angle=direct?-sign*Math.PI/2:side<0?Math.PI:0;
+        for(const d of [-.5,.5])tick(...pos(1),0,angle+d,9,accent,2);
+      }
+      const t=(p*3.4+i*.37)%1;
+      if(t<k){const [x,y]=pos(t);glow(x,y,18,.7);circle(x,y,3.8,ink);}
+      if(e.label){
+        const x=360+side*235,y=(ys[a]+ys[b])/2;
+        const used=occupied[i%2];
+        const ly=[0,-44,44,-88,88].map(delta=>y+delta).find(z=>used.every(old=>Math.abs(z-old)>=40));
+        used.push(ly);
+        line(lane,y,x,ly,alpha(accent,.55));
+        box(x-77,ly-17,154,34,16,paper,alpha(accent,.35));
+        text(e.label,x,ly,17,accent,550,"center",134,sans,"edges["+i+"].label");
+      }
+    });
+    v.nodes.forEach((d,i)=>{
+      const a=enter(i,n,.29),y=ys[i],active=clamp(1-Math.abs(p*n-i-.5));
+      c.save();c.globalAlpha=.22+.78*a;
+      glass(206,y-53,308,106,17,active*(.83+.17*Math.cos(tau*p*4)));
+      text(n2(i+1),222,y,17,accent,550,"left",34,mono);
+      text(d.label,267,y-(d.detail?16:0),24,ink,680,"left",228,sans,"nodes["+i+"].label");
+      if(d.detail)text(d.detail,267,y+19,18,muted,500,"left",228,sans,"nodes["+i+"].detail");
+      c.restore();
+    });
+  } else if(portrait && v.kind==="concept_cards"){
+    title();
+    const n=v.cards.length,step=Math.min(267,742/n);
+    v.cards.forEach((d,i)=>{
+      const a=spring((p-.05-.36*i/(n-1))/.42);
+      const h=step-18,y=596+(i-(n-1)/2)*step-h/2+19*(1-a);
+      const focus=clamp(1-Math.abs(clamp((p-.12)/.8)*(n-1)-i));
+      c.save();c.globalAlpha=clamp(a);
+      glass(48,y,624,h,21,focus);
+      glow(100,y+51,55,focus*.21);
+      circle(101,y+48,24,alpha(accent,.12),alpha(accent,.42));
+      text(n2(i+1),101,y+48,17,accent,570,"center",38,mono);
+      text(d.title,148,y+47,30,ink,710,"left",d.tag?306:482,sans,"cards["+i+"].title");
+      if(d.tag)text(d.tag,646,y+47,17,accent,620,"right",175,mono,"cards["+i+"].tag");
+      wrap(d.body,80,y+86,556,21,muted,Math.floor((h-93)/29),"cards["+i+"].body");
+      c.restore();
+    });
+  } else if(portrait && v.kind==="timeline_steps"){
+    title();
+    const n=v.steps.length,gap=Math.min(222,592/(n-1)),a=ease(p/.91);
+    const top=599-gap*(n-1)/2;
+    line(84,top,84,top+gap*(n-1),alpha(ink,.2),3);
+    line(84,top,84,top+gap*(n-1)*a,accent,4);
+    v.steps.forEach((d,i)=>{
+      const t=ease((a*(n-1)-i+.28)/.37),y=top+gap*i;
+      glow(84,y,44,.29*t);circle(84,y,16,paper,alpha(accent,.3+.7*t),2);
+      circle(84,y,5+4*t,t>.3?accent:muted);
+      c.save();c.globalAlpha=.3+.7*t;
+      text(d.step||n2(i+1),135,y-40,18,accent,550,"left",513,mono,"steps["+i+"].step");
+      text(d.title,135,y-2,30,ink,700,"left",513,sans,"steps["+i+"].title");
+      if(d.detail)text(d.detail,135,y+40,20,muted,500,"left",513,sans,"steps["+i+"].detail");
+      c.restore();
+    });
+  } else if(portrait && v.kind==="metric_chart"){
+    title();
+    const n=v.metrics.length,max=Math.max(...v.metrics.map(d=>d.value)),gap=Math.min(185,727/n);
+    v.metrics.forEach((d,i)=>{
+      const t=ease((p-.31*i/(n-1))/.57),y=586+gap*(i-(n-1)/2);
+      text(d.label,63,y-22,23,ink,560,"left",302,sans,"metrics["+i+"].label");
+      const formatted=t>=.999&&d.display_value;
+      const val=formatted||(d.value*t).toLocaleString("en-US",{maximumFractionDigits:2})+(d.unit||"");
+      text(val,657,y-22,31,accent,700,"right",271,mono,"metrics["+i+"]."+(formatted?"display_value":"value"));
+      box(63,y+14,594,22,11,alpha(ink,.085));
+      const w=594*(d.value/max)*t;
+      if(w>1){
+        const g=c.createLinearGradient(63,0,657,0);
+        g.addColorStop(0,alpha(secondary,.5));g.addColorStop(1,accent);
+        box(63,y+14,w,22,Math.min(11,w/2),g);glow(63+w,y+25,28,.26);
+      }
+    });
+  } else if(v.kind==="kinetic_hero") {
     const x=983,y=323,a=ease(p/.46);
     glow(x,y,225,.19);
     c.save();
@@ -584,29 +781,31 @@ function drawVisual(v,p) {
     });
   } else if(v.kind==="code_terminal") {
     title();
-    const x=104,y=183,w=1072,h=361;
+    const [x,y,w,h]=portrait?[42,240,636,681]:[104,183,1072,361];
     box(x,y,w,h,18,"#090F19",alpha(ink,.22));
     line(x,y+50,x+w,y+50,alpha(ink,.13));
     ["#FF756F","#FFD369","#54D894"].forEach((col,i)=>circle(x+27+i*23,y+25,6,col));
-    text(v.window_title||"Terminal",640,y+25,17,muted,500,"center",760,mono);
-    const n=v.lines.length,step=Math.min(48,284/n),time=p*(n+.3);
+    text(v.window_title||"Terminal",portrait?360:640,y+25,17,muted,500,"center",portrait?389:760,mono);
+    const n=v.lines.length,step=portrait?Math.min(91,589/n):Math.min(48,284/n),time=p*(n+.3);
     v.lines.forEach((d,i)=>{
       const a=clamp(time-i);
       if(a===0) return;
       const cmd=d.kind==="cmd",chars=Array.from(d.text);
       const count=cmd?Math.floor(chars.length*clamp(a/.79)):chars.length;
-      const ty=y+80+i*step,tx=cmd?x+65:x+28;
+      const ty=y+(portrait?104:80)+i*step,tx=cmd?x+65:x+28;
       const size=Math.min(23,step*.66);
       c.save();
       c.font="500 "+size+"px "+mono;
       const full=c.measureText(d.text).width||1;
       const scale=Math.min(1,(x+w-tx-46)/full);
+      if(scale<.72)overflow(d.text,"lines["+i+"].text");
       const str=chars.slice(0,count).join("");
       const len=c.measureText(str).width*scale;
       if(cmd) text("❯",x+29,ty,size,accent,650,"left",28,mono);
       else c.globalAlpha=ease(a/.62);
       text(str,tx,ty+(cmd?0:7*(1-ease(a/.62))),size*scale,
-           d.kind==="comment"?muted:cmd?ink:accent,500,"left",w-120,mono);
+           d.kind==="comment"?muted:cmd?ink:accent,500,"left",portrait?x+w-tx-46:w-120,mono,
+           portrait?"lines["+i+"].text":undefined);
       if(cmd&&time<i+1.02&&Math.floor(p*16)%2===0)
         box(tx+len+5,ty-11,10,23,1,accent);
       c.restore();
@@ -640,20 +839,27 @@ function drawVisual(v,p) {
     recordFrameStyle(tray?"glass_card":"seamless_dark");
     const motion=v.motion||"float",ring=v.backdrop_ring||"spectrum";
     const badges=v.badges||[],tags=v.callouts||[];
-    const top=v.heading||v.subheading?179:108, bottom=badges.length?494:551;
-    const cx=640,cy=(top+bottom)/2;
-    if(v.heading) text(v.heading,74,136,41,ink,750,"left",v.subheading?615:1128);
-    if(v.subheading) text(v.subheading,v.heading?1204:76,138,22,muted,500,
-                          v.heading?"right":"left",v.heading?472:1120);
-    const scale=Math.min((tags.length?480:732)/img.naturalWidth,(bottom-top-36)/img.naturalHeight)
+    const top=portrait?(v.subheading?258:v.heading?209:138):(v.heading||v.subheading?179:108);
+    const bottom=portrait?(badges.length?842:970):(badges.length?494:551);
+    const cx=portrait?360:640,cy=(top+bottom)/2;
+    if(portrait){
+      if(v.heading)title();
+      if(v.subheading)text(v.subheading,49,222,22,muted,500,"left",614,sans,"subheading");
+    } else {
+      if(v.heading) text(v.heading,74,136,41,ink,750,"left",v.subheading?615:1128);
+      if(v.subheading) text(v.subheading,v.heading?1204:76,138,22,muted,500,
+                            v.heading?"right":"left",v.heading?472:1120);
+    }
+    const maxProductWidth=portrait?(tags.length?258:555):(tags.length?480:732);
+    const scale=Math.min(maxProductWidth/img.naturalWidth,(bottom-top-36)/img.naturalHeight)
                 *(motion==="push_in" ? .84+.16*ease(p) : .93+.07*ease(p/.32));
     const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
     const x=cx-w/2,y=cy-h/2+(motion==="float"?7*Math.sin(tau*p):0);
-    const rad=(bottom-top)*.389;
+    const rad=portrait?Math.min(249,(bottom-top)*.375):(bottom-top)*.389;
     glow(cx,cy,rad*1.55,.19);
     if(ring!=="none"){
       c.save();c.translate(cx,cy);
-      const rx=Math.max(rad*1.36,w*.54+23);
+      const rx=portrait?Math.min(254,Math.max(rad,w*.54+23)):Math.max(rad*1.36,w*.54+23);
       c.scale(rx/rad,1);
       circle(0,0,rad*.94,null,alpha(secondary,.22));
       circle(0,0,rad*1.08,null,alpha(accent,.13));
@@ -720,43 +926,50 @@ function drawVisual(v,p) {
     for(const left of [true,false]){
       const rows=tags.map((d,i)=>({d,i})).filter(({d})=>
         (d.side?d.side==="left":d.x<.5)===left).sort((a,b)=>a.d.y-b.d.y);
-      const gap=Math.min(106,(bottom-top)/Math.max(1,rows.length));
-      const anchorEdge=left?Math.max(320,Math.round(cx-w/2-58)):Math.min(960,Math.round(cx+w/2+58));
+      const gap=Math.min(portrait?167:106,(bottom-top)/Math.max(1,rows.length));
+      const anchorEdge=portrait?(left?207:513):
+        (left?Math.max(320,Math.round(cx-w/2-58)):Math.min(960,Math.round(cx+w/2+58)));
       rows.forEach(({d,i},j)=>{
         const a=ease((p-.08-i*.095)/.25),sign=left?-1:1;
         const ty=cy+gap*(j-(rows.length-1)/2),tx=anchorEdge+sign*13*(1-a);
-        const bx=left?tx-236:tx,ax=x+d.x*w,ay=y+d.y*h;
-        const knee=cx+sign*(w/2+29),tone=left?accent:secondary;
+        const tagWidth=portrait?158:236;
+        const bx=left?tx-tagWidth:tx,ax=x+d.x*w,ay=y+d.y*h;
+        const knee=cx+sign*(w/2+(portrait?16:29)),tone=left?accent:secondary;
         c.save();c.globalAlpha=a;
         line(ax,ay,knee,ty,alpha(tone,.72),1.5);
         line(knee,ty,tx,ty,alpha(tone,.72),1.5);
         circle(ax,ay,7+3*Math.sin(tau*p*3+i),alpha(tone,.16),tone,1);
         circle(ax,ay,3,ink);
-        glass(bx,ty-33,236,66,13,.3);
+        glass(bx,ty-33,tagWidth,66,13,.3);
         const hasValue=d.value!==undefined;
-        text(d.label,bx+17,ty-(hasValue?13:0),hasValue?16:21,hasValue?muted:ink,550,"left",201);
-        if(hasValue) text(String(d.value),bx+17,ty+12,22,tone,710,"left",201);
+        text(d.label,bx+17,ty-(hasValue?13:0),hasValue?16:21,hasValue?muted:ink,550,"left",
+             tagWidth-35,sans,"callouts["+i+"].label");
+        if(hasValue) text(String(d.value),bx+17,ty+12,22,tone,710,"left",tagWidth-35,sans,"callouts["+i+"].value");
         c.restore();
       });
     }
-    const bw=Math.min(216,1096/Math.max(1,badges.length)-14);
+    const bw=portrait?278:Math.min(216,1096/Math.max(1,badges.length)-14);
     badges.forEach((s,i)=>{
-      const a=ease((p-.22-i*.065)/.3),bx=cx+(i-(badges.length-1)/2)*(bw+14);
+      const a=ease((p-.22-i*.065)/.3);
+      const bx=portrait?(i===badges.length-1 && i%2===0?360:210+300*(i%2)):cx+(i-(badges.length-1)/2)*(bw+14);
+      const by=portrait?855+60*Math.floor(i/2):508;
       c.save();c.globalAlpha=a;
-      box(bx-bw/2,508+8*(1-a),bw,40,20,alpha(accent,.075),alpha(accent,.34));
-      text(s,bx,528+8*(1-a),18,ink,560,"center",bw-28);c.restore();
+      box(bx-bw/2,by+8*(1-a),bw,40,20,alpha(accent,.075),alpha(accent,.34));
+      text(s,bx,by+20+8*(1-a),18,ink,560,"center",bw-28,sans,"badges["+i+"]");c.restore();
     });
   } else if(v.kind==="acoustic_spec") {
     title();
-    if(v.subheading) text(v.subheading,96,183,20,muted,480,"left",1086);
-    const n=v.specs.length,cell=1128/n;
+    if(v.subheading) text(v.subheading,portrait?47:96,portrait?226:183,20,muted,480,"left",portrait?623:1086);
+    const n=v.specs.length,cell=portrait?636/Math.min(n,2):1128/n;
     const base=v.subheading?214:192;
     v.specs.forEach((d,i)=>{
       const t=clamp((p-.12*i/Math.max(1,n-1))/.30);
-      const a=ease(t),x=76+i*cell;
+      const a=ease(t),x=portrait?(n===3&&i===2?201:42+i%2*cell):76+i*cell;
+      const row=portrait?278+Math.floor(i/2)*163+(n<3?68:0):base;
       const pulse=t>=1?.42+.14*Math.sin(tau*p*2+i):Math.exp(-((t-.94)**2)/.002)*Math.sin(t*Math.PI)*5;
-      if(i) line(x,base+8,x,base+106,alpha(ink,.18));
-      glow(x+cell/2,base+52,100,pulse*.15);
+      if(portrait)glass(x+6,row-6,cell-12,134,18,.24+pulse*.34);
+      else if(i) line(x,base+8,x,base+106,alpha(ink,.18));
+      glow(x+cell/2,row+52,100,pulse*.15);
       const raw=String(d.value).toLowerCase().split("e");
       const prec=d.decimals??Math.min(12,Math.max(0,(raw[0].split(".")[1]||"").length-Number(raw[1]||0)));
       const value=(d.prefix||"")+(d.value*a).toFixed(prec);
@@ -768,9 +981,9 @@ function drawVisual(v,p) {
       const uw=c.measureText(d.unit).width;
       const s=Math.min(1,space/(vw+uw+11)),left=x+(cell-(vw+uw+11)*s)/2;
       if(s<.72)overflow((d.prefix||"")+d.value+d.unit,"specs["+i+"].value");
-      text(value,left,base+40,66*s,ink,720,"left",space);
-      text(d.unit,left+(vw+11)*s,base+54*s,23*s,tone,550,"left",space);
-      text(d.label,x+cell/2,base+92,19,muted,510,"center",space);
+      text(value,left,row+40,66*s,ink,720,"left",space,sans,"specs["+i+"].value");
+      text(d.unit,left+(vw+11)*s,row+(portrait?40+14*s:54*s),23*s,tone,550,"left",space,sans,"specs["+i+"].unit");
+      text(d.label,x+cell/2,row+92,19,muted,510,"center",space,sans,"specs["+i+"].label");
       c.restore();
     });
     const mode=v.visualizer||"morph_wave_to_fft";
@@ -778,7 +991,10 @@ function drawVisual(v,p) {
       .5-.5*Math.cos(Math.PI*clamp((p-.19-.32*t)/.31));
     const morph=blend(.5);
     const phase=tau*p,mid=431;
-    glass(76,base+128,1128,549-base-128,18,.13);
+    if(portrait){
+      glass(48,604,624,354,22,.17);
+      c.save();c.translate(72,756);c.scale(576/1074,1.83);c.translate(-103,-431);
+    } else glass(76,base+128,1128,549-base-128,18,.13);
     for(let i=0;i<=4;i++) line(103,mid-62+i*31,1177,mid-62+i*31,alpha(ink,.075));
     function wave(t,k){
       return Math.sin(Math.PI*t)*(.54*Math.sin(tau*t*4+phase*2+k)+
@@ -811,8 +1027,9 @@ function drawVisual(v,p) {
       line(x-8,y-4,x+8,y-4,alpha(ink,.75),1.4);
       c.restore();
     }
-    text("动态示意 · 非实测数据",104,524,15,muted,510,"left",550);
-    text(morph>.5?"1/3 OCTAVE":"DUAL WAVEFORM",1175,524,15,accent,600,"right",430,mono);
+    if(portrait)c.restore();
+    text("动态示意 · 非实测数据",portrait?74:104,portrait?923:524,15,muted,510,"left",portrait?290:550);
+    text(morph>.5?"1/3 OCTAVE":"DUAL WAVEFORM",portrait?645:1175,portrait?923:524,15,accent,600,"right",portrait?246:430,mono);
   } else if(v.kind==="timeline_steps") {
     title();
     const n=v.steps.length,w=1110/n,first=640-(n-1)*w/2;
@@ -915,23 +1132,23 @@ function circle(x,y,r,fill,stroke=null,lw=1){
 function line(x,y,u,v,color,lw=1){
   c.beginPath();c.moveTo(x,y);c.lineTo(u,v);paint(null,color,lw);
 }
-function text(str,x,y,size,color=ink,weight=600,align="left",maxWidth=1100,family=sans){
+function text(str,x,y,size,color=ink,weight=600,align="left",maxWidth=1100,family=sans,field){
   c.save();
   c.font=weight+" "+size+"px "+family;
   const width=c.measureText(str).width;
-  if(width>maxWidth/.72)overflow(str);
+  if(width>maxWidth/.72)overflow(str,field);
   if(width>maxWidth)c.font=weight+" "+size*maxWidth/width+"px "+family;
   c.textBaseline="middle";c.textAlign=align;c.fillStyle=color;
   c.fillText(str,x,y,maxWidth);
   c.restore();
 }
-function wrap(str,x,y,width,size,color,maxLines=3){
+function wrap(str,x,y,width,size,color,maxLines=3,field){
   c.save();c.font="500 "+size+"px "+sans;
   const tokens=str.match(/[A-Za-z0-9±+./–-]+|\s+|./gu)||[];
   const lines=[];let row="";
   for(const tok of tokens){
     if(!row && /^\s+$/.test(tok)) continue;
-    if(row && !/^\s+$/.test(tok) && c.measureText(row+tok).width>width) {
+    if((row||field) && !/^\s+$/.test(tok) && c.measureText(row+tok).width>width) {
       if(c.measureText(tok).width<=width){
         lines.push(row.trimEnd());row=tok;continue;
       }
@@ -945,12 +1162,12 @@ function wrap(str,x,y,width,size,color,maxLines=3){
   }
   if(row.trim()) lines.push(row.trimEnd());
   if(lines.length>maxLines){
-    overflow(str);
+    overflow(str,field);
     let last=Array.from(lines[maxLines-1]);
     while(last.length && c.measureText(last.join("")+"…").width>width) last.pop();
     lines[maxLines-1]=last.join("")+"…";
   }
-  lines.slice(0,maxLines).forEach((s,i)=>text(s,x,y+size*(.5+i*1.38),size,color,500,"left",width));
+  lines.slice(0,maxLines).forEach((s,i)=>text(s,x,y+size*(.5+i*1.38),size,color,500,"left",width,sans,field));
   c.restore();
 }
 ''' + _DRAW + r'''
@@ -963,14 +1180,30 @@ function render(i,f,n){
   const g=c.createRadialGradient(x,y,0,x,y,r);
   g.addColorStop(0,alpha(haze,hazeAlpha));g.addColorStop(1,alpha(paper,0));
   c.fillStyle=g;c.fillRect(0,0,W,H);
-  const s=Math.min(W/1280,H/720);
-  c.setTransform(s,0,0,s,(W-1280*s)/2,(H-720*s)*.4);
+  const portrait=H>W,gridW=portrait?720:1280,gridH=portrait?1280:720;
+  const s=Math.min(W/gridW,H/gridH);
+  c.setTransform(s,0,0,s,(W-gridW*s)/2,(H-gridH*s)*.4);
   c.lineCap="round";
   if(preset==="explainer_geometric"||preset==="kinetic_type"){
-    for(let j=0;j<1280;j+=48)for(let k=0;k<720;k+=48)
+    for(let j=0;j<gridW;j+=48)for(let k=0;k<gridH;k+=48)
       circle(j+16,k+24,1,alpha(ink,.105));
   }
   const pad=a=>String(a).padStart(2,"0");
+  if(portrait){
+    circle(49,53,6,accent);
+    text(config.title,70,53,22,ink,650,"left",465,sans,"title");
+    if(config.subtitle)text(config.subtitle,70,91,17,muted,450,"left",590,sans,"subtitle");
+    text(pad(i+1)+" / "+pad(scenes.length),674,53,19,muted,550,"right",123,mono);
+    line(44,116,676,116,alpha(ink,.14));
+    drawVisual(scenes[i],p);
+    const gap=5,width=(632-gap*(scenes.length-1))/scenes.length;
+    scenes.forEach((_,j)=>{
+      const left=44+j*(gap+width);
+      box(left,1004,width,4,2,alpha(ink,.14));
+      if(j<=i)box(left,1004,width*(j<i?1:p),4,2,accent);
+    });
+    return "ok";
+  }
   circle(81,56,6,accent);
   text(config.title,103,56,21,ink,650,"left",540);
   if(config.subtitle)text(config.subtitle,665,56,17,muted,450,"left",374);

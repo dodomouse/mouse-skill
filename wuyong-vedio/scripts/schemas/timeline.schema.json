@@ -497,6 +497,87 @@
         "ass_karaoke"
       ]
     },
+    "caption_preset": {
+      "enum": [
+        "clean_sans",
+        "cinema",
+        "warm_gold",
+        "tech_cyan"
+      ]
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "frames"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "hard_cut",
+            "soft_dip"
+          ]
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 30
+        }
+      }
+    },
+    "bgm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "path",
+        "sha256",
+        "gain_db",
+        "duck_db",
+        "fade_in_samples",
+        "fade_out_samples",
+        "loop"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -36,
+          "maximum": 0
+        },
+        "duck_db": {
+          "type": "number",
+          "minimum": -36,
+          "maximum": 0
+        },
+        "fade_in_samples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 720000
+        },
+        "fade_out_samples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 720000
+        },
+        "loop": {
+          "type": "boolean"
+        }
+      }
+    },
     "sfx": {
       "type": "array",
       "maxItems": 200,

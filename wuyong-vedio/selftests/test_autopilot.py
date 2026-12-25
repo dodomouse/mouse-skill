@@ -181,6 +181,93 @@ class Autopilot(unittest.TestCase):
         self.assertEqual(len(verification["audio"]["speech_tails"]), 3)
         self.assertEqual(len(verification["qc"]["midpoint_frames"]), 3)
         self.assertTrue(Path(result["contact_sheet"]).read_bytes().startswith(b"\xff\xd8"))
+        self.assertTrue(Path(result["clean_video"]).is_file())
+        self.assertTrue(Path(result["cover"]["path"]).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg and FFprobe")
+    def test_incremental_reuse_ambient_bgm_soft_dip_and_external_clip(self):
+        self.spec.update(
+            caption_preset="tech_cyan",
+            transition=dict(kind="soft_dip", frames=3),
+            bgm=dict(preset="ambient_pad", gain_db=-20, duck_db=-10, fade_in_ms=200, fade_out_ms=300),
+            cover=dict(scene_id="s2", at=0.6),
+        )
+        with patch.object(canvas_renderer, "find_browser", return_value=Path("fixture-browser")), \
+                patch.object(canvas_renderer, "_browser") as browser, \
+                patch.object(canvas_renderer, "_encode_shot", side_effect=encode_shot) as encoder:
+            browser.return_value.__enter__.return_value.evaluate.return_value = "[]"
+            first = self.render("run1")
+            self.assertEqual(encoder.call_count, 3)
+            self.assertEqual(first["reuse"]["tts_reused"], 0)
+            self.assertEqual(first["reuse"]["render_reused"], 0)
+
+            # Caption-only edit with --reuse-from: 3/3 TTS + 3/3 render hits, zero Chrome launch.
+            encoder.reset_mock()
+            browser.reset_mock()
+            self.spec["scenes"][0]["caption_text"] = "设备 AB12 修订\nDevice AB12 Revised"
+            Path("spec2.json").write_text(json.dumps(self.spec), encoding="utf-8")
+            second = autopilot.run_autopilot(
+                "spec2.json", "run2", voice_script=Path("missing-voice-when-cached.py")
+                if False else self.voice, port=3917, reuse_from="run1",
+            )
+            self.assertEqual(second["reuse"]["tts_reused"], 3)
+            self.assertEqual(second["reuse"]["render_reused"], 3)
+            self.assertEqual(encoder.call_count, 0)
+            browser.assert_not_called()
+            self.assertFalse(Path("run2/stages/speech_miss").exists())
+
+            # Single-scene narration + visual edit: 2/3 TTS + 2/3 render hits, only 1 miss encoded.
+            self.spec["scenes"][1]["text"] = "重新启动 AB"
+            self.spec["scenes"][1]["visual"]["headline"] = "重启"
+            Path("spec3.json").write_text(json.dumps(self.spec), encoding="utf-8")
+            third = autopilot.run_autopilot("spec3.json", "run3", voice_script=self.voice,
+                                            port=3917, reuse_from="run2")
+            self.assertEqual(third["reuse"]["tts_reused"], 2)
+            self.assertEqual(third["reuse"]["render_reused"], 2)
+            self.assertEqual(encoder.call_count, 1)
+
+        # Mixed external_clip scene inside autopilot without re-rendering that slot in Canvas.
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "lavfi",
+                        "-i", "color=c=navy:s=320x180:r=24:d=2", "-c:v", "libx264",
+                        "-pix_fmt", "yuv420p", "broll.mp4"], timeout=30, check=True)
+        base = dict(schema_version=1, items=[dict(
+            id="ext_broll", kind="video", path="broll.mp4",
+            sha256=timeline.sha256("broll.mp4"), rights_status="verified",
+        )])
+        Path("base.json").write_text(json.dumps(base), encoding="utf-8")
+        self.spec["scenes"][2]["visual"] = dict(kind="external_clip", asset_id="ext_broll", clip_in_us=100000)
+        Path("spec4.json").write_text(json.dumps(self.spec), encoding="utf-8")
+        with patch.object(canvas_renderer, "find_browser", return_value=Path("fixture-browser")), \
+                patch.object(canvas_renderer, "_browser") as browser, \
+                patch.object(canvas_renderer, "_encode_shot", side_effect=encode_shot) as encoder:
+            browser.return_value.__enter__.return_value.evaluate.return_value = "[]"
+            fourth = autopilot.run_autopilot("spec4.json", "run4", base_assets="base.json",
+                                             voice_script=self.voice, port=3917)
+            self.assertEqual(encoder.call_count, 2)
+            self.assertIn(fourth["status"], ("ok", "partial"))
+
+        # User-licensed MP3 BGM registered in base_assets with license + attribution.
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "lavfi",
+                        "-i", "sine=frequency=220:sample_rate=44100:duration=1",
+                        "licensed_bgm.mp3"], timeout=30, check=True)
+        base["items"].append(dict(
+            id="user_bgm", kind="audio", source="user-licensed",
+            license="CC-BY-4.0", attribution="Test Composer",
+            path="licensed_bgm.mp3", sha256=timeline.sha256("licensed_bgm.mp3"),
+            rights_status="verified",
+        ))
+        Path("base_mp3.json").write_text(json.dumps(base), encoding="utf-8")
+        self.spec["bgm"] = dict(asset_id="user_bgm", gain_db=-18, duck_db=-10, loop=True)
+        Path("spec5.json").write_text(json.dumps(self.spec), encoding="utf-8")
+        with patch.object(canvas_renderer, "find_browser", return_value=Path("fixture-browser")), \
+                patch.object(canvas_renderer, "_browser") as browser, \
+                patch.object(canvas_renderer, "_encode_shot", side_effect=encode_shot):
+            browser.return_value.__enter__.return_value.evaluate.return_value = "[]"
+            fifth = autopilot.run_autopilot("spec5.json", "run5", base_assets="base_mp3.json",
+                                            voice_script=self.voice, port=3917, reuse_from="run4")
+            self.assertIn(fifth["status"], ("ok", "partial"))
+            self.assertEqual(fifth["reuse"]["tts_reused"], 3)
+            self.assertEqual(fifth["reuse"]["render_reused"], 2)
 
 
 if __name__ == "__main__":

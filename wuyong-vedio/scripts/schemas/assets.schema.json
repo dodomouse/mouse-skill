@@ -177,14 +177,51 @@
             },
             "then": {
               "properties": {
-                "source": {
-                  "const": "local-sfx"
-                },
-                "path": {
-                  "pattern": "\\.[Ww][Aa][Vv]$"
-                },
                 "probe": false
-              }
+              },
+              "oneOf": [
+                {
+                  "not": {
+                    "required": [
+                      "source"
+                    ],
+                    "properties": {
+                      "source": {
+                        "const": "user-licensed"
+                      }
+                    }
+                  },
+                  "properties": {
+                    "source": {
+                      "const": "local-sfx"
+                    },
+                    "path": {
+                      "pattern": "\\.[Ww][Aa][Vv]$"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "source",
+                    "license",
+                    "attribution"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "user-licensed"
+                    },
+                    "path": {
+                      "pattern": "\\.(?:[Ww][Aa][Vv]|[Mm][Pp]3|[Ff][Ll][Aa][Cc]|[Mm]4[Aa]|[Oo][Gg][Gg])$"
+                    },
+                    "license": {
+                      "pattern": "\\S"
+                    },
+                    "attribution": {
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              ]
             }
           }
         ],

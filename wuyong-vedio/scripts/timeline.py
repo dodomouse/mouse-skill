@@ -96,7 +96,7 @@ def _write(path, data):
     return data
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=8)
 def _validator(name):
     try:
         from jsonschema import Draft202012Validator
@@ -229,6 +229,9 @@ def _prepare(board, assets):
             raise ValueError("SFX times must be integer microseconds")
         if used.setdefault(fx["asset_id"], "audio") != "audio":
             raise ValueError("Expected an audio asset for SFX")
+    if "bgm" in board:
+        if used.setdefault(board["bgm"]["asset_id"], "audio") != "audio":
+            raise ValueError("Expected an audio asset for BGM")
     if not used.keys() <= items.keys():
         raise ValueError("Missing referenced asset")
     source, offsets, duration = None, [], None
@@ -492,6 +495,35 @@ def _effects(rows, items, plan):
     return result
 
 
+def _audio_samples(path):
+    if path.suffix.lower() == ".wav":
+        return _sfx_length(path)
+    streams = _probe(path, "wav,mp3,flac,mov,ogg", "-show_entries",
+                     "stream=codec_type,sample_rate,duration").get("streams", [])
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if not audio or "duration" not in audio or "sample_rate" not in audio:
+        raise ValueError("Missing BGM audio duration metadata")
+    rate = int(audio["sample_rate"])
+    seconds = Fraction(str(audio["duration"]))
+    if not 8000 <= rate <= 192000 or not 0 < seconds <= MAX_SECONDS:
+        raise ValueError("Invalid BGM sample rate or duration")
+    return round(seconds * RATE)
+
+
+def _bgm(spec, items, plan):
+    key = spec["asset_id"]
+    asset = items[key]
+    samples = _audio_samples(_local(asset["path"]))
+    loop = spec.get("loop", False)
+    if not loop and samples < plan["total_samples"]:
+        raise ValueError(f"BGM shorter than timeline requires loop=true: {key}")
+    fade_in = round(Fraction(spec.get("fade_in_ms", 800) * RATE, 1000))
+    fade_out = round(Fraction(spec.get("fade_out_ms", 1500) * RATE, 1000))
+    return dict(asset_id=key, path=asset["path"], sha256=asset["sha256"],
+                gain_db=spec.get("gain_db", -18), duck_db=spec.get("duck_db", -10),
+                fade_in_samples=fade_in, fade_out_samples=fade_out, loop=loop)
+
+
 def _compile(board, assets, takes, transcript, narration_words):
     inputs = {}
     board, inputs["storyboard"] = _load(board)
@@ -551,9 +583,14 @@ def _compile(board, assets, takes, transcript, narration_words):
                   total_samples=round(duration * RATE), total_frames=len(pts) if source else frame,
                   duration_us=round(duration * US), source=source, scenes=clips, cues=cues,
                   mix={"duck_db": -14}, inputs=inputs)
-    for key in ("motion_preset", "caption_style"):
+    for key in ("motion_preset", "caption_style", "caption_preset"):
         if key in board:
             result[key] = board[key]
+    if "transition" in board:
+        result["transition"] = dict(kind=board["transition"]["kind"],
+                                    frames=board["transition"].get("frames", 6))
+    if "bgm" in board:
+        result["bgm"] = _bgm(board["bgm"], items, result)
     if "sfx" in board:
         result["sfx"] = _effects(board["sfx"], items, result)
     _check("timeline", result)

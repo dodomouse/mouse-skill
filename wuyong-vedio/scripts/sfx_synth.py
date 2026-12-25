@@ -91,3 +91,61 @@ def synthesize_sfx(preset: str, out_dir: Path | str, *, asset_id: str | None = N
         sha256=row["sha256"], assets=str(folder / "assets.json"), duration_us=duration*1000,
         sync_offset_us=peak*1000, recommended_gain_db=gain, under_voiceover_db=duck,
         avoid_speech_overlap=avoid))
+
+
+def _ambient_pad_samples(duration_ms: int) -> bytearray:
+    # Exact integer cycles across duration_ms guarantee a zero-click seamless loop.
+    n = duration_ms * (RATE // 1000)
+    period = n / RATE
+    partials = ((110.0, 0.44, 1), (165.0, 0.27, 2), (220.0, 0.17, 1), (330.0, 0.12, 3))
+    locked = [(round(freq * period) / period, amp, lfo_cycles) for freq, amp, lfo_cycles in partials]
+    data = bytearray(n * 2)
+    for i in range(n):
+        t = i / RATE
+        phase = math.tau * t
+        breath = 0.82 + 0.18 * math.cos(math.tau * t / period)
+        val = 0.0
+        for freq, amp, cyc in locked:
+            mod = 0.86 + 0.14 * math.sin(math.tau * cyc * t / period)
+            val += amp * mod * math.sin(phase * freq)
+        struct.pack_into("<h", data, 2 * i, round(15000 * breath * math.tanh(1.15 * val)))
+    return data
+
+
+def synthesize_ambient_pad(duration_ms: int, out_dir: Path | str, *,
+                           asset_id: str = "bgm_ambient_pad",
+                           base_assets: Path | str | None = None) -> dict:
+    """Synthesize an opt-in, phase-continuous non-melodic ambient bed WAV."""
+    if type(duration_ms) is not int or not 1000 <= duration_ms <= 60000 or duration_ms % 1000:
+        raise ValueError("Expected integer thousand milliseconds between 1000 and 60000")
+    folder = timeline.safe_path(out_dir)
+    wav_path = folder / "ambient_pad.wav"
+    items = []
+    if base_assets is not None:
+        base, _ = timeline._load(base_assets)
+        timeline._check("assets", base)
+        items = base["items"]
+        for asset in items:
+            if timeline.sha256(timeline._local(asset["path"])) != asset["sha256"]:
+                raise ValueError("Base asset digest mismatch")
+            timeline._check_rights(asset)
+    relative = wav_path.relative_to(Path.cwd()).as_posix()
+    if not isinstance(asset_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", asset_id) or len(relative) > 2048:
+        raise ValueError("Invalid ambient pad asset id or path")
+    if asset_id in timeline._by_id(items):
+        raise ValueError("Duplicate id")
+    if len(items) >= 200:
+        raise ValueError("Asset ledger is full")
+    folder.mkdir(parents=True, exist_ok=False)
+    with wav_path.open("xb") as fp, wave.open(fp, "wb") as wav:
+        wav.setparams((1, 2, RATE, 0, "NONE", ""))
+        wav.writeframes(_ambient_pad_samples(duration_ms))
+    row = dict(id=asset_id, kind="audio", source="local-sfx", rights_status="verified",
+               path=relative, sha256=timeline.sha256(wav_path))
+    assets = dict(schema_version=1, items=[*items, row])
+    timeline._write(folder / "assets.json", assets)
+    return timeline._write(folder / "receipt.json", dict(
+        schema_version=1, status="ok", preset="ambient_pad",
+        note="procedural_non_melodic_ambient_bed", asset_id=asset_id, wav=row["path"],
+        sha256=row["sha256"], assets=str(folder / "assets.json"),
+        duration_us=duration_ms * 1000, loop_seamless=True))

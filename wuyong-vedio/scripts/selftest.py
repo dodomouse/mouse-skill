@@ -25,7 +25,8 @@ class CommandTest(unittest.TestCase):
                        "render-3d", "polyhaven-search", "polyhaven-fetch",
                        "vhs-doctor", "render-vhs", "manim-doctor", "render-manim",
                        "effectcraft-doctor", "render-effectcraft", "auto-editor-doctor",
-                       "rough-cut", "autopilot", "synthesize-sfx", "loudnorm"):
+                       "rough-cut", "autopilot", "workbench", "reburn-captions",
+                       "synthesize-sfx", "loudnorm"):
             self.assertIn(action, result.stdout)
 
     def test_installed_templates_and_protection(self):
@@ -97,9 +98,10 @@ class CommandTest(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     suite = Path(__file__).resolve().parents[1] / "selftests"
     # The probe-dependent integration suite remains a separate, explicit check.
-    for name in ("test_timeline.py", "test_compose.py", "test_media_sources.py", "test_registry_projects.py",
+    for name in ("test_timeline.py", "test_compose.py", "test_captions_bgm.py",
+                 "test_media_sources.py", "test_registry_projects.py",
                  "test_blender_plugin.py", "test_polyhaven.py", "test_shot_plugins.py", "test_sfx_qc.py",
-                 "test_canvas_renderer.py", "test_autopilot.py"):
+                 "test_canvas_renderer.py", "test_workbench_cache.py", "test_autopilot.py"):
         if (suite / name).is_file():
             tests.addTests(loader.discover(str(suite), pattern=name))
     return tests

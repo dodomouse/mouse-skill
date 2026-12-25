@@ -1,9 +1,12 @@
 """Compile one local animation specification into a measured, verified film."""
+import errno
 from fractions import Fraction
+import hashlib
 from math import ceil
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -31,8 +34,14 @@ def _script(spec):
             text = pattern.sub(lambda m: lexicon[m[0]], text)
         if "caption_text" in scene or caption != text:
             style = "srt"
-        shot = dict(id=scene["id"], text=text, caption_text=caption, shot_type="stock_video",
-                    asset_ids=["anim_" + scene["id"]], pause_ms=scene.get("pause_ms", 250))
+        visual = scene["visual"]
+        if visual["kind"] == "external_clip":
+            shot = dict(id=scene["id"], text=text, caption_text=caption, shot_type="stock_video",
+                        asset_ids=[visual["asset_id"]], clip_in_us=visual.get("clip_in_us", 0),
+                        pause_ms=scene.get("pause_ms", 250))
+        else:
+            shot = dict(id=scene["id"], text=text, caption_text=caption, shot_type="stock_video",
+                        asset_ids=["anim_" + scene["id"]], pause_ms=scene.get("pause_ms", 250))
         # Match timeline._prepare field order, including a per-scene override.
         # The voice batch receipt binds the exact serialized bytes of jobs.json.
         job = dict(id=shot["id"], text=text, **spec["tts"])
@@ -44,8 +53,113 @@ def _script(spec):
                  canvas=spec.get("canvas", dict(width=1280, height=720)),
                  fps=spec.get("fps", dict(num=30, den=1)), caption_style=style,
                  motion_preset=spec.get("motion_preset", "explainer_geometric"))
+    if "caption_preset" in spec:
+        board["caption_preset"] = spec["caption_preset"]
+    if "transition" in spec:
+        board["transition"] = dict(kind=spec["transition"]["kind"],
+                                    frames=spec["transition"].get("frames", 6))
     timeline._check("storyboard", board)
     return board, dict(schema_version=1, jobs=jobs)
+
+
+def _job_key(job):
+    text_hash = hashlib.sha256(job["text"].encode()).hexdigest()
+    return (job["language"], job["model"], job["voice"], float(job["speed"]),
+            job.get("instruct"), text_hash)
+
+
+def _cached_takes(reuse_from: Path | None) -> dict:
+    if reuse_from is None:
+        return {}
+    base = timeline.safe_path(reuse_from)
+    candidates = [base / "stages/speech/takes.json", base / "speech/takes.json", base / "takes.json"]
+    takes_file = next((p for p in candidates if p.is_file() and not p.is_symlink()), None)
+    if takes_file is None:
+        return {}
+    try:
+        data, _ = timeline._load(takes_file)
+    except ValueError:
+        return {}
+    rows = data.get("takes")
+    if not isinstance(rows, list):
+        return {}
+    cache = {}
+    speech_dir = takes_file.parent
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict) or row.get("status") != "ok":
+            continue
+        try:
+            expected_wav = timeline.safe_path(speech_dir / f"take-{idx + 1:04d}.wav")
+            wav_path = timeline._local(row["wav"])
+            if wav_path != expected_wav or not wav_path.is_file():
+                continue
+            if timeline.sha256(wav_path) != row.get("sha256"):
+                continue
+            key = (row["language"], row["model"], row["voice"], float(row["speed"]),
+                   row.get("instruct"), row["text_hash"])
+            cache.setdefault(key, (row, wav_path))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return cache
+
+
+def _prepare_speech(batch, jobs_path, speech, *, entry, port, auto_serve, reuse_from):
+    jobs = batch["jobs"]
+    cache = _cached_takes(reuse_from)
+    if not cache:
+        cmd = [sys.executable, "-B", str(entry), "batch", str(jobs_path), str(speech), "--port", str(port)]
+        if auto_serve:
+            cmd.append("--auto-serve")
+        subprocess.run(cmd, check=True, stdout=subprocess.PIPE)
+        return speech / "takes.json", [dict(scene_id=j["id"], reused=False) for j in jobs]
+
+    speech.mkdir(parents=True, exist_ok=False)
+    misses, miss_indices = [], []
+    assembled = [None] * len(jobs)
+    reuse_log = []
+    for idx, job in enumerate(jobs):
+        hit = cache.get(_job_key(job))
+        if hit is not None:
+            old_row, old_wav = hit
+            dest = speech / f"take-{idx + 1:04d}.wav"
+            shutil.copyfile(old_wav, dest)
+            row = dict(id=job["id"], text_hash=old_row["text_hash"], language=job["language"],
+                       model=job["model"], voice=job["voice"], speed=job["speed"], status="ok",
+                       wav=dest.relative_to(Path.cwd()).as_posix(), sha256=timeline.sha256(dest),
+                       sample_count=old_row["sample_count"], rate=old_row["rate"])
+            if "instruct" in job:
+                row["instruct"] = job["instruct"]
+            # Verify copied WAV measurements match job before trusting cache hit.
+            timeline._take_duration(job, row)
+            assembled[idx] = row
+            reuse_log.append(dict(scene_id=job["id"], reused=True))
+        else:
+            misses.append(job)
+            miss_indices.append(idx)
+            reuse_log.append(dict(scene_id=job["id"], reused=False))
+
+    if misses:
+        miss_jobs_path = speech.parent / "jobs_miss.json"
+        miss_dir = speech.parent / "speech_miss"
+        timeline._write(miss_jobs_path, dict(schema_version=1, jobs=misses))
+        cmd = [sys.executable, "-B", str(entry), "batch", str(miss_jobs_path), str(miss_dir), "--port", str(port)]
+        if auto_serve:
+            cmd.append("--auto-serve")
+        subprocess.run(cmd, check=True, stdout=subprocess.PIPE)
+        miss_takes, _ = timeline._load(miss_dir / "takes.json")
+        for idx, job, row in zip(miss_indices, misses, miss_takes["takes"]):
+            src_wav = timeline._local(row["wav"])
+            dest = speech / f"take-{idx + 1:04d}.wav"
+            shutil.copyfile(src_wav, dest)
+            updated = dict(row, id=job["id"], wav=dest.relative_to(Path.cwd()).as_posix(),
+                           sha256=timeline.sha256(dest))
+            timeline._take_duration(job, updated)
+            assembled[idx] = updated
+
+    takes_path = speech / "takes.json"
+    timeline._write(takes_path, dict(
+        schema_version=1, jobs_sha256=timeline.sha256(jobs_path), takes=assembled))
+    return takes_path, reuse_log
 
 
 def _measure(board, jobs, jobs_path, takes_path):
@@ -104,9 +218,55 @@ def _effects(spec, starts, samples, stages, assets):
     return events, warnings
 
 
+def _attach_bgm(spec, stages, assets, board):
+    if "bgm" not in spec:
+        return
+    cfg = spec["bgm"]
+    used = set(timeline._by_id(assets["items"]))
+    if "preset" in cfg:
+        key = "bgm_ambient_pad"
+        if key in used:
+            raise ValueError(f"Duplicate BGM asset id: {key}")
+        pad = sfx_synth.synthesize_ambient_pad(8000, stages / "bgm_pad", asset_id=key)
+        ledger, _ = timeline._load(pad["assets"])
+        assets["items"].extend(ledger["items"])
+        board["bgm"] = dict(asset_id=key, gain_db=cfg.get("gain_db", -20),
+                            duck_db=cfg.get("duck_db", -10), fade_in_ms=cfg.get("fade_in_ms", 800),
+                            fade_out_ms=cfg.get("fade_out_ms", 1500), loop=True)
+    else:
+        board["bgm"] = dict(asset_id=cfg["asset_id"], gain_db=cfg.get("gain_db", -18),
+                            duck_db=cfg.get("duck_db", -10), fade_in_ms=cfg.get("fade_in_ms", 800),
+                            fade_out_ms=cfg.get("fade_out_ms", 1500), loop=cfg.get("loop", False))
+
+
+def _cover_frame(plan, cover_spec):
+    scenes = plan["scenes"]
+    target_scene = scenes[min(1, len(scenes) - 1)]
+    at = 0.7
+    if cover_spec:
+        at = float(cover_spec.get("at", 0.7))
+        if "scene_id" in cover_spec:
+            target_scene = timeline._by_id(scenes)[cover_spec["scene_id"]]
+    span = max(1, target_scene["end_frame"] - target_scene["start_frame"])
+    offset = min(span - 1, max(0, round((span - 1) * at)))
+    return target_scene["start_frame"] + offset
+
+
+def _link_or_copy(src: Path, dst: Path, expected_sha: str | None = None):
+    try:
+        os.link(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        shutil.copyfile(src, dst)
+        if expected_sha and timeline.sha256(dst) != expected_sha:
+            raise ValueError("Media digest changed during cross-device copy")
+
+
 def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
                   base_assets: Path | str | None = None, voice_script: Path | str | None = None,
-                  port: int = 3900, auto_serve: bool = True) -> dict:
+                  port: int = 3900, auto_serve: bool = True,
+                  reuse_from: Path | str | None = None) -> dict:
     spec, source = timeline._load(spec_path)
     canvas_renderer.validate_spec(spec)
     board, batch = _script(spec)
@@ -118,6 +278,8 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         raise ValueError("Missing wuyong-voice batch entry point")
     if base_assets is not None:
         base_assets = timeline.safe_path(base_assets)
+    if reuse_from is not None:
+        reuse_from = timeline.safe_path(reuse_from)
     target = timeline.safe_path(out_dir)
     target.mkdir(parents=True, exist_ok=False)
     stages = target / "stages"
@@ -129,22 +291,27 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
 
     jobs_path, speech = stages / "jobs.json", stages / "speech"
     timeline._write(jobs_path, batch)
-    cmd = [sys.executable, "-B", str(entry), "batch", str(jobs_path), str(speech), "--port", str(port)]
-    if auto_serve:
-        cmd.append("--auto-serve")
-    subprocess.run(cmd, check=True, stdout=subprocess.PIPE)
-    takes_path = speech / "takes.json"
+    takes_path, tts_reuse = _prepare_speech(
+        batch, jobs_path, speech, entry=entry, port=port,
+        auto_serve=auto_serve, reuse_from=reuse_from)
     counts, starts, samples = _measure(board, batch["jobs"], jobs_path, takes_path)
+    render_kwargs = dict(base_assets=base_assets)
+    if reuse_from is not None:
+        render_kwargs["reuse_from"] = reuse_from
     animation = canvas_renderer.render_animated_scenes(
-        spec, counts, stages / "animation", base_assets=base_assets)
+        spec, counts, stages / "animation", **render_kwargs)
     assets, _ = timeline._load(animation["assets"])
+    _attach_bgm(spec, stages, assets, board)
     board["sfx"], warnings = _effects(spec, starts, samples, stages, assets)
     assets_path, board_path = stages / "merged_assets.json", stages / "storyboard.json"
     timeline._write(assets_path, assets)
     timeline._write(board_path, board)
     plan_path = stages / "timeline.json"
-    timeline.plan(board_path, assets_path, takes_path, plan_path)
-    delivery = compose.compose(plan_path, stages / "delivery", caption_style=board["caption_style"])
+    plan_doc = timeline.plan(board_path, assets_path, takes_path, plan_path)
+    compose_kwargs = dict(caption_style=board["caption_style"])
+    if "caption_preset" in board:
+        compose_kwargs["caption_preset"] = board["caption_preset"]
+    delivery = compose.compose(plan_path, stages / "delivery", **compose_kwargs)
     film = timeline.safe_path(delivery["video"])
     review = stages / "review"
     verified = compose.verify(plan_path, film, review)
@@ -156,11 +323,34 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         normalized = report["output"]
         statuses.append(report["status"])
     video = timeline.safe_path(target / "film.mp4")
-    os.link(film, video)
+    _link_or_copy(film, video, verified["sha256"])
+    clean_out, clean_sha = None, delivery.get("clean_sha256")
+    if delivery.get("clean_video"):
+        clean_src = timeline.safe_path(delivery["clean_video"])
+        if clean_src.is_file():
+            clean_dest = timeline.safe_path(target / "film_clean.mp4")
+            _link_or_copy(clean_src, clean_dest, clean_sha)
+            clean_out = str(clean_dest)
+    cover_source = clean_out or str(video)
+    cover_info = qc.extract_cover(cover_source, target / "cover.png",
+                                  frame_index=_cover_frame(plan_doc, spec.get("cover")))
+    render_reuse = animation.get("reuse", [
+        dict(scene_id=s["id"], kind=s["visual"]["kind"], reused=False, cache_key=None)
+        for s in spec["scenes"]
+    ])
+    reuse_summary = dict(
+        tts_reused=sum(1 for r in tts_reuse if r["reused"]),
+        render_reused=sum(1 for r in render_reuse if r.get("reused")),
+        total_scenes=len(spec["scenes"]),
+        tts=tts_reuse,
+        render=render_reuse,
+    )
     return timeline._write(target / "autopilot_receipt.json", dict(
         schema_version=1, status="ok" if all(s == "ok" for s in statuses) and not warnings else "partial",
-        spec=source, video=str(video), sha256=verified["sha256"], loudnorm_video=normalized,
+        spec=source, video=str(video), sha256=verified["sha256"],
+        clean_video=clean_out, clean_sha256=clean_sha,
+        loudnorm_video=normalized, cover=cover_info,
         timeline=str(plan_path), timeline_sha256=delivery["timeline_sha256"], srt=delivery["srt"],
         verification=str(review / "verification.json"), contact_sheet=verified["qc"]["contact_sheet"],
         preview_html=animation["preview"], overflow_warnings=animation.get("overflow_warnings", []),
-        facts_count=len(spec.get("facts", [])), sfx_warnings=warnings))
+        facts_count=len(spec.get("facts", [])), sfx_warnings=warnings, reuse=reuse_summary))

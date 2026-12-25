@@ -139,3 +139,24 @@ def loudnorm_delivery(video_path, output_path, *, target_i=-16.0, target_tp=-1.5
                 targets=dict(integrated_lufs=target_i, true_peak_dbtp=target_tp, lra=target_lra),
                 before=dict(integrated_lufs=i, true_peak_dbtp=tp, lra=lra), after=after,
                 before_lufs=i, after_lufs=after["integrated_lufs"])
+
+
+def extract_cover(video_path, output_path, *, frame_index: int) -> dict:
+    """Extract one deterministic settled frame as a PNG or JPEG cover image."""
+    source, target = map(timeline.safe_path, (video_path, output_path))
+    ext = target.suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg"):
+        raise ValueError("Cover output must end with .png, .jpg or .jpeg")
+    if target.exists():
+        raise FileExistsError(target)
+    if type(frame_index) is not int or not 0 <= frame_index < timeline.MAX_FRAMES:
+        raise ValueError("Invalid cover frame index")
+    codec, magic = ("png", b"\x89PNG\r\n\x1a\n") if ext == ".png" else ("mjpeg", b"\xff\xd8")
+    frame = _run(source, "-map", "0:v:0", "-vf", rf"select=eq(n\,{frame_index})",
+                 "-frames:v", "1", "-f", "image2pipe", "-c:v", codec, "pipe:1").stdout
+    if not frame.startswith(magic):
+        raise ValueError("Cover frame extraction failed")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("xb") as fp:
+        fp.write(frame)
+    return dict(path=str(target), sha256=timeline.sha256(target), frame_index=frame_index)

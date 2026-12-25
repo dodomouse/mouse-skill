@@ -823,7 +823,8 @@ Image 必须实际调用后端并接收真实图像，标准 API 使用同进程
 media.py 的 render 按项目入口调用引擎，核对视频流、时长和解码；指定旁白时还要核对音轨。
 analyze 校验上游探针摘要，抽帧和生成镜头时间表后由宿主结合原片补全内容分析。
 voice.py 只用回环地址上的 VoiceStudio，支持 `--auto-serve` 临时离线启停与音色核对；align-takes 与转写前核对实际本地引擎，缺少词时码时不补造。
-autopilot 核对事实表字段、按发音词典替换口播稿、调用 voice.py batch 实测语音时长并反推精确帧数，由 canvas_renderer 隔离驱动无头浏览器逐帧渲染程序化动画（含产品图 HUD 引线与声学频谱），叠加 sfx_synth 采样级音效、烧录单行或双行双语 SRT 并执行响度与抽帧拼图质检。
+autopilot 支持 `--reuse-from` 按任务与视觉摘要增量复用已核验的旁白 WAV 和画布镜头（全命中零浏览器启动），支持 `external_clip` 静音混排已授权外部视频片段、提取 `cover.png`，并由 canvas_renderer 按 16:9 横屏或 9:16 竖屏原生排版逐帧渲染。workbench 导出 CSP 锁死的离线 `storyboard.html` 与 8 维外部补镜 `prompts.json`。
+compose 默认产出无字幕纯净母带 `film_clean.mp4` 与带字幕成片 `film.mp4`（支持 `soft_dip` 镜内柔和黑场与 bgm 第三音轨头尾淡化及人声窗平滑闪避）。reburn-captions 核对母带与时间轴摘要后仅重编码画面（`-c:a copy` 保持 AAC 数据包一致）完成单/双语或预设字幕重烧。
 search-assets 返回候选。fetch-assets 重新查询并核验许可、网络目标和媒体解码。
 显式 TUN 选项只放行允许域名的 198.18.0.0/15 地址。适用服务商条款的下载需显式确认并保留标记。
 polyhaven-fetch 校验资源并生成 CC0 署名台账。render-3d 校验场景、隔离启动受信脚本、逐帧验收，
