@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "model": {
+            "enum": [
+              "kittentts",
+              "omnivoice",
+              "mlx-audio",
+              "sherpa-onnx",
+              "qwen3-tts",
+              "qwen3-tts-base",
+              "voxcpm2"
+            ]
+          },
+          "instruct": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+(?![\\s\\S])"
+          },
+          "voice": {
+            "type": "string",
+            "pattern": "^[^/\\\\\\u0000-\\u001f]{1,128}$"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "\\S"
+          },
+          "window_us": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "voice",
+          "language",
+          "speed",
+          "text"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "model": {
+              "const": "kittentts"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "language": {
+              "const": "en"
+            }
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 1000
+    }
+  },
+  "required": [
+    "schema_version",
+    "jobs"
+  ],
+  "additionalProperties": false
+}

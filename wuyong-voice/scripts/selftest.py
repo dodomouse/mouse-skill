@@ -15,12 +15,13 @@ class CommandTest(unittest.TestCase):
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--help", result.stdout)
+        for command in ("--help", "batch", "transcribe", "align-takes", "synthesize"):
+            self.assertIn(command, result.stdout)
 
 
 def load_tests(loader, tests, pattern):
     suite = Path(__file__).resolve().parents[1] / "selftests"
-    tests.addTests(loader.discover(str(suite), pattern="test_voice.py"))
+    tests.addTests(loader.discover(str(suite), pattern="test_*.py"))
     return tests
 
 

@@ -819,7 +819,18 @@ Image 必须实际调用后端并接收真实图像，标准 API 使用同进程
 
 ## 音视频
 
-视频和语音意图分别路由至 wuyong-vedio 和 wuyong-voice。外部仓库按需独立安装。
+给视频配音同时选中 wuyong-vedio 和 wuyong-voice。一句话生视频选中视频能力。外部仓库按需独立安装。
 media.py 的 render 按项目入口调用引擎，核对视频流、时长和解码；指定旁白时还要核对音轨。
 analyze 校验上游探针摘要，抽帧和生成镜头时间表后由宿主结合原片补全内容分析。
-voice.py 在回环地址核对服务版本，合成后验证 WAV。显式选择 say 才走 macOS 语音。
+voice.py 只用回环地址上的 VoiceStudio，支持 `--auto-serve` 临时离线启停与音色核对；align-takes 与转写前核对实际本地引擎，缺少词时码时不补造。
+autopilot 核对事实表字段、按发音词典替换口播稿、调用 voice.py batch 实测语音时长并反推精确帧数，由 canvas_renderer 隔离驱动无头浏览器逐帧渲染程序化动画（含产品图 HUD 引线与声学频谱），叠加 sfx_synth 采样级音效、烧录单行或双行双语 SRT 并执行响度与抽帧拼图质检。
+search-assets 返回候选。fetch-assets 重新查询并核验许可、网络目标和媒体解码。
+显式 TUN 选项只放行允许域名的 198.18.0.0/15 地址。适用服务商条款的下载需显式确认并保留标记。
+polyhaven-fetch 校验资源并生成 CC0 署名台账。render-3d 校验场景、隔离启动受信脚本、逐帧验收，
+记录实际引擎与降级原因，封装为 stock_video。Blender 缺失时仅相关命令报告 unavailable。
+register-image 检查宿主回执、授权声明和实际文件。两条登记路径均写入新素材清单和署名文件。
+media.py validate 校验素材和分镜，voice.py batch 按 jobs 逐句合成 WAV、回传 takes。
+plan 按实测时长安排画面，或锁定原片显示时间戳检查旁白窗口，超长返回 needs_rewrite。
+init --timeline 重算新片时间轴并按帧生成多镜头工程。逐词高亮须有与旁白匹配的转写，否则按句显示。
+compose 从输入重算时间轴，混剪图片、实拍片段和数据卡，混合原声与旁白、生成 SRT，缺少烧录条件时报告 partial。
+verify 复算并检查解码时间、末句信号、峰值和字幕，生成首中尾抽帧。听感和画面仍需复核。

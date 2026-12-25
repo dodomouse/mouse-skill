@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "wuyong-vedio assets v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "items": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "path",
+          "sha256",
+          "rights_status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "rights_status": {
+            "const": "verified"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "author": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "license_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "provider_terms_confirmed": {
+            "const": true
+          },
+          "source_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "fetched_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "attribution": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "modifications": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "probe": {
+            "type": "object",
+            "required": [
+              "width",
+              "height",
+              "codec",
+              "duration_us"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "codec": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "duration_us": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000000
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "source"
+              ],
+              "anyOf": [
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "pexels",
+                        "pixabay"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "const": "nasa"
+                    },
+                    "license": {
+                      "const": "NASA Media Guidelines"
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "required": [
+                "provider_terms_confirmed"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "provider_terms_confirmed"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "audio"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source": {
+                  "const": "local-sfx"
+                },
+                "path": {
+                  "pattern": "\\.[Ww][Aa][Vv]$"
+                },
+                "probe": false
+              }
+            }
+          }
+        ],
+        "if": {
+          "required": [
+            "source"
+          ],
+          "properties": {
+            "source": {
+              "enum": [
+                "openverse",
+                "wikimedia",
+                "internet_archive",
+                "nasa",
+                "pexels",
+                "pixabay",
+                "host-imagegen"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "author",
+            "license",
+            "license_url",
+            "source_url",
+            "fetched_at",
+            "attribution",
+            "modifications",
+            "probe"
+          ]
+        }
+      }
+    }
+  }
+}

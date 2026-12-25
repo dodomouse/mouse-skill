@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:,"><script src="gsap.min.js"></script>
+<style>
+body {margin:0;color:#faf8f1;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+#film {--accent:#58e4cb;--paper:#0b1b24;background:var(--paper)}
+#film[data-preset="product_launch"] {--accent:#97baff;--paper:#0c1021}
+#film[data-preset="explainer_geometric"] {--accent:#ffd466;--paper:#112f38}
+#film[data-preset="kinetic_type"] {--accent:#ff9369;--paper:#221220}
+#meter {position:absolute;inset:auto 0 0;height:.48cqh;background:var(--accent);z-index:3;transform-origin:left}
+#film[data-preset="editorial_clean"] #meter {top:0;bottom:auto}
+.orbit {position:absolute;width:46cqmin;aspect-ratio:1;border:1px solid var(--accent);opacity:.34;
+  top:8%;right:-9cqmin;border-radius:50%;box-shadow:0 0 0 5cqmin #ffffff07,0 0 0 10cqmin #ffffff04}
+[data-preset="explainer_geometric"] .orbit {border-radius:16%;transform:rotate(32deg)}
+[data-preset="product_launch"] .orbit {background:radial-gradient(circle at 32% 28%,var(--accent),transparent 70%)}
+[data-preset="kinetic_type"] [role=heading] {font-weight:900;letter-spacing:-.04em}
+[data-preset="editorial_clean"] [role=heading] {font-family:"Songti SC",serif}
+[role=heading] {display:block;font-weight:750;letter-spacing:-.025em;line-height:1.12}
+strong {white-space:pre-wrap}
+#film {position:relative;overflow:hidden;width:${width}px;height:${height}px;container-type:size}
+.shot {position:absolute;inset:0;width:100%;height:100%;display:flex;overflow:hidden;object-fit:contain;background:var(--paper)}
+img {min-width:0;flex:1 1 0;height:100%;object-fit:contain}
+.copy {position:relative;margin:8cqh 8cqw;align-self:flex-start;border-left:.55cqw solid var(--accent);padding-left:3cqw;overflow-wrap:anywhere}
+[role=heading] {font-size:min(5cqw,7cqh);margin:0 0 4cqh}
+[role=list] {display:block;margin:0;padding-left:1.6em;font-size:min(3.2cqw,4.5cqh);line-height:1.5}
+[role=listitem] {display:list-item;list-style-type:decimal}
+[role=listitem]::marker {color:var(--accent);font-weight:700}
+aside {position:absolute;bottom:6%;width:90%;left:5%;text-align:center;z-index:2;font-size:min(4.8cqh,5cqw);overflow-wrap:anywhere}
+strong {background:#071116df;border-radius:.2em;line-height:1.6;padding:.18em .52em;box-decoration-break:clone}
+</style></head><body>
+<main id="film" data-composition-id="film" data-start="0" data-duration="$duration"
+      data-width="$width" data-height="$height" data-fps="$fps">
+$clips
+<div id="meter"></div>
+<audio id="speech" class="clip" src="media/speech.wav" data-track-index="2" data-start="0" data-duration="$duration"></audio>
+</main>
+<script type="application/json" id="plan">$plan</script>
+<script>
+const plan = JSON.parse(document.getElementById("plan").textContent);
+const fps = plan.fps.num / plan.fps.den;
+const preset = plan.motion_preset || "editorial_clean";
+document.getElementById("film").dataset.preset = preset;
+const accent = getComputedStyle(document.getElementById("film")).getPropertyValue("--accent").trim();
+const kinetic = preset === "kinetic_type";
+const tl = gsap.timeline({paused:true});
+tl.fromTo("#meter", {scaleX:0}, {scaleX:1,duration:$duration,ease:"none"}, 0);
+plan.scenes.forEach((scene, i) => {
+  const start = scene.start_frame / fps;
+  const duration = (scene.end_frame - scene.start_frame) / fps;
+  if (scene.shot_type === "ken_burns")
+    tl.fromTo("#s"+i+" img", {scale:1}, {scale:scene.zoom ?? 1.12,duration,ease:"sine.inOut"}, start);
+  if (scene.shot_type === "data_card") {
+    const id = "#s"+i;
+    const span = Math.min(duration * .8, kinetic ? .42 : .78);
+    const ease = kinetic ? "expo.out" : "power3.out";
+    tl.fromTo(id+" [role=heading]", {x:kinetic ? -plan.canvas.width*.12 : 0,y:kinetic ? 0 : plan.canvas.height*.04,opacity:.35},
+              {x:0,y:0,opacity:1,ease,duration:span*.55}, start)
+      .fromTo(id+" [role=listitem]", {opacity:0,x:-plan.canvas.width*.025},
+              {opacity:1,x:0,ease,duration:span*.4,stagger:span*.4/scene.card.points.length}, start+span*.2)
+      .fromTo(id+" .orbit", {scale:.72}, {scale:1,ease,duration:span}, start);
+  }
+});
+plan.cues.forEach((cue, i) => {
+  tl.fromTo("#c"+i+" strong", {opacity:.5}, {opacity:1,duration:Math.min(.12,(cue.end_us-cue.start_us)/1e6)}, cue.start_us/1e6);
+  (cue.words || []).forEach((word, j) => {
+    const id = "#w"+i+"-"+j;
+    tl.set(id,{color:accent},word.start_us/1e6).set(id,{color:"#faf8f1"},word.end_us/1e6);
+  });
+});
+window.__timelines = {film:tl};
+</script></body></html>

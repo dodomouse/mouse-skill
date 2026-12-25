@@ -514,7 +514,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-task-wizard",
-      "owner_version": "4.41.1",
+      "owner_version": "4.42.0",
       "pin": {
         "version": "2.6.153",
         "commit": "f2496acbde9f45ccb55c24d4f75210c8a1355df8"
@@ -2058,7 +2058,7 @@
       "tracking_ref": "HEAD",
       "state": "integrated",
       "owner": "wuyong-task-wizard",
-      "owner_version": "4.41.1",
+      "owner_version": "4.42.0",
       "pin": {
         "version": "0.4.0",
         "commit": "34f519533bc175d2fe287ab8316b0dd99bb9cc43"

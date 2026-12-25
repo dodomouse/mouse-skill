@@ -16,7 +16,9 @@ class AnalysisTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.folder = Path(temp.name)
+        self.folder = Path(temp.name).resolve()
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.folder)
         self.video = self.folder / "中文 source.mp4"
         self.output = self.folder / "breakdown"
 

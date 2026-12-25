@@ -2,8 +2,17 @@
   "owner": "scripts/context_governance.py",
   "schema_version": "1.0",
   "skills": {
-    "wuyong-vedio": [],
-    "wuyong-voice": [],
+    "wuyong-vedio": [
+      {"path": "wuyong-vedio/references/autopilot.md", "load_when": "一句话或按网页/主题自动设计多场景动画、配音、音效并一键成片", "role": "三轨文本、八类程序化动画镜头、事实绑定与 autopilot 验收"},
+      {"path": "wuyong-vedio/references/blender.md", "load_when": "三维镜头、Blender 渲染或 Poly Haven 资产检索", "role": "外置引擎、可信模板、帧校验和素材台账"},
+      {"path": "wuyong-vedio/references/plugins.md", "load_when": "终端 CLI 演示(VHS)、数学与流程动画(Manim)、特效字卡(EffectCraft)或原片静音粗剪(Auto-Editor)", "role": "受控外置镜头插件探测、隔离渲染与粗剪回执"},
+      {"path": "wuyong-vedio/references/assets.md", "load_when": "检索公开素材、导入宿主图片或交付署名清单", "role": "来源、许可、下载与回执核验"},
+      {"path": "wuyong-vedio/references/timeline.md", "load_when": "使用本地素材制作短片或给原片配音", "role": "分镜、素材、测时和混音验收命令"},
+      {"path": "wuyong-vedio/references/projects.md", "load_when": "创建或渲染可信 HTML 或 React 工程", "role": "HyperFrames 和 Remotion 工程命令"}
+    ],
+    "wuyong-voice": [
+      {"path": "wuyong-voice/references/runtime.md", "load_when": "检查或安装本地 VoiceStudio 依赖、缓存、模型和服务", "role": "本地引擎与中文前端准备"}
+    ],
     "wuyong-image": [
       {"path": "wuyong-image/references/api-backend.md", "load_when": "using an explicitly authorized standard Image API backend instead of the native host tool", "role": "same-process Policy authorization and real API execution"},
       {"path": "wuyong-image/references/upstream.md", "load_when": "checking fixed image source identity, license conflicts or upgrade changes", "role": "fixed source provenance and original equivalent implementation"}

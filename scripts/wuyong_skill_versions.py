@@ -245,14 +245,15 @@ def verify_registry(check_installed: bool = False) -> list[str]:
                 if str(skill_meta.get("version")) != registry_version:
                     problems.append(f"{name}: capability skill.version mismatch")
         if check_installed:
-            installed_dirs = installed_skill_dirs(name)
-            if len(installed_dirs) > 1:
-                rendered = ", ".join(str(path) for path in installed_dirs)
+            installed = [(path, version_at(path)) for path in installed_skill_dirs(name)]
+            if len(installed) > 1:
+                rendered = ", ".join(f"{path} (VERSION {version})" for path, version in installed)
                 problems.append(f"{name}: duplicate installed skill roots: {rendered}")
-                continue
-            installed_version = version_at(installed_dirs[0]) if installed_dirs else "MISSING"
-            if installed_version != registry_version:
-                problems.append(f"{name}: installed VERSION {installed_version} != registry {registry_version}")
+            if not installed:
+                problems.append(f"{name}: installed VERSION MISSING != registry {registry_version}")
+            for path, installed_version in installed:
+                if installed_version != registry_version:
+                    problems.append(f"{name}: installed VERSION {installed_version} != registry {registry_version} at {path}")
     if check_installed:
         from migrate_visible_skills import run as migrated_visible_skills_report
 

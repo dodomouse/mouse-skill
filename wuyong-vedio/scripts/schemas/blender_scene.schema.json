@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local Blender scene v1",
+  "description": "The host also checks total pixels, graph references and local file provenance before creating an isolated runtime copy.",
+  "type": "object",
+  "required": ["schema_version", "template", "width", "height", "fps", "frames"],
+  "unevaluatedProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "template": {"enum": ["product_turntable", "architecture_nodes", "data_bars_3d"]},
+    "width": {"$ref": "#/$defs/dimension"},
+    "height": {"$ref": "#/$defs/dimension"},
+    "fps": {"type": "integer", "minimum": 1, "maximum": 60},
+    "frames": {"type": "integer", "minimum": 1, "maximum": 600},
+    "engine": {"enum": ["auto", "eevee", "cycles_metal", "cycles_cpu"], "default": "auto"},
+    "allow_fallback": {"type": "boolean", "default": false},
+    "accent": {"type": "string", "pattern": "^#[a-fA-F0-9]{6}$", "maxLength": 7, "default": "#45E5C5"},
+    "title": {"$ref": "#/$defs/text", "maxLength": 36},
+    "hdri": {"$ref": "#/$defs/asset", "pattern": "\\.[hH][dD][rR]$"}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "template": {"const": "product_turntable"},
+        "model": {"$ref": "#/$defs/asset", "pattern": "\\.[gG][lL](?:[bB]|[tT][fF])$"}
+      }
+    },
+    {
+      "required": ["nodes", "edges"],
+      "properties": {
+        "template": {"const": "architecture_nodes"},
+        "camera_move": {"enum": ["push_in", "pull_out", "orbit"], "default": "push_in"},
+        "nodes": {
+          "type": "array", "minItems": 2, "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "label", "layer"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "label": {"$ref": "#/$defs/text", "maxLength": 16},
+              "layer": {"type": "integer", "minimum": 0, "maximum": 3}
+            }
+          }
+        },
+        "edges": {
+          "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["from", "to"],
+            "properties": {"from": {"$ref": "#/$defs/id"}, "to": {"$ref": "#/$defs/id"}}
+          }
+        }
+      }
+    },
+    {
+      "required": ["bars"],
+      "properties": {
+        "template": {"const": "data_bars_3d"},
+        "bars": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["label", "value"],
+            "properties": {
+              "label": {"$ref": "#/$defs/text", "maxLength": 12},
+              "value": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000000}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "dimension": {"type": "integer", "minimum": 64, "maximum": 3840, "multipleOf": 2},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}(?![\\s\\S])"},
+    "text": {"type": "string", "minLength": 1, "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f])[\\s\\S]*\\S"},
+    "asset": {
+      "type": "string", "minLength": 5, "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*[\\\\:\\u0000-\\u001f\\u007f])"
+    }
+  }
+}

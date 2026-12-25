@@ -55,8 +55,8 @@ $wuyong-code-review <instruction> # 或 /wuyong-code-review、@wuyong-code-revie
 | `wuyong-simplified-technical-chinese` | `USER_ENTRY+MODEL_DISCOVERABLE` | 固定 STC 规范、词表及只读检查器，支持保真技术写作和独立安装升级 |
 | `wuyong-less-ai-tone` | `USER_ENTRY+MODEL_DISCOVERABLE` | 完整合入四个固定上游编辑操作，实际宿主改写/标注/审读及原生前后检测/报告 |
 | `wuyong-image` | `USER_ENTRY+MODEL_DISCOVERABLE` | 真实宿主图像生成与编辑，校验实际图像文件 |
-| `wuyong-vedio` | `USER_ENTRY+MODEL_DISCOVERABLE` | 用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词 |
-| `wuyong-voice` | `USER_ENTRY+MODEL_DISCOVERABLE` | 通过 VoiceStudio 合成语音和旁白，核对本地音频文件 |
+| `wuyong-vedio` | `USER_ENTRY+MODEL_DISCOVERABLE` | 分析影片、按旁白或原片时间轴合成带字幕的视频，支持 FFmpeg 混音及 HyperFrames、Remotion 渲染 |
+| `wuyong-voice` | `USER_ENTRY+MODEL_DISCOVERABLE` | 通过本地 VoiceStudio 逐句合成、测时、标记超窗旁白，使用本地语音识别引擎转写 WAV |
 | `wuyong-workflow-runtime` | `USER_ENTRY+MODEL_DISCOVERABLE` | Deterministic project-local Managed workflow persistence, bounded recovery, path conflict, evidence and resume support. The separate newest-three Wizard Session Store does not trigger admission or become workflow state. |
 
 注册内部 Module 共 7 个，全部为 `INTERNAL_ONLY`：
@@ -384,3 +384,9 @@ python3 scripts/build_skill_capability_registry_source_adapter.py.source --check
 Codex 与 Gemini / Antigravity 共享 `~/.agents/skills`。用 `wuyong-vedio` 制作或分析视频，用
 `wuyong-voice` 合成旁白。安装公开技能后，按[音视频运行环境说明](external-projects/README.md#音视频外部仓库)
 单独准备所需引擎。普通安装不下载模型或媒体仓库。
+本地素材成片和原片配音使用 [双时间轴命令](wuyong-vedio/SKILL.md#本地素材成片与原片配音)，
+依赖 Python 3.11+、jsonschema 4、FFmpeg 和 ffprobe。语音合成与转写只用[本地 VoiceStudio](wuyong-voice/SKILL.md)。
+可[检索公开素材并登记宿主图片](wuyong-vedio/references/assets.md)，用同一分镜混剪图片和视频，
+也可[生成可编辑的多镜头工程](wuyong-vedio/references/projects.md)。
+需要三维镜头时，可用[外置 Blender 与 Poly Haven](wuyong-vedio/references/blender.md)。
+普通安装不安装 Blender。未找到程序时，二维成片、配音和影片分析仍可使用。

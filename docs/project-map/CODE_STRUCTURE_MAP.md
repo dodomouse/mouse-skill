@@ -137,7 +137,7 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 
 | Skill | 版本 | 结构角色 |
 | --- | --- | --- |
-| `wuyong-task-wizard` | 4.41.1 | 唯一公开任务生命周期入口；支持 Codex/Claude Opus/Gemini 多宿主调用归一化、Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与非 trivial 默认 helper 协作 |
+| `wuyong-task-wizard` | 4.42.0 | 唯一公开任务生命周期入口；支持 Codex/Claude Opus/Gemini 多宿主调用归一化、Provider Hub、审查路由、自然表达与简明技术中文检查、每任务 10 MiB 节点进度自动保存、最近三组 session archive、Git/filesystem 双模式 Scope、Policy/Verification 收口与非 trivial 默认 helper 协作 |
 | `wuyong-architecture` | 0.2.1 | 目标架构意图、Architecture Map、8 个按需 operation reference、统一 Python 验证实现与平台适配入口 |
 | `wuyong-task-resume` | 0.6.1 | user-only project-local canonical snapshot 只读恢复别名（跨宿主共享工程目录状态） |
 | `wuyong-code-map` | 1.8.2 | 可复算代码图谱、Provider 候选接纳、前端源码拓扑、统一 Graph IR adapter、有界查询与 Honest Zero |
@@ -146,8 +146,8 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-code-review` | 0.1.1 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
 | `wuyong-simplified-technical-chinese` | 0.1.1 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
 | `wuyong-less-ai-tone` | 0.5.1 | 中英文改写、逐条标注、全文审读与前后检测报告；完整合入四个固定上游编辑技能，保留各自许可证与来源摘要，支持独立安装 |
-| `wuyong-vedio` | 0.1.0 | HyperFrames、Remotion 本地渲染，GPT-code-video-skills 抽帧与结构分析 |
-| `wuyong-voice` | 0.1.0 | 独立 VoiceStudio 源码与本地语音服务，输出经验证的 WAV |
+| `wuyong-vedio` | 0.3.0 | media_sources.py 与 source_providers.py 检索素材，asset_registry.py 核验回执。autopilot.py 与 canvas_renderer.py 一句话生成程序化动画与配音片，sfx_synth.py 合成音效，shot_plugins.py 调用外置镜头插件，timeline.py 编排双时间轴，compose.py 与 qc.py 负责 FFmpeg 混剪、双语字幕、响度与拼图验收，project.py 生成 HyperFrames/Remotion 工程，analyze.py 抽帧分析 |
+| `wuyong-voice` | 0.3.0 | VoiceStudio 本地服务（支持 `--auto-serve` 自动启停与音色预检），batch.py 逐句合成测时，align.py 与 transcribe.py 输出带词级时间戳的转写 |
 | `wuyong-image` | 0.2.0 | 通过真实宿主（Codex `image_gen__imagegen`、Gemini `image-generator`、Claude 宿主图像后端）或已授权后端生成和编辑图片，校验实际图像文件、尺寸与透明度 |
 | `wuyong-workflow-runtime` | 3.7.4 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
@@ -455,6 +455,10 @@ Less AI Tone 的 `prose_pipeline.py` 调用 `zh_operations.py`、`en_operations.
 
 
 ## 可选音视频仓库
+
+视频技能内的 blender_plugin.py 负责外置进程、帧验收和封装，blender_templates/ 持有固定脚本，
+blender_scene.schema.json 定义场景字段。polyhaven.py 复用 media_sources.py 的 HTTPS 通道，
+model_guard.py 校验独立 glTF 和 Radiance HDR 文件。Blender 不属于必装运行环境。
 
 `external-projects/media.lock.json` 固定四个 Git 源码提交，`external-projects/locks/media` 锁定视频依赖。
 `external-projects/media.py` 将外部项目放入用户级 MOUSE_MEDIA_HOME，与技能发现目录分开。

@@ -1,6 +1,6 @@
 ---
 name: wuyong-vedio
-description: 用 HyperFrames 或 Remotion 制作、剪辑和渲染视频，用 GPT-code-video-skills 分析视频内容、架构、分镜、节奏和提示词。单独配音用 wuyong-voice。
+description: 一句话生视频、检索公开素材、混剪、配音、加字幕或拆解影片。支持 FFmpeg、HyperFrames 和 Remotion。单独合成旁白用 wuyong-voice。
 ---
 
 # 视频制作与拆解
@@ -12,9 +12,12 @@ weak_model_compatibility: best-effort
 ```
 
 Codex 和 Gemini 使用同一入口 `scripts/media.py`，沿用当前 `task-wizard+route_modifier=video` 范围。
-以下用 V 表示本技能的脚本绝对路径，工作目录为用户项目。先运行 `python3 "$V" doctor`。
+以下用 V 表示本技能的 media.py 绝对路径，A 表示同级 wuyong-voice/scripts/voice.py 的绝对路径。
+在用户授权的项目根目录执行，数据路径相对该目录，禁止符号链接和上级目录。每次选择新的输出文件和目录。
 外部目录 M 默认为 `~/.local/share/mouse-skill/media`，可用 MOUSE_MEDIA_HOME 指定。
-未安装时按授权从 mouse-skill 根运行 `python3 external-projects/media.py setup --only video`。
+双时间轴需要 Python 3.11+、jsonschema 4 和 FFmpeg/ffprobe，可直接使用 PATH 中的程序。
+先运行 `python3 "$V" doctor` 分层探活（Web 工程加 `--require-web`）。
+未装 Web 引擎时按授权从 mouse-skill 根运行 `python3 external-projects/media.py setup --only video`。
 只执行可信项目，素材和项目留在本地，联网素材、云端渲染及收费服务需符合用户授权。
 
 ## 理解已有影片
@@ -37,29 +40,19 @@ Gemini 用 read_file 或宿主看图能力。快切、字幕变化、静态长�
 按需读取 M 下 GPT-code-video-skills/references/ 中的 11（拆解流程）、12（视听分类）、
 13（提示词与 VIDEO.md）手册。用户要求反推时，说明推测的构图、运动、时长和转场，避免声称获得原始提示词。
 
-## 制作与剪辑
+## 本地素材成片与原片配音
 
-按指定引擎执行。网页动效、讲解和剪辑优先 HyperFrames。复杂数据、React 组件和逐帧计算优先 Remotion，
-使用前核对项目适用的 Remotion 授权。以下两种初始化任选其一，目录必须是新目录。
+需要公开素材或宿主生图时，先按[素材检索与署名](references/assets.md)核实来源和授权，保留台账。
+一句话或按网页生成动画配音片，读[一键生片](references/autopilot.md)运行 `autopilot`。
+需要三维镜头或 Poly Haven 素材时，按[外置 Blender](references/blender.md)探测、渲染并验帧。
+终端/数学/特效镜头或粗剪按[外置插件](references/plugins.md)执行。
+按 `registry/context-pointers.json` 的 `load_when` 读取[分镜和时间轴示例](references/timeline.md)（含音效、词时码与响度质检）。
+宿主核实内容与素材授权、逐句写稿。新片 audio_first 按实测语音定画面时长。
+原片 video_first 按上节核实画面后标注窗口，超窗先缩句重录，禁止截断。
+用 validate 生成任务，交给 wuyong-voice batch，再 plan、compose 和 verify。
+最低检查为技能目录的 `python3 -B scripts/selftest.py`。缺少烧录条件须交付 SRT 并标为 partial。
 
-```bash
-python3 "$V" init hyperframes film
-python3 "$V" init remotion film
-```
+## 工程制作与剪辑
 
-- HyperFrames 项目编辑 index.html，使用本地 GSAP、有限时长和可定位的暂停时间轴。
-  按需参考 M 下 hyperframes/skills/hyperframes/SKILL.md，剪辑时显式设定素材入点和持续时间。
-- Remotion 项目编辑 index.jsx，保留 Film 合成或用 --composition 指定，按帧推导状态。
-  按需查阅 M 下 remotion/packages/skills/skills/remotion-markup/SKILL.md。node_modules
-  链接指向共享依赖，不在该目录运行 npm install，交付源码时跳过链接。
-
-用实际文稿与素材替换示例，按旁白和字幕时码对齐镜头。配音交给同级 wuyong-voice，
-先核对音频时长。已有音轨需混音时在项目中完成，--audio 会替换原声并截到视频时长。
-
-```bash
-python3 "$V" render film output.mp4
-python3 "$V" render film narrated.mp4 --audio narration.wav
-```
-
-检查解码结果、分辨率、时长及所需音轨，再抽看首中尾、字幕和转场，核听声画同步。
-交付可编辑工程和成片路径。任何引擎失败都应说明原因和未验证项。
+需要编辑 HTML 或 React 时按[工程命令](references/projects.md)使用 HyperFrames 或 Remotion。
+核对引擎许可，只渲染可信工程。交付时核实解码、音轨和首中尾画面，未核听的音画同步标为 unverified。

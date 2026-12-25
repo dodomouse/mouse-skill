@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-12-21T05:36:25Z",
+    "last_synced_at": "2026-12-25T09:15:49Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,32 +40,68 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:2d7caedd9d84bae5ba913b326424bd7b4c55b65119f98860e58c6068b86fda34",
+      "aggregate": "sha256:2cdbc2555d306946a4336ede3928d260a957601c73e1ee193af36ad3d8ec546e",
       "algorithm": "sha256",
       "files": {
-        "wuyong-vedio/SKILL.md": "sha256:5c58ff5728005271c3530dc84c09ec6f018a296b991f333594d53ff3efd498d4",
-        "wuyong-vedio/VERSION": "sha256:e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
-        "wuyong-vedio/scripts/analyze.py": "sha256:3f78e0209489e34a4eea77a0fbea1530d96168eb6a785f9fb30e211710b167fc",
+        "wuyong-vedio/SKILL.md": "sha256:c2bcc91dfbbe932f7fda68ced4acac7b9b40b4ad3de8dfb3558f873e60db3353",
+        "wuyong-vedio/VERSION": "sha256:d915cc95d6ca8f47ae297713ed46d4e5c5d99ddd29fc3c61e263bdf305f2b5b0",
+        "wuyong-vedio/references/assets.md": "sha256:56f0ff8dd50a98fd40da20310335a217c36dc6f19bf83cda96520e5ae879567c",
+        "wuyong-vedio/references/autopilot.md": "sha256:8fc94abc12b6ec49ccb5d788bb6ba50bab32728ef83d61b11d08b907bf47ea61",
+        "wuyong-vedio/references/blender.md": "sha256:8346b194567ca91c2f0b7fa7581bd0a3117cae85131dca0eedc549cb4da357a0",
+        "wuyong-vedio/references/plugins.md": "sha256:3e51576f3dd5f70ac4dc45e289debde91f6c4020f088e3e4b187a5420d1d8c57",
+        "wuyong-vedio/references/projects.md": "sha256:a591af7e1f8ea25a03c6cc566e6f5fe068b0908032992d3bb802991a32fb3d3e",
+        "wuyong-vedio/references/timeline.md": "sha256:81e9a0c1740724d4f3634f2c40398566c331bd20a5d6d7077240f57b223d8c6e",
+        "wuyong-vedio/scripts/analyze.py": "sha256:344dd34530e049720cc84d204a7f5e1171d841d342f618ed91a65eddc4c5d56c",
+        "wuyong-vedio/scripts/asset_registry.py": "sha256:be1c112183b0f927b956ebfad22590c62a6c40309138df068928d4bc1fa1f30b",
+        "wuyong-vedio/scripts/autopilot.py": "sha256:2f6a210bc72cd207b62e66c049792e82fc3229072b39c1daae535ca39098c789",
+        "wuyong-vedio/scripts/blender_plugin.py": "sha256:ef739b9d843b0d70f0ad5fcd916c0ff2e251e3b60efe8dc20949880e31b352b7",
+        "wuyong-vedio/scripts/blender_templates/architecture_nodes.py": "sha256:8334b756b51813cc65a85343b1cbd99ef9625e9106c439db16f2d80a3b889dbc",
+        "wuyong-vedio/scripts/blender_templates/capability_probe.py": "sha256:0c67cc2045d197acd4e4bb95232b850e7fa600a7672e703bcded68321b7b80c9",
+        "wuyong-vedio/scripts/blender_templates/data_bars_3d.py": "sha256:7ab84ceb911a52bd699811e771a87ff2d7f8a347de4d5906f587859cee569d7c",
+        "wuyong-vedio/scripts/blender_templates/product_turntable.py": "sha256:f26bccd99bf35338b9e6d26351642df9af73cfe5ac01a67f2a92fdc1bf221dd6",
+        "wuyong-vedio/scripts/blender_templates/stage.py": "sha256:6f48b553e5a042a8283a97cf7c6e0f927c6d54c0ff8dc1ce624cb63ff6c03a80",
+        "wuyong-vedio/scripts/canvas_renderer.py": "sha256:02daca042662edd313532078bf8957cb86832305b1c0a0687ad4a6d1adb7d917",
+        "wuyong-vedio/scripts/compose.py": "sha256:e305576b0ca7800f6ea2a4eea6ee7a9c13d85a0b1bcea338e759f7c495489c5c",
         "wuyong-vedio/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
         "wuyong-vedio/scripts/install.sh": "sha256:036e57a7f8c8719c92f8bae9ad182fa11b61c763da86b1c4d14fd126abf67c18",
         "wuyong-vedio/scripts/linux/install.sh": "sha256:7f52a925e2c5056f4fd163e1bbdbec2dab4bb1348b58e24b31654c5958246435",
         "wuyong-vedio/scripts/linux/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
         "wuyong-vedio/scripts/macos/install.sh": "sha256:596644a6815abb8a8218c9b684e362b58d903d65ab2f82d199bf1a7e1f816eb7",
         "wuyong-vedio/scripts/macos/self-test.sh": "sha256:497f01ac0b912675b8a18e7007bc293063474bc8182f5f0e7ad6bda4e1c29567",
-        "wuyong-vedio/scripts/media.py": "sha256:a3b9fb7849a1eda951e1dd7a866a56678e6d78ebeedc70f0723fee6623e2cadf",
+        "wuyong-vedio/scripts/manim_templates/chart_race.py": "sha256:6176014e81f485c7d2b5c1ab8a086dcce8181d8f1d8ae8e002919df29887ddb3",
+        "wuyong-vedio/scripts/manim_templates/formula_steps.py": "sha256:d5fca5606d49f005651484eaa30f83d03735a7a6ab7d69969f433620e1fc021b",
+        "wuyong-vedio/scripts/manim_templates/pipeline_flow.py": "sha256:36faea9244adcb8175e712402a60366a41ad44f04734a4783a5067b2d5d37c2d",
+        "wuyong-vedio/scripts/media.py": "sha256:c16e46918b4cb7b456c9e4799f28b920b5fca463e337a12d3fddec4ed2ba76b5",
+        "wuyong-vedio/scripts/media_sources.py": "sha256:c46af252af99432931c832d166bffb559f8f0b95800c580bebd86aec22b53a35",
+        "wuyong-vedio/scripts/model_guard.py": "sha256:503d4dcc1e8eb03289538f9b77af06cfd8cafa23663aff9131cf490a2a3b4a32",
+        "wuyong-vedio/scripts/polyhaven.py": "sha256:f89f6bef6798e9756a926a9745e543a1c9bd05ad2002a3c51cdff33a7d5eb675",
+        "wuyong-vedio/scripts/project.py": "sha256:7634c86474a8cf6407f74659e647124e6b8f14217a361d23d99e87752fe20dba",
+        "wuyong-vedio/scripts/qc.py": "sha256:3f3c2a3d3bb0faec0660d1cf292516e482e78d13ee0fb6a6fef2ca2515aff757",
+        "wuyong-vedio/scripts/schemas/assets.schema.json": "sha256:0979bc8dfba338304b80c90238896b639f5daed226b04f3689795572668ee69b",
+        "wuyong-vedio/scripts/schemas/autopilot.schema.json": "sha256:0c91deccc9309ae507425fc81d49758329873425299592d9b00ce0a0b53be469",
+        "wuyong-vedio/scripts/schemas/blender_scene.schema.json": "sha256:12bd2b859f2159b124988cda7a7577dd49712caa6dbc632931935565b40c1133",
+        "wuyong-vedio/scripts/schemas/shot_plugin.schema.json": "sha256:df9d1a10b7b2a76c00800a03834cbe2c2be58967ed65300891866d0f114ee4b3",
+        "wuyong-vedio/scripts/schemas/storyboard.schema.json": "sha256:175924c4da5e63d4a2017dfb79f31212f27197bd6463e268e6a51b9ead5f9ee7",
+        "wuyong-vedio/scripts/schemas/timeline.schema.json": "sha256:784e8bcef70bcc6a15abc1078fb460835bc980dfc8cff4b5ebaf270dae467b73",
         "wuyong-vedio/scripts/self-test.ps1": "sha256:5a92700a34179ea0c7201fc1954beacb18d39f7e84443ced217737cd6efd0841",
         "wuyong-vedio/scripts/self-test.sh": "sha256:92c4f3b025e46ee047d215687773cd44666d70fdb9d0471379d0a56bead292bd",
-        "wuyong-vedio/scripts/selftest.py": "sha256:b07d5c02945c22af0f0257df4c1b3485a9c835396a49e0a351be98c3d64cfd99",
+        "wuyong-vedio/scripts/selftest.py": "sha256:6f5cfa00b8841b6294125d5daff4af66fc7cf486978fdc51658a6bef5c554a00",
+        "wuyong-vedio/scripts/sfx_synth.py": "sha256:f64b4b670ea24206ec8b3d5a1b316dab28fbc2559cfd14bffceb733d0c6482ce",
+        "wuyong-vedio/scripts/shot_plugins.py": "sha256:5ba3c000fe52c1702f3f3ff962a6f393d1990d92bccf5196bddc239ff9c97546",
+        "wuyong-vedio/scripts/source_providers.py": "sha256:b669545ea2e142511109114613f1b7df0c3d69276789f98244d05f392e58e38e",
+        "wuyong-vedio/scripts/timeline.py": "sha256:9bef3b6eea28e2230de1ae81382d881f690eade814c8a204b57a3383114d75eb",
         "wuyong-vedio/scripts/windows/install.ps1": "sha256:7dd03f3b9ff7462ab922a758ad8911676f507f53e2728edc42381c4f239e99fa",
         "wuyong-vedio/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7",
-        "wuyong-vedio/templates/index.html": "sha256:0629ea5b396eb542b97466c67895a0c5bce09926ea9daeef1ba101f770b85ea8",
-        "wuyong-vedio/templates/index.jsx": "sha256:bd763bae8920d53791ce7ac0110069fe0ac1ee57e44e71c33d28b0615462f972"
+        "wuyong-vedio/templates/index.html": "sha256:50a1ac2ba8cc2c773a735bec260a017350fd690e38ccfc4c9f19f62074568329",
+        "wuyong-vedio/templates/index.jsx": "sha256:9aec0840b6f593706a8e52726a0f41acb18baad0b4e11285641d5a97ff46a3bf",
+        "wuyong-vedio/templates/timeline.html": "sha256:b3c89b905205779e8cace3ae71c6ddabb4e6109cc99e11240d2362f20a99b234",
+        "wuyong-vedio/templates/timeline.jsx": "sha256:96d3d8f542cd6a95aad25dd24e6dae79330bd8799e666a302d8c4fc2254aa95d"
       }
     },
     "sync_tool": "scripts/sync_skill_capabilities_source_adapter.py.source"
   },
   "notes": {
-    "human_summary": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。",
+    "human_summary": "分析影片、按旁白或原片时间轴合成带字幕的视频，支持 FFmpeg 混音及 HyperFrames、Remotion 渲染。",
     "manual_review_required": false,
     "unknowns": [
       "CLI discovery alone cannot verify the upstream runtime or media quality."
@@ -76,7 +112,10 @@
       "submit private inputs to a hosted service without authorization",
       "present a project or mock as rendered media",
       "overwrite source assets or existing outputs without authorization",
-      "commit, push, publish or create branches without explicit authorization"
+      "commit, push, publish or create branches without explicit authorization",
+      "accept untrusted commands, filters or executable paths from media JSON",
+      "follow workspace symlinks or replace existing deliveries",
+      "truncate narration to fit a fixed video window"
     ],
     "may_access_credentials": false,
     "may_access_network": true,
@@ -102,7 +141,7 @@
     "direct_activation": {
       "allowed": true,
       "normalization_target": "task-wizard+route_modifier=video",
-      "reason": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。",
+      "reason": "分析影片、按旁白或原片时间轴合成带字幕的视频，支持 FFmpeg 混音及 HyperFrames、Remotion 渲染。",
       "syntax": [
         "$wuyong-vedio <instruction>",
         "/wuyong-vedio <instruction>",
@@ -111,18 +150,37 @@
     },
     "public_menu_visible": false,
     "public_modifier": false,
-    "references": [],
+    "references": [
+      "wuyong-vedio/references/assets.md",
+      "wuyong-vedio/references/autopilot.md",
+      "wuyong-vedio/references/blender.md",
+      "wuyong-vedio/references/plugins.md",
+      "wuyong-vedio/references/projects.md",
+      "wuyong-vedio/references/timeline.md"
+    ],
     "selftests": [
       "wuyong-vedio/scripts/linux/self-test.sh",
       "wuyong-vedio/scripts/macos/self-test.sh",
       "wuyong-vedio/scripts/self-test.ps1",
       "wuyong-vedio/scripts/self-test.sh",
       "wuyong-vedio/scripts/windows/self-test.ps1",
-      "wuyong-vedio/selftests/test_analysis.py"
+      "wuyong-vedio/selftests/test_analysis.py",
+      "wuyong-vedio/selftests/test_autopilot.py",
+      "wuyong-vedio/selftests/test_blender_plugin.py",
+      "wuyong-vedio/selftests/test_canvas_renderer.py",
+      "wuyong-vedio/selftests/test_compose.py",
+      "wuyong-vedio/selftests/test_media_sources.py",
+      "wuyong-vedio/selftests/test_polyhaven.py",
+      "wuyong-vedio/selftests/test_registry_projects.py",
+      "wuyong-vedio/selftests/test_sfx_qc.py",
+      "wuyong-vedio/selftests/test_shot_plugins.py",
+      "wuyong-vedio/selftests/test_timeline.py"
     ],
     "templates": [
       "wuyong-vedio/templates/index.html",
-      "wuyong-vedio/templates/index.jsx"
+      "wuyong-vedio/templates/index.jsx",
+      "wuyong-vedio/templates/timeline.html",
+      "wuyong-vedio/templates/timeline.jsx"
     ],
     "wizard_branches": []
   },
@@ -140,14 +198,17 @@
       "剪辑这段视频",
       "影片分析",
       "分镜拆解",
-      "视频提示词反推"
+      "视频提示词反推",
+      "给视频配音",
+      "一句话生视频",
+      "给这段视频自动配音并加字幕"
     ],
     "menu_branches": [],
     "when_not_to_use": [
       "仅询问工具选型、实现相关开发接口、编写文案或明确拒绝生成媒体。"
     ],
     "when_to_use": [
-      "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。"
+      "分析影片、按旁白或原片时间轴合成带字幕的视频，支持 FFmpeg 混音及 HyperFrames、Remotion 渲染。"
     ]
   },
   "schema_version": "1.2",
@@ -162,7 +223,7 @@
       "version_file": "wuyong-vedio/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.1.0"
+    "version": "0.3.0"
   },
   "validation": {
     "commands": [
@@ -170,7 +231,10 @@
     ],
     "covered_by": [
       "python3 wuyong-vedio/scripts/selftest.py",
-      "python3 -B wuyong-vedio/selftests/test_analysis.py"
+      "python3 -B wuyong-vedio/selftests/test_analysis.py",
+      "python3 -B wuyong-vedio/selftests/test_timeline.py",
+      "python3 -B wuyong-vedio/selftests/test_compose.py",
+      "python3 -B test/test_wizard_strong_model_contract.py.source -k media"
     ],
     "required_files": [
       "wuyong-vedio/SKILL.md",
@@ -182,7 +246,11 @@
       "Remotion",
       "scripts/media.py",
       "GPT-code-video-skills",
-      "analyze"
+      "analyze",
+      "audio_first",
+      "video_first",
+      "compose",
+      "verify"
     ],
     "trigger_eval_cases": {
       "should_not_trigger": [
@@ -194,7 +262,11 @@
         "怎么做视频分析",
         "实现视频分析接口",
         "生成一个视频提示词",
-        "帮我分析视频播放器的性能"
+        "帮我分析视频播放器的性能",
+        "不要给视频配音",
+        "如何给视频配音",
+        "只写视频配音文案",
+        "讨论一句话生视频的可行性"
       ],
       "should_trigger": [
         "$wuyong-vedio 准备素材",
@@ -208,7 +280,9 @@
         "分镜拆解",
         "反推视频生成提示词",
         "视频提示词反推",
-        "Analyze this film"
+        "Analyze this film",
+        "一句话生视频",
+        "一句话生成视频"
       ]
     }
   }

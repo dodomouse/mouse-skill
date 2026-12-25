@@ -81,11 +81,12 @@ def index_evidence(folder, source):
 
 
 def analyze(source, target):
+    from timeline import safe_path
+    source, target = safe_path(source), safe_path(target)
     if not source.is_file():
         raise ValueError(f"Expected a local video file: {source}")
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"Choose a new output directory: {target}")
-    source = source.resolve()
     probe = checked_probe()
     # Do not hand local playlists or network references to the upstream FFmpeg calls.
     info = ffprobe("-protocol_whitelist", "file", "-format_whitelist",

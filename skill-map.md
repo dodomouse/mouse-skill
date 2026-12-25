@@ -20,8 +20,8 @@
 | `wuyong-simplified-technical-chinese` | 用简明技术中文撰写或改写中文技术说明、操作步骤和接口文档，并用固定上游规则与词表做只读检查。 |
 | `wuyong-less-ai-tone` | 完整合入四个固定编辑技能的改写、标注、全文审读、前后检测与报告能力。 |
 | `wuyong-image` | 通过真实宿主或已授权后端生成和编辑图片，校验实际图像文件，不以提示词或占位图冒充。 |
-| `wuyong-vedio` | 用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。 |
-| `wuyong-voice` | 通过 VoiceStudio 合成语音和旁白，核对本地音频文件。 |
+| `wuyong-vedio` | 分析影片、按旁白或原片时间轴合成带字幕与采样级音效的视频，支持 FFmpeg 混音质检、HyperFrames/Remotion 渲染及受控外置镜头插件。 |
+| `wuyong-voice` | 通过本地 VoiceStudio 预检引擎与音色、逐句合成测时、一键词级对齐并标记超窗旁白，使用本地语音识别引擎转写 WAV。 |
 | `wuyong-workflow-runtime` | 显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。 |
 
 用户任务仍从 Wizard 进入；本表表示可安装清单，模型发现与直接调用规则由能力注册表表达。

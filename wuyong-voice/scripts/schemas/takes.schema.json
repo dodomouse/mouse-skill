@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "jobs_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "takes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "model": {
+            "enum": [
+              "kittentts",
+              "omnivoice",
+              "mlx-audio",
+              "sherpa-onnx",
+              "qwen3-tts",
+              "qwen3-tts-base",
+              "voxcpm2"
+            ]
+          },
+          "instruct": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+(?![\\s\\S])"
+          },
+          "voice": {
+            "type": "string",
+            "pattern": "^[^/\\\\\\u0000-\\u001f]{1,128}$"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2}$"
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "text_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "wav": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:\\u0000-\\u001f]+\\.wav$"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sample_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rate": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_rewrite"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "voice",
+          "language",
+          "speed",
+          "text_hash",
+          "wav",
+          "sha256",
+          "sample_count",
+          "rate",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 1000
+    }
+  },
+  "required": [
+    "schema_version",
+    "jobs_sha256",
+    "takes"
+  ],
+  "additionalProperties": false
+}

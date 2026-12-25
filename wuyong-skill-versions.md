@@ -17,7 +17,7 @@
       "description": "吴勇工程任务的唯一公开入口；负责指令分析、风险与授权、按需运行时准入、确定性验证和结果报告。",
       "name": "wuyong-task-wizard",
       "path": "wuyong-task-wizard",
-      "version": "4.41.1"
+      "version": "4.42.0"
     },
     {
       "description": "当前工程项目恢复别名；只读校验 canonical snapshot，并归一化回 Wizard preflight。",
@@ -76,14 +76,14 @@
     {
       "name": "wuyong-vedio",
       "path": "wuyong-vedio",
-      "version": "0.1.0",
-      "description": "用 HyperFrames 或 Remotion 制作视频，分析影片内容和叙事结构，拆解分镜并反推视频提示词。"
+      "version": "0.3.0",
+      "description": "分析影片、按旁白或原片时间轴合成带字幕与采样级音效的视频，支持 FFmpeg 混音质检、HyperFrames/Remotion 渲染及受控外置镜头插件。"
     },
     {
       "name": "wuyong-voice",
       "path": "wuyong-voice",
-      "version": "0.1.0",
-      "description": "通过 VoiceStudio 合成语音和旁白，核对本地音频文件。"
+      "version": "0.3.0",
+      "description": "通过本地 VoiceStudio 预检引擎与音色、逐句合成测时、一键词级对齐并标记超窗旁白，使用本地语音识别引擎转写 WAV。"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",
@@ -92,6 +92,6 @@
       "version": "3.7.4"
     }
   ],
-  "updated_at": "2026-12-21"
+  "updated_at": "2026-12-25"
 }
 ```

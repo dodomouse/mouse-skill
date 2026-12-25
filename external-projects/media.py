@@ -65,18 +65,54 @@ def node_runtime(install):
     print("Video dependencies verified", target)
 
 
+def _repo_group(name, spec):
+    if "group" in spec:
+        return spec["group"]
+    return "voice" if name == "VoiceStudio" else "video"
+
+
+def status_report(only=None):
+    rows = {}
+    for name, spec in LOCK.items():
+        group = _repo_group(name, spec)
+        if only and only != group:
+            continue
+        target = HOME / name
+        try:
+            verify(target, spec)
+            rows[name] = {"status": "ok", "group": group, "version": spec["version"], "commit": spec["commit"], "path": str(target)}
+        except (SystemExit, OSError, subprocess.SubprocessError) as exc:
+            rows[name] = {"status": "missing_or_modified", "group": group, "reason": str(exc), "path": str(target)}
+    if only != "voice":
+        target = HOME / "node"
+        try:
+            node_runtime(False)
+            rows["node_runtime"] = {"status": "ok", "group": "video", "path": str(target)}
+        except (SystemExit, OSError) as exc:
+            rows["node_runtime"] = {"status": "missing_or_modified", "group": "video", "reason": str(exc), "path": str(target)}
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["setup", "verify"])
-    parser.add_argument("--only", choices=["video", "voice"])
+    parser.add_argument("action", choices=["setup", "verify", "status"])
+    parser.add_argument("--only", choices=["video", "voice", "optional"])
     args = parser.parse_args()
+    if args.action == "status":
+        print(json.dumps(status_report(args.only), ensure_ascii=False, indent=2))
+        return
     install = args.action == "setup"
     if install:
         HOME.mkdir(exist_ok=True, parents=True)
     for name, spec in LOCK.items():
-        if not args.only or args.only == ("voice" if name == "VoiceStudio" else "video"):
-            checkout(name, spec, install)
-    if args.only != "voice":
+        group = _repo_group(name, spec)
+        if args.only:
+            if args.only != group:
+                continue
+        elif spec.get("optional"):
+            continue
+        checkout(name, spec, install)
+    if args.only not in ("voice", "optional"):
         node_runtime(install)
 
 

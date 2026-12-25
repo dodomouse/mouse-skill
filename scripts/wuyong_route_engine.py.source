@@ -1684,17 +1684,26 @@ def _image_requested(text: str, task_intent: str | None) -> bool:
 
 _MEDIA_REQUESTS = {
     "wuyong-vedio": re.compile(
+        r"一句话生视频|"
         r"(?:生成|制作|做|创建|剪辑|渲染|导出|转成|转为).{0,28}(?:视频|短片|宣传片|动画|MP4)|"
         r"\b(?:make|create|generate|render|edit|export)\b.{0,40}\b(?:video|animation|mp4)\b",
         re.IGNORECASE,
     ),
     "wuyong-voice": re.compile(
+        r"(?:本地|离线|请|帮我)?转写.{0,15}(?:录音|音频|WAV)|(?:按|根据).{0,15}画面.{0,10}配音|"
+        r"(?:配|带)(?:中文|英文)?旁白|"
         r"(?:合成|生成|制作|录制|转成|转为|添加|加上|带上|包含).{0,20}(?:语音|配音|旁白|人声)|"
         r"(?:给|为).{1,20}配音|文字转语音|(?:帮我|请|并)配音|"
         r"\b(?:synthesize|generate|produce|add)\b.{0,32}\b(?:speech|voice[ -]?over|narration)\b",
         re.IGNORECASE,
     ),
 }
+_VIDEO_DUB = re.compile(
+    r"(?:给|为|把).{0,20}(?:视频|影片|短片|录屏|宣传片|动画|\.mp4).{0,18}(?:配音|配旁白|加上?旁白)|"
+    r"(?:视频|影片|短片|录屏)(?:自动|重新|添加|加上)?配音|"
+    r"\b(?:dub|add (?:a )?voice[ -]?over to)\b.{0,32}\b(?:video|film|footage|mp4)\b",
+    re.IGNORECASE,
+)
 _VIDEO_ANALYSIS = re.compile(
     r"(?:分析|拆解|解读|反推|逆向|提取|拆分).{0,24}(?:影片|视频|短片|分镜|电影|镜头语言)|"
     r"(?:视频|影片|短片|电影|分镜|镜头语言).{0,20}(?:分析|拆解|解读|反推|逆向|提取分镜)|"
@@ -1703,13 +1712,13 @@ _VIDEO_ANALYSIS = re.compile(
 )
 _MEDIA_OTHER_TASK = re.compile(
     r"(?:如何|怎么|能否|可否|可以.{0,24}吗|是否|比较|对比|计费|收费|多少钱|为什么|推荐工具|工具推荐|"
-    r"开发|实现|重构|修复|单元测试|适配器|生成器|编辑器|播放器|渲染库|"
+    r"开发|实现|重构|修复|单元测试|适配器|生成器|编辑器|播放器|渲染库|讨论|可行性|原理|有哪些|能不能|"
     r"(?:视频|影片|音频|语音|配音)(?:生成|合成|分析|渲染|拆解)?(?:接口|代码|数据库))|"
     r"\b(?:how to|compare|implement|debug|tutorial)\b",
     re.IGNORECASE,
 )
 _MEDIA_TEXT_OUTPUT = re.compile(
-    r"(?:视频|短片|宣传片|动画|配音|语音|旁白).{0,5}(?:文稿|脚本|文案|提示词|教程)|"
+    r"(?:视频|短片|宣传片|动画|配音|语音|旁白).{0,5}(?:文稿|解说词|台词|脚本|文案|提示词|教程)|"
     r"\b(?:video|voice[ -]?over)\s+(?:script|prompt)\b",
     re.IGNORECASE,
 )
@@ -1718,20 +1727,23 @@ _MEDIA_TEXT_OUTPUT = re.compile(
 def _media_requested(name: str, text: str, task_intent: str | None) -> bool:
     intent = "video" if name == "wuyong-vedio" else "voice"
     explicit = re.compile(rf"(?<![\w/\\.-])[$@/]{name}\b(?![/\\])", re.IGNORECASE)
-    for clause in re.split(r"[，,。；;!?！？\r\n]+|(?=不要|不用|无需|禁止|不需要|跳过|\bwithout\b)", text):
-        if re.search(r"不要|不用|无需|禁止|不需要|跳过|\b(?:skip|without|do not|don't)\b", clause, re.I):
-            if explicit.search(clause) or _MEDIA_REQUESTS[name].search(clause):
+    requested = False
+    for clause in re.split(r"[，,。；;!?！？\r\n]+|(?=不要|不用|无需|禁止|不需要|跳过|不配音|\bwithout\b)", text):
+        if re.search(r"不要|不用|无需|禁止|不需要|跳过|不配音|别给|\b(?:skip|without|do not|don't)\b", clause, re.I):
+            if (explicit.search(clause) or _MEDIA_REQUESTS[name].search(clause)
+                    or (intent == "voice" and re.search(r"配音|旁白|语音|voice[ -]?over", clause, re.I))):
                 return False
             continue
         if explicit.search(clause):
-            return True
+            requested = True
+            continue
         if _MEDIA_OTHER_TASK.search(clause):
             continue
         if intent == "video" and _VIDEO_ANALYSIS.search(clause):
-            return True
-        if not _MEDIA_TEXT_OUTPUT.search(clause) and _MEDIA_REQUESTS[name].search(clause):
-            return True
-    return (task_intent or "").casefold() == intent
+            requested = True
+        if not _MEDIA_TEXT_OUTPUT.search(clause) and (_VIDEO_DUB.search(clause) or _MEDIA_REQUESTS[name].search(clause)):
+            requested = True
+    return requested or (task_intent or "").casefold() == intent
 
 
 def _domain_discoverable_skills(text: str, task_intent: str | None) -> list[str]:
