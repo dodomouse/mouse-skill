@@ -66,7 +66,7 @@ python3 "$V" render-effectcraft fx_spec.json fx_shot --id opening_fx
 
 ## 4. 原片分析前静音/静止粗剪（Auto-Editor）
 
-针对含大量停顿的录屏或口播原片，在 `analyze` 或 `video_first` 配音前用有界数值阈值执行自动粗剪（禁止传入任意表达式字符串），输出新视频、前后帧数/时长回执与 `assets.json`。
+先按[剪辑复核](direction.md)记录原片时码与拟删内容，粗剪后核听切口。针对含大量停顿的录屏或口播原片，在 `analyze` 或 `video_first` 配音前用有界数值阈值执行自动粗剪（禁止传入任意表达式字符串），输出新视频、前后帧数/时长回执与 `assets.json`。
 
 ```bash
 python3 "$V" auto-editor-doctor

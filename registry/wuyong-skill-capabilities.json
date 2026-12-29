@@ -7,7 +7,7 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-12-25T10:11:36Z",
+  "generated_at": "2026-12-29T06:32:09Z",
   "schema_version": "1.2",
   "skills": [
     {
@@ -1299,21 +1299,21 @@
       "activation_priority": "likely",
       "capability_path": "wuyong-vedio/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 4027,
+        "activation_bytes": 3926,
         "activation_files": [
           "wuyong-vedio/SKILL.md"
         ],
-        "activation_skill_md_bytes": 4027,
-        "activation_skill_md_tokens_estimate": 554,
-        "activation_tokens_estimate": 554,
-        "active_total_bytes": 4194,
-        "active_total_tokens_estimate": 575,
-        "always_loaded_bytes": 4194,
+        "activation_skill_md_bytes": 3926,
+        "activation_skill_md_tokens_estimate": 550,
+        "activation_tokens_estimate": 550,
+        "active_total_bytes": 4093,
+        "active_total_tokens_estimate": 571,
+        "always_loaded_bytes": 4093,
         "always_loaded_files": [
           "wuyong-vedio/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 575,
+        "always_loaded_tokens_estimate": 571,
         "catalog_description_bytes": 167,
         "catalog_description_tokens_estimate": 21,
         "catalog_resident_bytes": 167,
@@ -1321,23 +1321,23 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 21,
-        "conditional_bytes": 24801,
-        "conditional_reference_bytes": 24801,
-        "conditional_reference_count": 6,
-        "conditional_reference_tokens_estimate": 3857,
-        "conditional_tokens_estimate": 3857,
+        "conditional_bytes": 29538,
+        "conditional_reference_bytes": 29538,
+        "conditional_reference_count": 7,
+        "conditional_reference_tokens_estimate": 4442,
+        "conditional_tokens_estimate": 4442,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 0,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
         "native_capability_overlap_count": 0,
-        "pointer_count": 6
+        "pointer_count": 7
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": 224,
-        "active_total_tokens_estimate": 24,
-        "always_loaded_bytes": 224,
-        "always_loaded_tokens_estimate": 24,
+        "active_total_bytes": 123,
+        "active_total_tokens_estimate": 20,
+        "always_loaded_bytes": 123,
+        "always_loaded_tokens_estimate": 20,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {},
         "regression": false,
@@ -1373,10 +1373,10 @@
       "risk_level": "high",
       "role": "internal-support",
       "runs_commands": true,
-      "source_hash": "sha256:f41ba18d3422c2560e77f9e94591be25220322eace7d3ba6d72e823935399426",
+      "source_hash": "sha256:617f630455a5c23213f3a403ebe8c49f3faa8b51d16337a680c4205f208e728a",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "0.4.0",
+      "version": "0.5.0",
       "wizard_branches": []
     },
     {

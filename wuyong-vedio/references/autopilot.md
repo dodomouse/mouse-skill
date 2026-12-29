@@ -12,6 +12,8 @@ python3 "$V" reburn-captions out_dir/stages/delivery out_reburn --captions patch
 python3 "$V" workbench autopilot.json out_workbench --base-assets base_assets.json
 ```
 
+制作产品或科普片时，按[分镜与复核](direction.md)填写场景级 direction，再用 workbench 对照重点镜头、主体特征和复听词。
+
 ## 1. 事实与三轨文本规范
 
 - **禁止虚构参数**：带外部 URL 或技术指标的宣传/讲解片，先只读核实原文并在顶层 `facts[]` 记录 `{claim, source_url, quote}`；未经原文核实的指标严禁写入画面或口播。官网/品牌图片须在 `base_assets.json` 登记实际 SHA-256 并注明授权状态。

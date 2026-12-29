@@ -870,6 +870,18 @@
               }
             ]
           },
+          "direction": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["goal"],
+            "properties": {
+              "goal": {"type": "string", "maxLength": 240, "pattern": "\\S"},
+              "reference": {"type": "string", "maxLength": 320, "pattern": "\\S"},
+              "action": {"type": "string", "maxLength": 320, "pattern": "\\S"},
+              "camera": {"type": "string", "maxLength": 240, "pattern": "\\S"},
+              "motion_test": {"type": "string", "maxLength": 320, "pattern": "\\S"}
+            }
+          },
           "entity_ids": {
             "type": "array",
             "maxItems": 8,

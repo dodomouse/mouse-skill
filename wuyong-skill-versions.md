@@ -76,7 +76,7 @@
     {
       "name": "wuyong-vedio",
       "path": "wuyong-vedio",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "一句话生成程序化动画与配音片、导出离线分镜工作台、双母带秒级重烧字幕与三轨配乐混音，支持影片分析、HyperFrames/Remotion 渲染及受控外置镜头插件。"
     },
     {

@@ -92,11 +92,52 @@ class WorkbenchCacheTests(unittest.TestCase):
             self.assertTrue(fields <= shot["prompt"].keys())
             self.assertTrue(all(shot["prompt"][key] is not None for key in fields))
 
+    def test_direction_and_review_without_media_or_rendering(self):
+        spec = fixture()
+        attack = '</textarea><img src=x onerror="alert(1)">'
+        spec["entity_bible"] = [dict(id="meter", immutable_traits=["双接口"])]
+        spec["scenes"][0]["entity_ids"] = ["meter"]
+        spec["scenes"].insert(1, dict(
+            id="turn", entity_ids=["meter"], text="如果未锁定，不可切换。",
+            caption_text="Do not switch at 48 kHz", visual=dict(kind="external_clip", asset_id="clip"),
+            direction=dict(goal="展示接口", reference=attack, action="旋转", camera="近景", motion_test=attack)))
+        timeline._write("input.json", spec)
+        report = workbench.export_workbench("input.json", "board")
+        board = timeline._load(report["prompts"])[0]
+        review = board["review"]
+        self.assertEqual(review["key_shots"], ["intro", "turn", "end"])
+        self.assertEqual(review["continuity"]["meter"], ["intro", "turn"])
+        self.assertEqual(review["listen_for"]["turn"], {"否定与限制": ["未", "不", "not"],
+                         "数字与单位": ["48 kHz"], "因果与条件": ["如果"]})
+        shot = board["shots"][1]
+        self.assertEqual((shot["prompt"]["camera"], shot["prompt"]["action"]), ("近景", "旋转"))
+        self.assertEqual(report["pending_clip_ids"], ["clip"])
+        html = Path(report["html"]).read_text("utf-8")
+        self.assertNotIn(attack, html)
+        self.assertIn("intro → turn", html)
+        self.assertIn("动作试拍", html)
+        self.assertIn("48 kHz", html)
+
+    def test_review_defaults_and_invalid_directions(self):
+        spec = fixture()
+        for n in (1, 2, 3):
+            timeline._write(f"input{n}.json", dict(spec, scenes=spec["scenes"][:n]))
+            result = workbench.export_workbench(f"input{n}.json", f"board{n}")
+            review = timeline._load(result["prompts"])[0]["review"]
+            self.assertEqual(review["key_shots"], ["intro", "body", "end"][:n])
+            self.assertFalse(review["motion_tests"])
+        for bad in ({"goal": " "}, {"camera": "近景"}, {"goal": "检查", "action": "x"*321},
+                    {"goal": "检查", "unknown": 1}):
+            spec["scenes"][0]["direction"] = bad
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                renderer.validate_spec(spec)
+
     def test_change_one_shot_then_reuse_all_without_browser(self):
         self.tools()
         spec = fixture()
         render = renderer.render_animated_scenes
         prev = render(spec, [6]*3, "run/stages/animation")
+        spec["scenes"][0]["direction"] = dict(goal="明确听众", camera="近景")
         spec["scenes"][1]["visual"]["headline"] = "声压级测量"
         with patch.object(renderer, "_encode_shot", wraps=renderer._encode_shot) as encoder:
             edited = render(spec, [6]*3, "edited", reuse_from="run")

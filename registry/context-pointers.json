@@ -3,6 +3,7 @@
   "schema_version": "1.0",
   "skills": {
     "wuyong-vedio": [
+      {"path": "wuyong-vedio/references/direction.md", "load_when": "参考片改编、分镜试拍、产品广告、技术科普或粗剪", "role": "镜头意图、运动试拍、跨镜头对照和剪辑复听"},
       {"path": "wuyong-vedio/references/autopilot.md", "load_when": "一句话或按网页/主题自动设计多场景动画、配音、音效并一键成片", "role": "三轨文本、八类程序化动画镜头、事实绑定与 autopilot 验收"},
       {"path": "wuyong-vedio/references/blender.md", "load_when": "三维镜头、Blender 渲染或 Poly Haven 资产检索", "role": "外置引擎、可信模板、帧校验和素材台账"},
       {"path": "wuyong-vedio/references/plugins.md", "load_when": "终端 CLI 演示(VHS)、数学与流程动画(Manim)、特效字卡(EffectCraft)或原片静音粗剪(Auto-Editor)", "role": "受控外置镜头插件探测、隔离渲染与粗剪回执"},

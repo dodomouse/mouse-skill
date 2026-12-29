@@ -1,5 +1,9 @@
 # 工程地图变更记录
 
+## 2026-12-29 视频分镜与复核
+
+wuyong-vedio 0.5.0 在 workbench 增加镜头目的、试拍选择、同主体对照和复听提示。保留原有渲染、计时和缓存行为。
+
 ## 2026-12-25 双母带秒级重烧字幕、单镜增量缓存、三轨配乐闪避与离线分镜工作台
 
 Vedio 升至 0.4.0。`compose` 与 `autopilot` 默认双母带交付 `film_clean.mp4` 与 `film.mp4`，新增 `reburn-captions` 基于纯净母带零 TTS/零浏览器、`-c:a copy` 重烧单/双语字幕及 4 套样式预设；新增 `bgm.py` 本地授权配乐与显式 `ambient_pad` 环境铺底三轨采样级闪避混音、`soft_dip` 镜内黑场过渡与 `cover.png` 定格封面；新增 `--reuse-from` 旁白与画布镜头内容寻址增量复用、`external_clip` 外部视频混排、`9:16` 竖屏原生排版，以及 `workbench` 离线 CSP 分镜工作台与 8 维补镜提示单导出。同步结构、逻辑和业务地图。

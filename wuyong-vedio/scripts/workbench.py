@@ -3,6 +3,7 @@ from html import escape
 import json
 from math import gcd
 from pathlib import Path
+import re
 import tempfile
 
 import canvas_renderer
@@ -47,6 +48,11 @@ def _shot(scene, entities, ratio, items):
     row = dict(scene_id=scene["id"], kind=kind, aspect_ratio=ratio,
                entity_ids=scene.get("entity_ids", []), narration=scene["text"],
                caption_text=scene.get("caption_text", scene["text"]), prompt=prompt)
+    if direction := scene.get("direction"):
+        row["direction"] = direction
+        for field in ("camera", "action"):
+            if field in direction:
+                prompt[field] = direction[field]
     if kind == "external_clip":
         key = visual["asset_id"]
         if key in items and items[key]["kind"] != "video":
@@ -56,6 +62,56 @@ def _shot(scene, entities, ratio, items):
     if "image_asset_id" in visual:
         row["image_asset_id"] = visual["image_asset_id"]
     return row
+
+
+# Review hints only. Neither track is evidence of what the viewer actually hears.
+_CUES = {
+    "否定与限制": re.compile(r"不|没|无|未|禁止|仅限|除非|\b(?:not|no|never|without)\b|n['’]t\b", re.I),
+    "数字与单位": re.compile(r"[+−-]?\d+(?:[.,]\d+)*[ \t]*(?:%|％|[A-Za-zμΩ℃]+|毫秒|秒|分钟|赫兹|分贝|倍|次|米|个)?"
+                          r"|[零一二三四五六七八九十百千万两]{1,16}(?:毫秒|秒|分钟|赫兹|分贝|倍|次|米|个)"),
+    "因果与条件": re.compile(r"因为|所以|导致|因此|只有|如果|才会|否则|\b(?:because|therefore|if|unless)\b", re.I),
+}
+
+
+def _review(shots, entities):
+    trials = [s["scene_id"] for s in shots if s.get("direction", {}).get("motion_test")]
+    ids = [s["scene_id"] for s in shots]
+    focus = dict.fromkeys([ids[0], *(trials or [ids[len(ids)//2]]), ids[-1]])
+    continuity = {key: [s["scene_id"] for s in shots if key in s["entity_ids"]] for key in entities}
+    listen = {}
+    for shot in shots:
+        cues = {}
+        for label, pattern in _CUES.items():
+            terms = dict.fromkeys(m.group().strip() for text in (shot["narration"], shot["caption_text"])
+                                  for m in pattern.finditer(text))
+            if terms:
+                cues[label] = list(terms)
+        if cues:
+            listen[shot["scene_id"]] = cues
+    return dict(key_shots=list(focus), motion_tests=trials, continuity=continuity, listen_for=listen)
+
+
+def _priorities(board):
+    parts = ['<section><h2>优先看哪些镜头</h2><div class="cols">']
+    for shot in board["shots"]:
+        key = shot["scene_id"]
+        if key not in board["review"]["key_shots"]:
+            continue
+        notes = shot.get("direction", {})
+        roles = []
+        if shot is board["shots"][0]:
+            roles.append("开场")
+        if "motion_test" in notes:
+            roles.append("动作试拍")
+        if shot is board["shots"][-1]:
+            roles.append("收尾")
+        parts.append(f'<div><small>{" / ".join(roles) or "中段候选"} · {escape(key)}</small>'
+                     f'<p>{escape(notes.get("goal", shot["narration"]))}</p>')
+        if "motion_test" in notes:
+            parts.append(f'<p>试拍检查 · {escape(notes["motion_test"])}</p>')
+        parts.append('</div>')
+    parts.append('</div><p>以上为分镜预案。实拍或渲染后再核对画面与声音。</p></section>')
+    return "".join(parts)
 
 
 _HEAD = """<!doctype html>
@@ -121,10 +177,13 @@ def _document(board, images):
 
     parts = [_HEAD, f'<header><small>离线分镜工作台 · {len(board["shots"])} 镜</small>',
              f'<h1>{escape(board["title"])}</h1><p>{escape(board["subtitle"])}</p></header>']
+    parts.append(_priorities(board))
     if board["entity_bible"]:
         parts.append('<section><h2>跨镜头固定特征</h2><div class="cols">')
         for entity in board["entity_bible"]:
             parts.append(f'<div><h3>{escape(entity.get("name", entity["id"]))}</h3>')
+            appearances = board["review"]["continuity"][entity["id"]]
+            parts.append(f'<p>对照镜头 · {escape(" → ".join(appearances) or "未绑定")}</p>')
             parts.extend(thumbnail(key) for key in entity.get("reference_asset_ids", []))
             parts.append("<ul>")
             parts.extend(f"<li>{escape(trait)}</li>" for trait in entity["immutable_traits"])
@@ -138,10 +197,18 @@ def _document(board, images):
         prompt = escape(json.dumps(shot["prompt"], ensure_ascii=False, indent=2))
         parts.append(f'<article class="cols"><div><small>{i:02} · {shot["aspect_ratio"]} · {label}</small>'
                      f'<h2>{escape(shot["scene_id"])} · {escape(shot["kind"])}</h2>')
+        notes = shot.get("direction", {})
+        for field, label in (("goal", "镜头目的"), ("reference", "参考片观察")):
+            if field in notes:
+                parts.append(f'<small>{label}</small><p>{escape(notes[field])}</p>')
         if "image_asset_id" in shot:
             parts.append(thumbnail(shot["image_asset_id"]))
         parts.append(f'<small>口播</small><p>{escape(shot["narration"])}</p>'
-                     f'<small>字幕预览</small><p>{escape(shot["caption_text"])}</p></div>'
+                     f'<small>字幕预览</small><p>{escape(shot["caption_text"])}</p>')
+        cues = board["review"]["listen_for"].get(shot["scene_id"], {})
+        reminder = "；".join(f"{name} · {'、'.join(terms)}" for name, terms in cues.items())
+        parts.append(f'<p>复听提示 · {escape(reminder or "核对原意与断句")}</p>')
+        parts.append('</div>'
                      f'<div><label>镜头提示单<textarea readonly spellcheck="false">{prompt}</textarea></label>'
                      '<button type="button">复制提示单</button><output aria-live="polite"></output></div></article>')
     return "".join(parts) + _END
@@ -167,7 +234,7 @@ def export_workbench(spec_path: Path | str, out_dir: Path | str, *,
     shots = [_shot(scene, entities, ratio, items) for scene in spec["scenes"]]
     pending = list(dict.fromkeys(shot["asset_id"] for shot in shots if shot.get("pending")))
     board = dict(schema_version=1, title=spec["title"], subtitle=spec.get("subtitle", ""),
-                 entity_bible=list(entities.values()), shots=shots)
+                 entity_bible=list(entities.values()), shots=shots, review=_review(shots, entities))
     target.parent.mkdir(parents=True, exist_ok=True)
     rel = target.relative_to(Path.cwd())
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".workbench-") as temp:

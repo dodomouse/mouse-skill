@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-12-25T10:11:36Z",
+    "last_synced_at": "2026-12-29T06:32:09Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,15 +40,16 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:f41ba18d3422c2560e77f9e94591be25220322eace7d3ba6d72e823935399426",
+      "aggregate": "sha256:617f630455a5c23213f3a403ebe8c49f3faa8b51d16337a680c4205f208e728a",
       "algorithm": "sha256",
       "files": {
-        "wuyong-vedio/SKILL.md": "sha256:c2bcc91dfbbe932f7fda68ced4acac7b9b40b4ad3de8dfb3558f873e60db3353",
-        "wuyong-vedio/VERSION": "sha256:40b8eb4000a913a7791090535f291d3d369874162a89ef3c9e3d4e887a1b9e79",
+        "wuyong-vedio/SKILL.md": "sha256:51e75c2b5033d59633e41cc20ddd9a81228fe39aabc591ba459f7dad72e064b2",
+        "wuyong-vedio/VERSION": "sha256:a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8",
         "wuyong-vedio/references/assets.md": "sha256:56f0ff8dd50a98fd40da20310335a217c36dc6f19bf83cda96520e5ae879567c",
-        "wuyong-vedio/references/autopilot.md": "sha256:8cec1989e1db4d8469d36bfe5f0c35b1144f79f8a30dd21ee688f7e441c54caa",
+        "wuyong-vedio/references/autopilot.md": "sha256:8b5215b72030326ea09e939f78a2d98cb888845b4b87adfe17be768a60f44161",
         "wuyong-vedio/references/blender.md": "sha256:8346b194567ca91c2f0b7fa7581bd0a3117cae85131dca0eedc549cb4da357a0",
-        "wuyong-vedio/references/plugins.md": "sha256:3e51576f3dd5f70ac4dc45e289debde91f6c4020f088e3e4b187a5420d1d8c57",
+        "wuyong-vedio/references/direction.md": "sha256:fb3d669dc92a5c5a90ebd606d318f6901869bfbc708aeb31d0883d9b2ab40e33",
+        "wuyong-vedio/references/plugins.md": "sha256:7cee345b0badf802ebb03c25e8b81d8c85b05ce6b6ec71d3e6443d621be38abe",
         "wuyong-vedio/references/projects.md": "sha256:a591af7e1f8ea25a03c6cc566e6f5fe068b0908032992d3bb802991a32fb3d3e",
         "wuyong-vedio/references/timeline.md": "sha256:047c7ec6f781edf4f0152287f56e2cbc8e9750d5c2a5a58bbcbd15e5a8ecc78d",
         "wuyong-vedio/scripts/analyze.py": "sha256:344dd34530e049720cc84d204a7f5e1171d841d342f618ed91a65eddc4c5d56c",
@@ -80,7 +81,7 @@
         "wuyong-vedio/scripts/project.py": "sha256:7634c86474a8cf6407f74659e647124e6b8f14217a361d23d99e87752fe20dba",
         "wuyong-vedio/scripts/qc.py": "sha256:0b9313411a0d184ce21ae07dfdfbaa8056b95e0fd19cf131270f6f3fcc400868",
         "wuyong-vedio/scripts/schemas/assets.schema.json": "sha256:1c946fece5303d9d34817925300ca87771f49eb6156dc34443c931eeb33d6e0d",
-        "wuyong-vedio/scripts/schemas/autopilot.schema.json": "sha256:fca8da1042a128590ddec75450fe1a1e055d9af537e54dee219b543f2d4af19e",
+        "wuyong-vedio/scripts/schemas/autopilot.schema.json": "sha256:6f8fd3571fadc20580c11e0197949ff4360bdcec5c9b21438b754bc9baa1350a",
         "wuyong-vedio/scripts/schemas/blender_scene.schema.json": "sha256:12bd2b859f2159b124988cda7a7577dd49712caa6dbc632931935565b40c1133",
         "wuyong-vedio/scripts/schemas/captions_patch.schema.json": "sha256:21a197f6b5cb89f035dd28330d6aa05ab867fd7c60e02826a5d5312549cf8a78",
         "wuyong-vedio/scripts/schemas/shot_plugin.schema.json": "sha256:df9d1a10b7b2a76c00800a03834cbe2c2be58967ed65300891866d0f114ee4b3",
@@ -96,7 +97,7 @@
         "wuyong-vedio/scripts/timeline.py": "sha256:730fd668b43a54d78be70f415caca0fcdb6341aa9f2f9ccb91ca265407a7c66c",
         "wuyong-vedio/scripts/windows/install.ps1": "sha256:7dd03f3b9ff7462ab922a758ad8911676f507f53e2728edc42381c4f239e99fa",
         "wuyong-vedio/scripts/windows/self-test.ps1": "sha256:3ebe8372660c5cbab362ef8dd46556b678db8a05b6aaaf65fba25eb9658e70e7",
-        "wuyong-vedio/scripts/workbench.py": "sha256:8fc6f5855874179d1a474d455bd276f96b65d96b5c996c89bae7f0ee1f6d8faf",
+        "wuyong-vedio/scripts/workbench.py": "sha256:8bc0b99a108fff0e25d53c11a694bea4cf080961fc46e21cb442c8da6363ab1d",
         "wuyong-vedio/templates/index.html": "sha256:50a1ac2ba8cc2c773a735bec260a017350fd690e38ccfc4c9f19f62074568329",
         "wuyong-vedio/templates/index.jsx": "sha256:9aec0840b6f593706a8e52726a0f41acb18baad0b4e11285641d5a97ff46a3bf",
         "wuyong-vedio/templates/timeline.html": "sha256:b3c89b905205779e8cace3ae71c6ddabb4e6109cc99e11240d2362f20a99b234",
@@ -159,6 +160,7 @@
       "wuyong-vedio/references/assets.md",
       "wuyong-vedio/references/autopilot.md",
       "wuyong-vedio/references/blender.md",
+      "wuyong-vedio/references/direction.md",
       "wuyong-vedio/references/plugins.md",
       "wuyong-vedio/references/projects.md",
       "wuyong-vedio/references/timeline.md"
@@ -230,7 +232,7 @@
       "version_file": "wuyong-vedio/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "validation": {
     "commands": [

@@ -12,9 +12,9 @@ weak_model_compatibility: best-effort
 ```
 
 Codex 和 Gemini 使用同一入口 `scripts/media.py`，沿用当前 `task-wizard+route_modifier=video` 范围。
-以下用 V 表示本技能的 media.py 绝对路径，A 表示同级 wuyong-voice/scripts/voice.py 的绝对路径。
+V、A 分别指 media.py 与同级 wuyong-voice/scripts/voice.py 的绝对路径。
 在用户授权的项目根目录执行，数据路径相对该目录，禁止符号链接和上级目录。每次选择新的输出文件和目录。
-外部目录 M 默认为 `~/.local/share/mouse-skill/media`，可用 MOUSE_MEDIA_HOME 指定。
+M 默认指 `~/.local/share/mouse-skill/media`，可用 MOUSE_MEDIA_HOME 指定。
 双时间轴需要 Python 3.11+、jsonschema 4 和 FFmpeg/ffprobe，可直接使用 PATH 中的程序。
 先运行 `python3 "$V" doctor` 分层探活（Web 工程加 `--require-web`）。
 未装 Web 引擎时按授权从 mouse-skill 根运行 `python3 external-projects/media.py setup --only video`。
@@ -22,7 +22,7 @@ Codex 和 Gemini 使用同一入口 `scripts/media.py`，沿用当前 `task-wiza
 
 ## 理解已有影片
 
-只请求分析时不渲染。对用户提供的本地视频执行以下命令，使用新的输出目录。
+仅分析不渲染。对本地原片执行
 
 ```bash
 python3 "$V" analyze source.mp4 breakdown
@@ -33,15 +33,16 @@ structure.json 和 shots_manifest.json 检查 shots/ 下的镜头三联帧。Cod
 Gemini 用 read_file 或宿主看图能力。快切、字幕变化、静态长镜头要补看原片相应时间段。
 核听原声或读取有时间戳的转写，静音区间无法说明台词。缺少音频或视觉证据时标明未核实部分。
 
-完成内容和架构分析时，在 VIDEO.md 中补全有证据的观察，去掉已完成项的占位说明。
+在 VIDEO.md 用有证据的观察替换占位说明。
 按时间码说明主题与受众、开场如何提出问题、各段如何推进和收束、镜头与音画对应关系。
-技术讲解片另列画面中可见的系统组件、数据流、依赖和边界。区分画面事实、讲述者观点和推断，
+技术片另列可见组件、数据流、依赖和边界。区分画面事实、讲述者观点和推断，
 不要仅凭镜头猜测真实实现。保留关键帧路径。只有检查过实际内容后才报告语义分析完成。
 按需读取 M 下 GPT-code-video-skills/references/ 中的 11（拆解流程）、12（视听分类）、
 13（提示词与 VIDEO.md）手册。用户要求反推时，说明推测的构图、运动、时长和转场，避免声称获得原始提示词。
 
 ## 本地素材成片与原片配音
 
+改编、试拍、广告、科普或粗剪先读[分镜与复核](references/direction.md)。
 需要公开素材或宿主生图时，先按[素材检索与署名](references/assets.md)核实来源和授权，保留台账。
 一句话或按网页生成动画配音片，读[一键生片](references/autopilot.md)运行 `autopilot`。
 需要三维镜头或 Poly Haven 素材时，按[外置 Blender](references/blender.md)探测、渲染并验帧。
