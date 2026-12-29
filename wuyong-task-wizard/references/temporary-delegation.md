@@ -17,3 +17,4 @@ snapshot 或工作流状态，不触发 Managed Workflow。
 - Host unknown 时轻量尝试一次。无工具或宿主不可用时报告并单 Agent 继续，真实并行是硬要求时不能宣称满足。只有宿主实际派生才记 active，非关键失败或超时只降低委派状态。无 A/B 时 speedup 为 `unverified`。
 - Assignment 只列目标、读写范围、输出和阻塞依赖。Blocking readonly helper 也应尽早 spawn，仅在宿主确认且下一步确实依赖结果、无替代证据时等待。其他 Readonly helper 默认 non-blocking，`write_scope=[]`，无写租约。
 - Writer 须有新 assignment 和具体 ownership。路径或 `resource_conflict_writer_ids` 冲突只串行相关 writer。Worker 不写 Maps，不 commit/push/publish，self-report 不是完成证据。Main 负责集成、验证、知识同步和范围审计。
+- 若结论会改变下一步，交接可复查的文件位置或安全复现条件、预期与实测差异。争议点可交给已有只读助手找反例，不预告期望答案。主代理按[证据核对](evidence-checks.md)查看原物或安全复测。相同来源的多份摘要只算一份证据，不复制整段日志或私有推理。

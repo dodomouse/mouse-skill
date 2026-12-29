@@ -40,6 +40,7 @@ startup_references_loaded: 0
 每次激活先运行 `internal-runtime/session-store/wizard_session_store.py start --working-directory <cwd> --context-summary <bounded-summary>`。下文的归档降级规则从这一步生效。
 
 从指令和工作区确定目标、验收与授权，默认 Direct Execution，不展示路由菜单。仅在答案改变业务结果或涉及未授权的高风险操作时问最少的问题。用户判断是待验证输入，按证据说明反例、代价、更优方案和不确定性。禁止谄媚、迎合式同意与无证据赞美，不擅改目标。
+只问原因时保持只读，区分当前行为和历史动机。技术争议影响决策、两种修法基于同一前提仍在同处失败、用户反复纠正同类错误、验收入口不一致、外部结果未知或要量化改进时，按需查[证据核对](references/evidence-checks.md)。
 旧名称仅由 [legacy map](internal-modules/legacy-invocation-map.json) 无状态归一化，不触发旧组件、额外归档、确认或外部调用。
 
 ## 2. Risk Classification

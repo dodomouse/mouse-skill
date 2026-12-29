@@ -67,6 +67,8 @@ Architecture route 在同一生命周期内按需加载 `wuyong-architecture` �
 
 Instruction Analysis 的方案讨论以事实核验为先：用户判断只作为待核验判断；Agent 必须报告重要反例、成本与更优替代方案。允许有依据地同意，但禁止谄媚、迎合式同意和无依据赞美；挑战前提不改变用户目标或授权边界。
 
+当技术争议影响决策、同一前提下两种修法均失败、同类纠正反复出现、验证入口不同、外部结果未知或需比较成效时，按需读取 [证据核对](../../wuyong-task-wizard/references/evidence-checks.md)。主代理复核助手的关键结论，明确证据覆盖的入口、条件与缺口。外部操作结果不明时先只读对账。以上条件不创建新状态，不改变 Verification Gate 的判定权。
+
 默认路径：
 
 ```text

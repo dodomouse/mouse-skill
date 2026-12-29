@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
@@ -213,10 +214,18 @@ def synthetic_project(root: Path) -> dict[str, int]:
 def run_selftest() -> dict[str, Any]:
     cases: list[str] = []
     with tempfile.TemporaryDirectory(prefix="agent-context-selftest-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary) / "project"
+        root.mkdir()
+        # The runtime checks validator paths before calling the mocked runner.
+        # Keep both the available and missing cases independent of sibling installs.
+        skills = Path(temporary) / "skills"
+        checker = skills / "wuyong-business-map" / "scripts" / "business_context_projection.py"
+        validator = skills / "wuyong-business-knowledge" / "scripts" / "business_knowledge.py"
+        for script in (checker, validator):
+            script.parent.mkdir(parents=True)
+            script.touch()
         metrics = synthetic_project(root)
         before = inventory(root)
-        original_run_json = context._run_json
 
         def ready_validator(command: list[str] | tuple[str, ...], *, cwd: Path):
             rendered = " ".join(command)
@@ -230,8 +239,8 @@ def run_selftest() -> dict[str, Any]:
                 return 0, {"status": "pass"}
             raise AssertionError(f"unexpected validator command: {command}")
 
-        context._run_json = ready_validator
-        try:
+        with patch.object(context, "skills_root", return_value=skills), \
+                patch.object(context, "_run_json", ready_validator):
             kwargs = {
                 "project_root": root,
                 "task": "Review Payment Confirmation timeout business rules and protocol",
@@ -244,6 +253,9 @@ def run_selftest() -> dict[str, Any]:
             second = context.build_pack(**kwargs)
             validate_pack(first)
             validate_pack(second)
+            check({item["kind"]: item["status"] for item in first["sources"]} == {
+                "code_map": "ready", "business_map": "ready", "business_knowledge": "ready",
+            }, "expected current projections from all three sources")
             check(stable_json(first) == stable_json(second), "same input did not produce byte-stable output")
             check(first["budget"]["estimated_tokens"] <= 1000, "context exceeded main token budget")
             check(first["budget"]["exhausted"] is True, "large fixture did not record truncation")
@@ -305,8 +317,17 @@ def run_selftest() -> dict[str, Any]:
             check(business["query"]["zero_reason"] == "stale", "stale zero reason missing")
             check(knowledge["status"] == "stale" and not knowledge["items"], "stale Business Knowledge facts were emitted")
             cases.append("stale-sources-withheld")
-        finally:
-            context._run_json = original_run_json
+
+            checker.unlink()
+            missing = context.build_pack(project_root=root, task=kwargs["task"],
+                                         requested_sources=("business-map",),
+                                         selectors=kwargs["selectors"])
+            validate_pack(missing)
+            source, = missing["sources"]
+            check(source["status"] == "invalid" and not source["items"]
+                  and "business_map_projection_checker_missing" in source["gaps"],
+                  "missing checker must withhold facts and report the missing dependency")
+            cases.append("missing-business-checker-withheld")
 
         after = inventory(root)
         check(before == after, "Agent context query wrote or changed project files")

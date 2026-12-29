@@ -94,6 +94,30 @@ Task Context 在 POSIX 使用 anchored `dir_fd`/no-follow 访问；Windows 使�
 handle、reparse-point 拒绝、named mutex、CAS 与 handle-based atomic replace。Resume 只读验证
 这份 canonical snapshot，不维护第二套状态。
 
+## 怎样让助手核实一项判断
+
+给出你看到的现象、实际入口和希望保留的边界。下面三种说法可以直接使用，无需记住其他命令。
+
+- “先查清为什么导出仍是旧标题。请区分现有行为和当初的设计取舍，先别改文件。”
+- “两次改模板都没用。先查 CLI 到底读了哪个文件，再修复并用原命令复验。”
+- “两个助手都说导入更快了。请核对写入量和失败数，再判断是否值得切换。”
+
+这些情况按需查[证据核对](references/evidence-checks.md)。无需安装 Cursor 插件。只要求解释时不改项目。任务包含修复时，在原授权范围内继续。
+
+### 设计来源
+
+对照 [cursor/plugins 固定版本](https://github.com/cursor/plugins/tree/572c11662fb2a377c3704d21a73bd0ab1034459f) 的本地源码。以下目录各附 MIT 许可，仅借鉴方法，使用本地规则和工具。
+
+| 参考位置 | 在 Wizard 中的取舍 |
+|---|---|
+| `pstack/skills` 下的 why、sharpen、interrogate、principle-attack-the-premise、correct | 区分历史依据和推断，遇到冲突或重复失败查反例，反复纠正的错误用真实样例检验。 |
+| `pstack/skills` 下的 blast-radius、principle-prove-it-works、principle-make-operations-idempotent | 在真实入口核对兼容假设，重试前查清上次操作是否生效。 |
+| `pstack/skills/benchmark-checklist`、`pstack/skills/poteto-mode/playbooks/eval.md` | 先检查工作量和输出是否相当，再比较耗时或技能效果。 |
+| `agent-compatibility`、`cli-for-agent`、`dyl-stack` | 从安装副本和用户实际操作的界面复核。 |
+| `advisor`、`orchestrate` | 只传解决争议所需的可核验证据，主代理复核。 |
+
+沿用宿主选择、现有委派上限、归档和 Git 授权。没有引入指定模型、自动分支、自动发布或额外的历史采集。
+
 ## 安装与验证
 
 安装器发布当前 Registry 中的公开 Skill、按 route lazy-load 的内部能力，以及 Diagram Capability

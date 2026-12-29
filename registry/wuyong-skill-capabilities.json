@@ -7,28 +7,28 @@
     "items": [],
     "status": "PASS"
   },
-  "generated_at": "2026-12-29T07:29:00Z",
+  "generated_at": "2026-12-29T09:24:31Z",
   "schema_version": "1.2",
   "skills": [
     {
       "activation_priority": "required",
       "capability_path": "wuyong-task-wizard/skill.capability.json",
       "context_cost": {
-        "activation_bytes": 7469,
+        "activation_bytes": 7770,
         "activation_files": [
           "wuyong-task-wizard/SKILL.md"
         ],
-        "activation_skill_md_bytes": 7469,
-        "activation_skill_md_tokens_estimate": 1190,
-        "activation_tokens_estimate": 1190,
-        "active_total_bytes": 7662,
-        "active_total_tokens_estimate": 1208,
-        "always_loaded_bytes": 7662,
+        "activation_skill_md_bytes": 7770,
+        "activation_skill_md_tokens_estimate": 1221,
+        "activation_tokens_estimate": 1221,
+        "active_total_bytes": 7963,
+        "active_total_tokens_estimate": 1239,
+        "always_loaded_bytes": 7963,
         "always_loaded_files": [
           "wuyong-task-wizard/SKILL.md",
           "catalog:description"
         ],
-        "always_loaded_tokens_estimate": 1208,
+        "always_loaded_tokens_estimate": 1239,
         "catalog_description_bytes": 193,
         "catalog_description_tokens_estimate": 18,
         "catalog_resident_bytes": 193,
@@ -36,76 +36,76 @@
           "catalog:description"
         ],
         "catalog_resident_tokens_estimate": 18,
-        "conditional_bytes": 35285,
-        "conditional_reference_bytes": 35285,
-        "conditional_reference_count": 14,
-        "conditional_reference_tokens_estimate": 5461,
-        "conditional_tokens_estimate": 5461,
+        "conditional_bytes": 39901,
+        "conditional_reference_bytes": 39901,
+        "conditional_reference_count": 15,
+        "conditional_reference_tokens_estimate": 5912,
+        "conditional_tokens_estimate": 5912,
         "duplicated_instruction_count": 0,
         "environment_cache_candidate_count": 2,
         "estimate_note": "ceil(Unicode codepoints/4); comparison metric, not tokenizer oracle",
         "native_capability_overlap_count": 0,
-        "pointer_count": 14
+        "pointer_count": 15
       },
       "delta_from_baseline": {
         "accepted_from": "external-skill-code-integration-complete",
-        "active_total_bytes": -4516,
-        "active_total_tokens_estimate": -691,
-        "always_loaded_bytes": -4516,
-        "always_loaded_tokens_estimate": -691,
+        "active_total_bytes": -4215,
+        "active_total_tokens_estimate": -660,
+        "always_loaded_bytes": -4215,
+        "always_loaded_tokens_estimate": -660,
         "baseline_kind": "accepted_regression",
         "historical_milestones": {
           "57d5b14e0d09136ea8c0dd74416111f4900c2de3": {
-            "active_total_bytes": 815,
-            "active_total_tokens_estimate": 57
+            "active_total_bytes": 1116,
+            "active_total_tokens_estimate": 88
           },
           "8c8560badb5404be293ef8365ab2b0eb2a4ce144": {
-            "active_total_bytes": -5152,
-            "active_total_tokens_estimate": -844
+            "active_total_bytes": -4851,
+            "active_total_tokens_estimate": -813
           },
           "answer-html-integration": {
-            "active_total_bytes": -2212,
-            "active_total_tokens_estimate": -399
+            "active_total_bytes": -1911,
+            "active_total_tokens_estimate": -368
           },
           "architecture-intelligence-v1": {
-            "active_total_bytes": 300,
-            "active_total_tokens_estimate": 1
+            "active_total_bytes": 601,
+            "active_total_tokens_estimate": 32
           },
           "external-skill-code-integration": {
-            "active_total_bytes": -4321,
-            "active_total_tokens_estimate": -662
+            "active_total_bytes": -4020,
+            "active_total_tokens_estimate": -631
           },
           "external-skill-code-integration-complete": {
-            "active_total_bytes": -4516,
-            "active_total_tokens_estimate": -691
+            "active_total_bytes": -4215,
+            "active_total_tokens_estimate": -660
           },
           "external-skill-code-integration-final": {
-            "active_total_bytes": -4518,
-            "active_total_tokens_estimate": -691
+            "active_total_bytes": -4217,
+            "active_total_tokens_estimate": -660
           },
           "less-ai-tone-integration": {
-            "active_total_bytes": -3275,
-            "active_total_tokens_estimate": -527
+            "active_total_bytes": -2974,
+            "active_total_tokens_estimate": -496
           },
           "less-ai-tone-lieflat-integration": {
-            "active_total_bytes": -3271,
-            "active_total_tokens_estimate": -526
+            "active_total_bytes": -2970,
+            "active_total_tokens_estimate": -495
           },
           "less-ai-tone-three-guides": {
-            "active_total_bytes": -3271,
-            "active_total_tokens_estimate": -526
+            "active_total_bytes": -2970,
+            "active_total_tokens_estimate": -495
           },
           "provider-integration-v1": {
-            "active_total_bytes": -1751,
-            "active_total_tokens_estimate": -342
+            "active_total_bytes": -1450,
+            "active_total_tokens_estimate": -311
           },
           "stc-integration": {
-            "active_total_bytes": -2526,
-            "active_total_tokens_estimate": -435
+            "active_total_bytes": -2225,
+            "active_total_tokens_estimate": -404
           },
           "wizard-session-store-v1": {
-            "active_total_bytes": -1318,
-            "active_total_tokens_estimate": -282
+            "active_total_bytes": -1017,
+            "active_total_tokens_estimate": -251
           }
         },
         "regression": false,
@@ -144,10 +144,10 @@
       "risk_level": "high",
       "role": "public-entry",
       "runs_commands": true,
-      "source_hash": "sha256:65a0435a360fa896b19efab2a6ce25b3cb4837239111c52598c8e30100d8084b",
+      "source_hash": "sha256:3c8eed71b8ee0a270ff831baeb6733516a01c429624ad2856e73b03554534916",
       "sync_status": "PASS",
       "uses_git": true,
-      "version": "4.42.0",
+      "version": "4.43.0",
       "wizard_branches": []
     },
     {
