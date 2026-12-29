@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 
 def arguments():
@@ -243,6 +243,12 @@ class Stage:
         cam.data.ortho_scale = horizontal
         cam.location = Vector(target) + Vector((15*math.sin(angle), -15*math.cos(angle), elevation))
         _aim(cam, target)
+        if "shake_offsets" in self.spec:
+            # Apply relative to this frame's authored pose, never to the previous frame.
+            offset = self.spec["shake_offsets"][self.scene.frame_current - 1]
+            orientation = cam.rotation_euler.to_quaternion()
+            cam.location += orientation @ Vector(offset[:3])
+            cam.rotation_euler = (orientation @ Euler(offset[3:]).to_quaternion()).to_euler()
         if self.heading:
             self.heading.location = (0, vertical * (.37 + .034*ease(time/.22)), -3)
             self.heading.scale = self.heading_scale * min(vertical*.065, horizontal*.065)

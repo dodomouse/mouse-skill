@@ -131,6 +131,11 @@ def _stage(scene, work):
         check(dest)
         params[key] = str(dest)
         digests[key] = timeline.sha256(dest)
+    if "camera_shake" in scene:
+        import camera_shake
+        params["shake_offsets"], params["camera_shake"] = camera_shake.sample(
+            scene["camera_shake"], scene["frames"], scene["fps"])
+        digests["shake_data.py"] = camera_shake.SHA256
     return params, digests
 
 
@@ -202,6 +207,8 @@ def _render(binary, info, scene, root):
             digests, sequence = _check_frames(folder, scene)
             record = dict(requested_engine=requested, actual_engine=engine, fallback_used=bool(i),
                           fallback_reason=reason, frame_sha256=digests, input_sha256=hashes)
+            if "camera_shake" in params:
+                record["camera_shake"] = params["camera_shake"]
             return folder, sequence, record
         except RenderError as exc:
             if i + 1 == len(attempts):

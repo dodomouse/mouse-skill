@@ -22,5 +22,98 @@
     "version": "ef323ef",
     "commit": "ef323efe68a14e215307f067cc45782fcab9a279",
     "license": "MIT"
+  },
+  "mcp-for-blender": {
+    "url": "https://github.com/ahujasid/mcp-for-blender.git",
+    "version": "b4b723b",
+    "commit": "b4b723bbe1f26c3c24ac14802c31eabddc50b0d9",
+    "license": "GPL-3.0-or-later",
+    "group": "optional",
+    "optional": true
+  },
+  "OpenUSD": {
+    "url": "https://github.com/PixarAnimationStudios/OpenUSD.git",
+    "version": "c906570",
+    "commit": "c90657089762f2031ee24a0f253b545c18c53840",
+    "license": "Tomorrow Open Source Technology License 1.0",
+    "group": "optional",
+    "optional": true
+  },
+  "infinigen": {
+    "url": "https://github.com/princeton-vl/infinigen.git",
+    "version": "3a33ea7",
+    "commit": "3a33ea7191a9cece395eb572ee6136643b3c2a80",
+    "license": "BSD-3-Clause",
+    "group": "optional",
+    "optional": true
+  },
+  "BlenderGIS": {
+    "url": "https://github.com/domlysz/BlenderGIS.git",
+    "version": "2add45f",
+    "commit": "2add45ffec547f419cc77563a7fe976fd6c8f0c4",
+    "license": "GPL-3.0-or-later",
+    "group": "optional",
+    "optional": true
+  },
+  "MoGe": {
+    "url": "https://github.com/microsoft/MoGe.git",
+    "version": "7ff472d",
+    "commit": "7ff472ddecc2f05fa2efc5396337b3e0de5f7247",
+    "license": "MIT AND Apache-2.0 (DINOv2)",
+    "weights_license": "CC-BY-NC-SA-4.0",
+    "group": "optional",
+    "optional": true
+  },
+  "camera_shakify": {
+    "url": "https://github.com/EatTheFuture/camera_shakify.git",
+    "version": "a59d9f9",
+    "commit": "a59d9f91dd899dd5e8539dec1e7d5d2c69516920",
+    "license": "GPL-3.0-or-later",
+    "data_license": "CC0-1.0 (shake_data.py)",
+    "group": "optional",
+    "optional": true
+  },
+  "Gaffer": {
+    "url": "https://github.com/gregzaal/Gaffer.git",
+    "version": "f6633b8",
+    "commit": "f6633b80e9263607c358a11ae0531c02cc073c6f",
+    "license": "GPL-2.0-or-later",
+    "group": "optional",
+    "optional": true
+  },
+  "sam-3d-objects": {
+    "url": "https://github.com/facebookresearch/sam-3d-objects.git",
+    "version": "f91db41",
+    "commit": "f91db411c50efee93d8db7aeb323885650f6f722",
+    "license": "SAM License (2025-11-19)",
+    "weights_license": "SAM License (2025-11-19)",
+    "group": "optional",
+    "optional": true
+  },
+  "mpfb2": {
+    "url": "https://github.com/makehumancommunity/mpfb2.git",
+    "version": "30c159e",
+    "commit": "30c159e4632ce72a6c0c6ec9650987cf432608cc",
+    "license": "GPL-3.0-or-later",
+    "data_license": "CC0-1.0 (bundled assets)",
+    "group": "optional",
+    "optional": true
+  },
+  "freemocap": {
+    "url": "https://github.com/freemocap/freemocap.git",
+    "version": "18901a2",
+    "commit": "18901a2f4a1007aee25184de8ba37e7c535356b3",
+    "license": "AGPL-3.0",
+    "group": "optional",
+    "optional": true
+  },
+  "MMAudio": {
+    "url": "https://github.com/hkchengrex/MMAudio.git",
+    "version": "974010a",
+    "commit": "974010a026c731054592d8f777218bd9d85a6c24",
+    "license": "MIT",
+    "weights_license": "CC-BY-NC-4.0",
+    "group": "optional",
+    "optional": true
   }
 }

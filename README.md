@@ -216,7 +216,7 @@ py -3 -B scripts\provider_side_effect_probe.py selftest
 | 受管外部工具和图形资源 | 核对 `.wuyong-third-party`、`.wuyong-diagram-design` 的归属后移除 | 根安装器按锁定版本安装 |
 | Codex 的 `cli-anything` | 仅在回执有效且其他安装目录不再依赖时移除 | 根安装器检查并准备此依赖 |
 | 独立安装的第三方技能 | 由原安装工具卸载 | [单独重装外部技能](#单独重装外部技能) |
-| 四个音视频仓库、运行环境和模型 | 根卸载器全部保留 | [重装音视频环境](#重装音视频环境) |
+| 默认及可选音视频仓库、运行环境和模型 | 根卸载器全部保留 | [重装音视频环境](#重装音视频环境) |
 
 ### 1. 预览卸载范围
 
@@ -302,7 +302,7 @@ npx skills list -g
 ### 重装音视频环境
 
 只重装两个技能时，可保留现有运行环境。在仓库根目录运行 `python3 external-projects/media.py verify`。
-校验通过后，直接检查下方两个 `doctor` 的结果。
+默认校验只覆盖四个基础仓库和视频 Node 依赖。曾使用[可选视频工具](external-projects/README.md#可选视频工具)时，另用 `--repo` 逐项恢复与校验。然后检查下方两个 `doctor` 的结果。
 
 如需从头安装，先停止 VoiceStudio 和渲染任务。检查 `MOUSE_MEDIA_HOME` 的实际路径。
 下例适用于 macOS 和 Linux。先将旧环境改名备份。备份包含模型、语音数据和外部仓库的本地修改。
@@ -389,4 +389,6 @@ Codex 与 Gemini / Antigravity 共享 `~/.agents/skills`。用 `wuyong-vedio` �
 可[检索公开素材并登记宿主图片](wuyong-vedio/references/assets.md)，用同一分镜混剪图片和视频，
 也可[生成可编辑的多镜头工程](wuyong-vedio/references/projects.md)。
 需要三维镜头时，可用[外置 Blender 与 Poly Haven](wuyong-vedio/references/blender.md)。
+[可选视频工具](external-projects/README.md#可选视频工具)支持按仓库检出。用 `python3 external-projects/media.py setup --repo camera_shakify` 准备手持轨迹。
+[导入本地拟音](wuyong-vedio/references/timeline.md#导入已核听的环境声与动作音效)无需模型。MMAudio 产物仅限已确认非商业用途的流程。
 普通安装不安装 Blender。未找到程序时，二维成片、配音和影片分析仍可使用。

@@ -76,14 +76,14 @@
     {
       "name": "wuyong-vedio",
       "path": "wuyong-vedio",
-      "version": "0.5.0",
-      "description": "一句话生成程序化动画与配音片、导出离线分镜工作台、双母带秒级重烧字幕与三轨配乐混音，支持影片分析、HyperFrames/Remotion 渲染及受控外置镜头插件。"
+      "version": "0.6.0",
+      "description": "一句话生成程序化动画与配音片、导出离线分镜工作台、双母带秒级重烧字幕与三轨配乐混音，支持分镜拟音、手持轨迹、影片分析、HyperFrames/Remotion 渲染及受控外置镜头插件。"
     },
     {
       "name": "wuyong-voice",
       "path": "wuyong-voice",
-      "version": "0.3.0",
-      "description": "通过本地 VoiceStudio 预检引擎与音色、逐句合成测时、一键词级对齐并标记超窗旁白，使用本地语音识别引擎转写 WAV。"
+      "version": "0.3.1",
+      "description": "通过本地 VoiceStudio 预检引擎与音色、逐句合成测时、一键词级对齐并标记超窗旁白，使用本地语音识别引擎转写 WAV，分轨交接旁白与拟音。"
     },
     {
       "description": "显式或复杂任务使用的 Managed Workflow modifier；按需生成 active-slice runtime contract。",
@@ -92,6 +92,6 @@
       "version": "3.7.4"
     }
   ],
-  "updated_at": "2026-12-25"
+  "updated_at": "2026-12-29"
 }
 ```

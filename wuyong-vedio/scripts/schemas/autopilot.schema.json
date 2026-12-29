@@ -306,6 +306,7 @@
           "text",
           "visual"
         ],
+        "not": {"required": ["foley", "sfx_preset"]},
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -902,6 +903,18 @@
             "minLength": 1,
             "maxLength": 512,
             "pattern": "\\S"
+          },
+          "foley": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["asset_id"],
+            "properties": {
+              "asset_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}(?![\\s\\S])"},
+              "offset_us": {"type": "integer", "minimum": 0, "maximum": 600000000},
+              "gain_db": {"type": "number", "minimum": -36, "maximum": 0},
+              "under_voiceover_db": {"type": "number", "minimum": -36, "maximum": 0},
+              "allow_speech_overlap": {"type": "boolean"}
+            }
           },
           "sfx_preset": {
             "enum": [

@@ -25,7 +25,7 @@
       "validation.required_files",
       "validation.commands"
     ],
-    "last_synced_at": "2026-12-25T08:43:14Z",
+    "last_synced_at": "2026-12-29T07:29:00Z",
     "manual_fields": [
       "skill.discoverable",
       "routing.public_modifier",
@@ -40,12 +40,12 @@
     ],
     "mode": "hybrid",
     "source_hashes": {
-      "aggregate": "sha256:598f28843dad9108fb5b847096737fdb99f8327b154989823e1a2f9c3c6f0bea",
+      "aggregate": "sha256:49fb9c76018fd1c0857d8569c1b6c27df6efe86f3e9ed0d2883f188447a8bf3d",
       "algorithm": "sha256",
       "files": {
-        "wuyong-voice/SKILL.md": "sha256:9aeffb764f234a1e4bdb47312607fe93791e585b0c39db6288b9fa3d92cf34d5",
-        "wuyong-voice/VERSION": "sha256:d915cc95d6ca8f47ae297713ed46d4e5c5d99ddd29fc3c61e263bdf305f2b5b0",
-        "wuyong-voice/references/runtime.md": "sha256:46ad467660e7232b5ecf86c8e57605fb64f9f6d80dd6689c29fb86de3c997767",
+        "wuyong-voice/SKILL.md": "sha256:d3d61de0162068d4c06d34dce1486062b07362982acdebfaa2e80da2d21d1b2b",
+        "wuyong-voice/VERSION": "sha256:79e3f22ca37c7fdf4c29ae3648d6b008c3cb6547260a453409275470919dc674",
+        "wuyong-voice/references/runtime.md": "sha256:7a7582cd12d140126ea7cca78088883063b7fe39233054b19bea1683e0fbea7f",
         "wuyong-voice/scripts/align.py": "sha256:4fa9f376c969cea5664df6e146c96ea58540cdf4c3c4f1d9ae55a4067bbfa73b",
         "wuyong-voice/scripts/batch.py": "sha256:1f1678acaae6aea1f663bb68eb30bd4c5b49dd2c5ae2b8212f0c7231dce87e6d",
         "wuyong-voice/scripts/install.ps1": "sha256:9c7cf43434d96325497953bd9d8b199a5dacbaf7beccc21f6bb7b70c6f42e41a",
@@ -172,7 +172,7 @@
       "version_file": "wuyong-voice/VERSION",
       "version_registry": "wuyong-skill-versions.md"
     },
-    "version": "0.3.0"
+    "version": "0.3.1"
   },
   "validation": {
     "commands": [

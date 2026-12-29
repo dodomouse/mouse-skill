@@ -60,6 +60,7 @@ python3 <skill-root>/scripts/voice.py transcribe original.wav --engine mlx-whisp
 `batch` 按顺序合成 WAV，在新目录生成 `takes.json`，交给视频技能的 `plan`。
 每条记录的 `sample_count / rate` 是实际秒数。已有片的 `window_us` 以微秒计，含起点、不含终点。
 超窗保留完整 WAV 并标记 `needs_rewrite`。先精简文稿，必要时小幅调速，再生成任务并使用新目录重试。
+拟音与旁白分轨，按[交接说明](references/runtime.md)将动作声交给 wuyong-vedio。
 中途失败查看 `partial_receipt.json`，不能把残缺批次交给视频技能。
 
 需要旁白词时码时，运行 `python3 <skill-root>/scripts/voice.py align-takes takes/takes.json aligned --engine mlx-whisper`。

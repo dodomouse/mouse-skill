@@ -101,3 +101,9 @@ python3 <skill-root>/scripts/voice.py install-model xiao-ya-noncommercial
 export OMNIVOICE_SHERPA_MODEL="${MOUSE_MEDIA_HOME:-$HOME/.local/share/mouse-skill/media}/voice-data/models/vits-piper-zh_CN-xiao_ya-medium-int8"
 ```
 
+
+## 同一镜头需要旁白和动作声时
+
+先单独合成旁白。将原始 WAV 和 takes.json 一起保留，用干净人声运行 align-takes。不要把脚步声、门锁声或环境声混入识别输入，也不要把音效描述写入朗读文本。缺少 TTS 或 ASR 模型时按上面的引擎检查处理，MMAudio 不能替代两者。
+
+把旁白批次交给 wuyong-vedio。另按镜头 ID 记录动作、相对画面首帧的偏移和拟音素材 ID，交给视频侧的 import-foley 和 autopilot 处理。换词或调速后重新测时、对齐和规划画面，再复听动作是否对准切点、辅音和句尾是否清晰。仅替换拟音时可以复用核验通过的原人声。

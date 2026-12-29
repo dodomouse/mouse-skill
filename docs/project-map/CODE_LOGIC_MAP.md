@@ -824,6 +824,7 @@ media.py 的 render 按项目入口调用引擎，核对视频流、时长和解
 analyze 校验上游探针摘要，抽帧和生成镜头时间表后由宿主结合原片补全内容分析。
 voice.py 只用回环地址上的 VoiceStudio，支持 `--auto-serve` 临时离线启停与音色核对；align-takes 与转写前核对实际本地引擎，缺少词时码时不补造。
 autopilot 支持 `--reuse-from` 按任务与视觉摘要增量复用已核验的旁白 WAV 和画布镜头（全命中零浏览器启动），支持 `external_clip` 静音混排已授权外部视频片段、提取 `cover.png`，并由 canvas_renderer 按 16:9 横屏或 9:16 竖屏原生排版逐帧渲染。workbench 导出 CSP 锁死的离线 `storyboard.html` 与 8 维外部补镜 `prompts.json`。可选场景字段 direction 只影响分镜和提示单。review 列出重点试拍、同主体镜头与复听线索，实际画面和声音需在出片后核对。
+import-foley 记录授权和核听声明并转为 48 kHz WAV。autopilot 按镜头首帧加偏移放置拟音，越界停止，按实测人声区间压低音量。render-3d 仅在指定 camera_shake 时校验和采样外部 CC0 数据。外部源码通过 media.py --repo 按需准备。
 compose 默认产出无字幕纯净母带 `film_clean.mp4` 与带字幕成片 `film.mp4`（支持 `soft_dip` 镜内柔和黑场与 bgm 第三音轨头尾淡化及人声窗平滑闪避）。reburn-captions 核对母带与时间轴摘要后仅重编码画面（`-c:a copy` 保持 AAC 数据包一致）完成单/双语或预设字幕重烧。
 search-assets 返回候选。fetch-assets 重新查询并核验许可、网络目标和媒体解码。
 显式 TUN 选项只放行允许域名的 198.18.0.0/15 地址。适用服务商条款的下载需显式确认并保留标记。

@@ -43,3 +43,25 @@ python3 "$V" workbench autopilot.json out_workbench --base-assets base_assets.js
 ## 4. 纯编码 Agent 路线的客观边界
 
 本管线擅长**参数与文字零变形、真机图 2.5D 动效 + 频谱/HUD 引线、架构拓扑与采样级声画卡点**；但无法仅凭 2D 图凭空生成任意角度写实 3D 旋转（需品牌方提供受权 `.glb` 走 `render-3d` Blender 管线）或真人外场实拍镜头（需实拍素材或专用视频生成模型提供环境空镜）。交付时须如实说明已核实项与 `unverified` 范围。
+
+## 5. 让动作声跟随画面切点
+
+先试剪约 30 秒，只讲一次情绪变化。例如先听见开锁，再看门后的人放松下来。对照相邻镜头的动作方向、人物和光线，确定切点后再加拟音。若文字难读或动作被切断，先调整选镜和节奏。
+
+按[拟音导入](timeline.md#导入已核听的环境声与动作音效)登记开关声。以下是单个 `scenes[]` 对象中的字段，表示开关声从本镜头首帧后 100 毫秒开始播放。
+
+```json
+"foley": {
+  "asset_id": "switch", "offset_us": 100000,
+  "gain_db": -8, "under_voiceover_db": -16, "allow_speech_overlap": true
+}
+```
+
+```bash
+python3 "$V" workbench autopilot_v2.json review_v2 --base-assets switch_fx/assets.json
+python3 "$V" autopilot autopilot_v2.json out_v2 --base-assets switch_fx/assets.json --reuse-from out_dir
+```
+
+初次出片省略 `--reuse-from out_dir`。每镜最多一条拟音，替代该镜自动音效，不能再填 `sfx_preset`。默认偏移为零，其余参数默认如上。两个增益参数均接受 −36 至 0 dB。将 `allow_speech_overlap` 设为 false 时，与人声重叠会报错。需要多声部或以音效内部的瞬间对齐画面时，使用手动时间轴的 `sfx`。
+
+分镜工作台可标记待补素材。出片前校验台账和 WAV 摘要，按实际旁白确定切点，再检查音效是否整段落在镜头内。越界时缩短素材或减小偏移。更换配音后复查 `autopilot_receipt.json` 的 `foley` 记录，对照画面、声音摘要和起始帧复听。

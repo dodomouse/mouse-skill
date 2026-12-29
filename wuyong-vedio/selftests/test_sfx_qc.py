@@ -13,6 +13,7 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import compose
+import foley
 import project
 import qc
 import sfx_synth
@@ -29,6 +30,94 @@ class Effects(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(tmp.name)
+
+    def test_foley_requires_explicit_review_and_local_paths(self):
+        effect = sfx_synth.synthesize_sfx("soft_click", "sample")
+        args = dict(asset_id="fx", source="mmaudio", license_text="Internal evaluation",
+                    attribution="Sample", rights_confirmed=True, no_music_or_voice_confirmed=True,
+                    noncommercial_confirmed=True)
+        for change in (dict(rights_confirmed=False), dict(no_music_or_voice_confirmed=1),
+                       dict(noncommercial_confirmed=False), dict(license_text=" "),
+                       dict(attribution=""), dict(source="unknown"), dict(asset_id="../bad"),
+                       dict(asset_id="soft_click", base_assets=effect["assets"])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                foley.import_foley(effect["wav"], "out", **dict(args, **change))
+        for source, folder in (("../bad.wav", "out"), ("https://example.org/a.wav", "out"),
+                               (effect["wav"], "../out"), (effect["wav"], "sample"),
+                               (effect["wav"], ".media-cache/new")):
+            with self.subTest(source=source, folder=folder), self.assertRaises(ValueError):
+                foley.import_foley(source, folder, **args)
+        self.assertFalse(Path("out").exists())
+        self.assertEqual(timeline.sha256(effect["wav"]), effect["sha256"])
+        if os.name == "posix":
+            Path("linked.wav").symlink_to(effect["wav"])
+            Path("linked_dir").symlink_to("sample")
+            for src, folder in (("linked.wav", "out"), (effect["wav"], "linked_dir/out")):
+                with self.assertRaisesRegex(ValueError, "Symlink"):
+                    foley.import_foley(src, folder, **args)
+            self.assertFalse(Path("sample/out").exists())
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg and FFprobe")
+    def test_foley_cli_and_timeline(self):
+        self.fixture()
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", "fx/whoosh_fast.wav",
+                        "-ar", "44100", "-ac", "2", "source.flac"], timeout=30, check=True)
+        cli = [sys.executable, "-B", str(Path(foley.__file__).with_name("media.py")), "import-foley",
+               "source.flac", "converted", "--id", "room", "--source", "mmaudio",
+               "--license", "Noncommercial test fixture", "--attribution", "Generated test click",
+               "--rights-confirmed", "--no-music-or-voice-confirmed", "--base-assets", self.asset_path]
+        missing = subprocess.run(cli, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("noncommercial", missing.stderr)
+        self.assertFalse(Path("converted").exists())
+        call = subprocess.run([*cli, "--noncommercial-confirmed"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(call.returncode, 0, call.stderr)
+        report = json.loads(call.stdout)
+        self.assertEqual(report, timeline._load(report["receipt"])[0])
+        self.assertEqual(report["source_sha256"], timeline.sha256("source.flac"))
+        self.assertEqual(report["source"], "mmaudio")
+        self.assertTrue(report["noncommercial_confirmed"])
+        self.assertEqual(report["review_basis"], "user_declaration")
+        entries = timeline._load(report["assets"])[0]["items"]
+        self.assertEqual(entries[:-1], timeline._load(self.asset_path)[0]["items"])
+        self.assertEqual(entries[-1]["source"], "user-licensed")
+        self.assertIn("CC BY-NC 4.0", entries[-1]["license"])
+        self.assertEqual(entries[-1]["sha256"], timeline.sha256(report["wav"]))
+        with wave.open(report["wav"]) as wav:
+            self.assertEqual(wav.getparams()[:3], (1, 2, 48000))
+            self.assertEqual(wav.getnframes(), report["sample_count"])
+        self.asset_path = report["assets"]
+        self.board["sfx"][0]["asset_id"] = "room"
+        fx = self.plan()["sfx"][0]
+        self.assertEqual(fx["end_sample"] - fx["start_sample"], report["sample_count"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg and FFprobe")
+    def test_foley_wav_validation_and_no_overwrite(self):
+        effect = sfx_synth.synthesize_sfx("soft_click", "sample")
+        args = dict(asset_id="room", source="local", license_text="Original recording",
+                    attribution="Test", rights_confirmed=True, no_music_or_voice_confirmed=True)
+        with wave.open("silent.wav", "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", ""))
+            wav.writeframes(bytes(4800))
+        with wave.open("too_long.wav", "wb") as wav:
+            wav.setparams((1, 1, 8000, 0, "NONE", ""))
+            wav.writeframes(b"\x90" * (8000 * timeline.MAX_SECONDS + 1))
+        Path("broken.wav").write_bytes(b"invalid")
+        Path("misnamed.flac").write_bytes(Path(effect["wav"]).read_bytes())
+        for src in ("silent.wav", "broken.wav", "misnamed.flac", "too_long.wav"):
+            with self.subTest(src=src), self.assertRaises(ValueError):
+                foley.import_foley(src, "out", **args)
+            self.assertFalse(Path("out").exists())
+        result = foley.import_foley(effect["wav"], "out", **args)
+        self.assertEqual(result["duration_us"], effect["duration_us"])
+        with self.assertRaises((FileExistsError, ValueError)):
+            foley.import_foley(effect["wav"], "out", **args)
+        self.assertEqual(result["sha256"], timeline.sha256(result["wav"]))
+        Path(result["wav"]).write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            foley.import_foley(effect["wav"], "next", **dict(args, asset_id="other"),
+                               base_assets=result["assets"])
+        self.assertFalse(Path("next").exists())
 
     def test_presets_repeatable_and_no_overwrite(self):
         for preset in sfx_synth.PRESETS:

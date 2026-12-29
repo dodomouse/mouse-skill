@@ -146,8 +146,8 @@ HOT/WARM/COLD 上下文池也已删除；Task Context 不维护第二套 context
 | `wuyong-code-review` | 0.1.1 | 经 Wizard 归一化的 DELTA、FULL、TARGETED 审查运行、覆盖率、发现项与验证状态合同 |
 | `wuyong-simplified-technical-chinese` | 0.1.1 | 独立简明技术中文规范、词表与只读检查；完整上游快照可同步升级 |
 | `wuyong-less-ai-tone` | 0.5.1 | 中英文改写、逐条标注、全文审读与前后检测报告；完整合入四个固定上游编辑技能，保留各自许可证与来源摘要，支持独立安装 |
-| `wuyong-vedio` | 0.5.0 | media_sources.py 与 source_providers.py 检索素材，asset_registry.py 核验回执。autopilot.py、canvas_renderer.py 与 shot_cache.py 支持一句话生片、9:16 竖屏重排、单镜增量缓存与外部视频混排，workbench.py 导出离线分镜工作台和镜头复核清单，sfx_synth.py 与 bgm.py 负责音效与背景铺底闪避，captions.py、compose.py 与 qc.py 负责双母带输出、零重混音字幕重烧、响度与拼图验收，project.py 生成 Web 工程，analyze.py 抽帧分析 |
-| `wuyong-voice` | 0.3.0 | VoiceStudio 本地服务（支持 `--auto-serve` 自动启停与音色预检），batch.py 逐句合成测时，align.py 与 transcribe.py 输出带词级时间戳的转写 |
+| `wuyong-vedio` | 0.6.0 | media_sources.py 与 source_providers.py 检索素材，asset_registry.py 核验回执。autopilot.py、canvas_renderer.py 与 shot_cache.py 支持一句话生片、9:16 竖屏重排、单镜增量缓存与外部视频混排，workbench.py 导出离线分镜工作台和镜头复核清单，camera_shake.py 采样手持轨迹，foley.py 登记本地拟音，sfx_synth.py 与 bgm.py 负责音效与背景铺底闪避，captions.py、compose.py 与 qc.py 负责双母带输出、零重混音字幕重烧、响度与拼图验收，project.py 生成 Web 工程，analyze.py 抽帧分析 |
+| `wuyong-voice` | 0.3.1 | VoiceStudio 本地服务（支持 `--auto-serve` 自动启停与音色预检），batch.py 逐句合成测时，align.py 与 transcribe.py 输出带词级时间戳的转写 |
 | `wuyong-image` | 0.2.0 | 通过真实宿主（Codex `image_gen__imagegen`、Gemini `image-generator`、Claude 宿主图像后端）或已授权后端生成和编辑图片，校验实际图像文件、尺寸与透明度 |
 | `wuyong-workflow-runtime` | 3.7.4 | 仅经可信 Wizard/Policy 注册与完整 binding 准入后的 Managed 持久化、恢复、并发和默认宿主预算；通用 Session Store 不触发准入 |
 
@@ -460,6 +460,6 @@ Less AI Tone 的 `prose_pipeline.py` 调用 `zh_operations.py`、`en_operations.
 blender_scene.schema.json 定义场景字段。polyhaven.py 复用 media_sources.py 的 HTTPS 通道，
 model_guard.py 校验独立 glTF 和 Radiance HDR 文件。Blender 不属于必装运行环境。
 
-`external-projects/media.lock.json` 固定四个 Git 源码提交，`external-projects/locks/media` 锁定视频依赖。
+`external-projects/media.lock.json` 固定四个默认仓库和十一个可选工具的 Git 提交，`external-projects/locks/media` 锁定视频依赖。
 `external-projects/media.py` 将外部项目放入用户级 MOUSE_MEDIA_HOME，与技能发现目录分开。
 语音环境由 voice.py 和上游 uv.lock 单独管理。

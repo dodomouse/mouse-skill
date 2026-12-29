@@ -56,6 +56,19 @@ EEVEE 在缺桌面会话的环境下可能失败。探活通过仍须核对实�
 在 audio_first 分镜引用 `{"id":"intro","text":"看一下结构。","shot_type":"stock_video","asset_ids":["product"]}`，
 使用 turntable/assets.json 继续[双时间轴流程](timeline.md)。镜头应覆盖旁白和停顿。
 
+## 可选的手持镜头
+
+在 mouse-skill 仓库根目录按需取得 [Camera Shakify](https://github.com/EatTheFuture/camera_shakify) 的固定源码，仍需单独安装 Blender。设置了 MOUSE_MEDIA_HOME 时，安装和渲染使用同一绝对路径。
+
+```bash
+python3 external-projects/media.py setup --repo camera_shakify
+python3 external-projects/media.py verify --repo camera_shakify
+```
+
+在任一模板的 scene.json 顶层加入 `"camera_shake": {"preset":"WALK_TO_THE_STORE","strength":0.1}`。省略此字段沿用原机位，无需外部数据。产品近景可从 THE_CLOSEUP 试起，走动跟拍可选 WALK_TO_THE_STORE，跑动可选 HANDYCAM_RUN。全部预设见场景 schema。强度默认 0.1，须大于零且不超过 0.25。先看短样，核对主体边界和文字稳定性。精密测量或数据演示建议保持稳定机位。
+
+只读取 SHA-256 匹配的 `camera_shakify/shake_data.py` 中的 [CC0 轨迹](https://github.com/EatTheFuture/camera_shakify/blob/a59d9f91dd899dd5e8539dec1e7d5d2c69516920/LICENSE_DATA.md)，不导入或执行插件。按原始 24 fps 与输出帧率线性插值，长镜头循环使用。逐帧在原机位局部坐标叠加位移和转角，不改变片长。回执的 `camera_shake` 记录来源、提交、预设、强度和原帧率，`input_sha256` 登记数据摘要。指定效果后若数据缺失或不符会停止，请核对独立检出目录。
+
 ## Powered by Poly Haven
 
 仅在已授权联网时使用。通过[公开 API](https://polyhaven.com/our-api)检索，遵守

@@ -89,3 +89,61 @@ python3 "$V" synthesize-sfx whoosh_fast sfx_assets --id cut_sfx
   {"id": "cut1", "asset_id": "cut_sfx", "scene_id": "opening", "anchor": "end", "sync_offset_us": 92000, "gain_db": -6, "under_voiceover_db": -14}
 ]
 ```
+
+## 导入已核听的环境声与动作音效
+
+`import-foley` 只处理项目内的本地音频，不调用模型，不下载权重。可直接使用自录或获准使用的 PCM WAV、FLAC。要求单条音频流、单声道或立体声、8–192 kHz、有明确时长、最长 600 秒。源文件保持原样，整段转换成 48 kHz 单声道 PCM16 WAV。空文件、静音、超长、解码或时长校验失败都会阻止登记。
+
+先核对录音权利和用途，听完整段，排除音乐、人声和拟人声。下列确认参数记录人的声明，不是自动识别结果。缺少依据时不要填写，也不要把回执当成模型、内容或商业许可的独立认证。示例中的授权与署名要换成真实信息。
+
+```bash
+python3 "$V" import-foley recordings/switch.wav switch_fx --id switch --source local \
+  --license "本人录制并授权用于本片" --attribution "录音者姓名" \
+  --rights-confirmed --no-music-or-voice-confirmed --base-assets assets.json
+```
+
+省略 `--base-assets` 可新建台账。提供时会核对已有素材文件、摘要、授权字段及 ID，合并写入新目录。后续 `validate` 和 `plan` 都使用 `switch_fx/assets.json`。例如在分镜顶层加入以下字段，将开关声的第 40 毫秒对准成片第 2 秒。偏移量应根据实听和波形填写，整段音效必须落在时间轴内。
+
+```json
+"sfx": [
+  {"id":"switch_press","asset_id":"switch","at_us":2000000,"sync_offset_us":40000,"gain_db":-10,"under_voiceover_db":-14}
+]
+```
+
+核对 `switch_fx/receipt.json` 中的来源、原文件与输出摘要、授权说明、确认记录及实测样本数。输出的 `foley.wav` 还需随成片复听，检查动作同步、尾音和旁白遮挡。
+
+### 可选的非商业 MMAudio 素材交换
+
+[固定源码与许可说明](https://github.com/hkchengrex/MMAudio/blob/974010a026c731054592d8f777218bd9d85a6c24/README.md#license)分别列出 MIT 代码和 CC BY-NC 4.0 权重。本流程仅接纳明确确认非商业用途、并已核对输入和输出使用权的 MMAudio 音效。商业片改用另有适用授权的独立素材，不能把 MMAudio 产物改标成本地录音。
+
+需要自行试验推理时，另行确认允许联网、安装依赖、下载模型及存储开销。已有音效可跳过整个准备和推理步骤。以下在 mouse-skill 仓库根手动执行，示例为 macOS / Linux，新建独立环境。仅源码固定到上述提交，Python 依赖及权重需单独核对，未锁定版本。CUDA 环境按上游说明替换 PyTorch 安装源。
+
+```bash
+python3 external-projects/media.py setup --repo MMAudio
+M="${MOUSE_MEDIA_HOME:-$HOME/.local/share/mouse-skill/media}"
+python3.11 -m venv "$M/venv-mmaudio"
+PY="$M/venv-mmaudio/bin/python"
+"$PY" -m pip install 'torch>=2.5.1' torchvision torchaudio
+"$PY" -m pip install -e "$M/MMAudio"
+```
+
+在同一终端切回素材项目根目录，为已授权的短镜头生成动作音效。下列 [demo.py](https://github.com/hkchengrex/MMAudio/blob/974010a026c731054592d8f777218bd9d85a6c24/demo.py) 默认自动补下载缺少的权重，依次选择 CUDA、MPS 或 CPU，平台可用性须实测。默认训练片段约 8 秒，长素材先按动作拆分。使用新的输出目录，保留原视频，不把推理结果直接覆盖到原声轨。
+
+```bash
+PROJECT="$PWD"
+mkdir "$PROJECT/foley_take" && (
+  cd "$M/MMAudio" &&
+  "$PY" demo.py --video "$PROJECT/door.mp4" --duration 8 --skip_video_composite \
+    --prompt "One door latch clicking in a quiet room" \
+    --negative_prompt "music, speech, voices, singing" --output "$PROJECT/foley_take"
+)
+```
+
+负面提示词无法保证结果干净。逐段核听 `foley_take/door.flac`，出现音乐、人声或含混语音时弃用。完成上述核对后才可导入，所有模型产物均保留非商业来源标记，包括已转码的 WAV。
+
+```bash
+python3 "$V" import-foley foley_take/door.flac door_fx --id latch --source mmaudio \
+  --license "自有镜头，仅用于本次非商业研究" --attribution "MMAudio / 实际素材作者" \
+  --rights-confirmed --no-music-or-voice-confirmed --noncommercial-confirmed \
+  --base-assets switch_fx/assets.json
+```

@@ -13,7 +13,9 @@ LOCK = json.loads((ROOT / "media.lock.json").read_text(encoding="utf-8"))
 
 
 def git(directory, *args):
-    return subprocess.check_output(["git", "-C", directory, *args], text=True).strip()
+    # Checkouts supply source only, even where Git LFS is configured globally.
+    return subprocess.check_output(["git", "-C", directory, *args], text=True,
+                                   env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}).strip()
 
 
 def verify(repo, spec):
@@ -62,7 +64,7 @@ def node_runtime(install):
     for dep, version in json.loads((src / "package.json").read_text())["dependencies"].items():
         if json.loads((target / "node_modules" / dep / "package.json").read_text())["version"] != version:
             raise SystemExit(f"Unexpected version of {dep}")
-    print("Video dependencies verified", target)
+    return target
 
 
 def _repo_group(name, spec):
@@ -71,49 +73,64 @@ def _repo_group(name, spec):
     return "voice" if name == "VoiceStudio" else "video"
 
 
-def status_report(only=None):
-    rows = {}
+def selected(only=None, repos=None, *, include_optional=False):
     for name, spec in LOCK.items():
-        group = _repo_group(name, spec)
-        if only and only != group:
+        if repos:
+            if name not in repos:
+                continue
+        elif only:
+            if _repo_group(name, spec) != only:
+                continue
+        elif spec.get("optional") and not include_optional:
             continue
+        yield name, spec
+
+
+def needs_node(only, repos):
+    return not repos and only in (None, "video")
+
+
+def status_report(only=None, repos=None):
+    rows = {}
+    for name, spec in selected(only, repos, include_optional=True):
         target = HOME / name
+        row = dict(spec, group=_repo_group(name, spec), kind="source", path=str(target))
         try:
             verify(target, spec)
-            rows[name] = {"status": "ok", "group": group, "version": spec["version"], "commit": spec["commit"], "path": str(target)}
+            row["status"] = "ok"
         except (SystemExit, OSError, subprocess.SubprocessError) as exc:
-            rows[name] = {"status": "missing_or_modified", "group": group, "reason": str(exc), "path": str(target)}
-    if only != "voice":
+            row.update(status="missing_or_modified", reason=str(exc))
+        rows[name] = row
+    if needs_node(only, repos):
         target = HOME / "node"
+        row = dict(kind="runtime", group="video", path=str(target))
         try:
             node_runtime(False)
-            rows["node_runtime"] = {"status": "ok", "group": "video", "path": str(target)}
-        except (SystemExit, OSError) as exc:
-            rows["node_runtime"] = {"status": "missing_or_modified", "group": "video", "reason": str(exc), "path": str(target)}
+            row["status"] = "ok"
+        except (SystemExit, OSError, ValueError, KeyError, TypeError) as exc:
+            row.update(status="missing_or_modified", reason=str(exc))
+        rows["node_runtime"] = row
     return rows
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["setup", "verify", "status"])
-    parser.add_argument("--only", choices=["video", "voice", "optional"])
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", choices=["video", "voice", "optional"])
+    selection.add_argument("--repo", action="append", choices=LOCK,
+                           help="Select source only (repeatable). No Node, weights or plug-in installation.")
     args = parser.parse_args()
     if args.action == "status":
-        print(json.dumps(status_report(args.only), ensure_ascii=False, indent=2))
+        print(json.dumps(status_report(args.only, args.repo), ensure_ascii=False, indent=2))
         return
     install = args.action == "setup"
     if install:
         HOME.mkdir(exist_ok=True, parents=True)
-    for name, spec in LOCK.items():
-        group = _repo_group(name, spec)
-        if args.only:
-            if args.only != group:
-                continue
-        elif spec.get("optional"):
-            continue
+    for name, spec in selected(args.only, args.repo):
         checkout(name, spec, install)
-    if args.only not in ("voice", "optional"):
-        node_runtime(install)
+    if needs_node(args.only, args.repo):
+        print("Video dependencies verified", node_runtime(install))
 
 
 if __name__ == "__main__":

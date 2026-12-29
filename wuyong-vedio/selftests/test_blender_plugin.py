@@ -16,6 +16,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import blender_plugin as plugin
+import camera_shake
 import compose
 import model_guard
 import timeline
@@ -116,6 +117,52 @@ class Renderer(unittest.TestCase):
                         dict(graph, nodes=nodes[:1]*2), dict(SCENE, filter="file")]:
             with self.assertRaises(ValueError):
                 plugin._validate(invalid)
+
+    def test_shake_options_and_trust_boundary(self):
+        cfg = dict(preset="THE_CLOSEUP")
+        plugin._validate(dict(SCENE, camera_shake=cfg))
+        for bad in ({}, dict(preset="unknown"), dict(cfg, path="other.py"),
+                    dict(cfg, strength=True), dict(cfg, strength=0), dict(cfg, strength=.26)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                plugin._validate(dict(SCENE, camera_shake=bad))
+        with patch.dict(os.environ, MOUSE_MEDIA_HOME=str(Path.cwd())):
+            self.assertEqual(plugin._stage(SCENE, Path.cwd()), (SCENE, {}))
+            with self.assertRaisesRegex(ValueError, "Missing or unsafe"):
+                camera_shake.sample(cfg, 2, 24)
+            folder = Path("camera_shakify")
+            folder.mkdir()
+            data = folder/"shake_data.py"
+            data.write_text('SHAKE_LIST = {}')
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                camera_shake.sample(cfg, 2, 24)
+            if os.name != "nt":
+                data.rename("other.py")
+                data.symlink_to(Path.cwd()/"other.py")
+                with self.assertRaisesRegex(ValueError, "unsafe"):
+                    camera_shake.sample(cfg, 2, 24)
+
+    def test_shake_interpolation_and_loop(self):
+        track = {"THE_CLOSEUP": ("test", 24., {("rotation_euler", 1): [(-1, 0.), (0, 1.)]})}
+        with patch.object(camera_shake, "_tracks", return_value=track):
+            cfg = dict(preset="THE_CLOSEUP", strength=.2)
+            params, digest = plugin._stage(dict(SCENE, camera_shake=cfg, frames=5, fps=48), Path.cwd())
+        self.assertEqual(params["shake_offsets"], [[0, 0, 0, 0, y, 0] for y in (0, .1, .2, .1, 0)])
+        self.assertEqual(params["camera_shake"]["source_fps"], 24)
+        self.assertEqual(digest["shake_data.py"], camera_shake.SHA256)
+
+    @unittest.skipUnless(TOOLS, "Requires FFmpeg")
+    def test_shake_data_only_and_receipt(self):
+        folder = Path("camera_shakify")
+        folder.mkdir()
+        data = folder / "shake_data.py"
+        data.write_text("SHAKE_LIST = {'THE_CLOSEUP': ('test', 24., {('location', 0): [(0, .3)]})}"
+                        "\nraise RuntimeError('do not execute')", encoding="utf-8")
+        digest = timeline.sha256(data)
+        with patch.dict(os.environ, MOUSE_MEDIA_HOME=str(Path.cwd())), \
+                patch.object(camera_shake, "SHA256", digest):
+            receipt = self.render(camera_shake=dict(preset="THE_CLOSEUP"))
+        self.assertEqual(receipt["camera_shake"]["strength"], .1)
+        self.assertEqual(receipt["input_sha256"]["shake_data.py"], digest)
 
     def test_model_blocks_external_resources_and_invalid_binary(self):
         data = dict(asset={"version": "2.0"}, nodes=[dict(mesh=0)],

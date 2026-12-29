@@ -45,9 +45,9 @@ Gemini 用 read_file 或宿主看图能力。快切、字幕变化、静态长�
 改编、试拍、广告、科普或粗剪先读[分镜与复核](references/direction.md)。
 需要公开素材或宿主生图时，先按[素材检索与署名](references/assets.md)核实来源和授权，保留台账。
 一句话或按网页生成动画配音片，读[一键生片](references/autopilot.md)运行 `autopilot`。
-需要三维镜头或 Poly Haven 素材时，按[外置 Blender](references/blender.md)探测、渲染并验帧。
+需要三维镜头、手持轨迹或 Poly Haven 素材时，按[外置 Blender](references/blender.md)探测、渲染并验帧。
 终端/数学/特效镜头或粗剪按[外置插件](references/plugins.md)执行。
-按 `registry/context-pointers.json` 的 `load_when` 读取[分镜和时间轴示例](references/timeline.md)（含音效、词时码与响度质检）。
+按 `registry/context-pointers.json` 的 `load_when` 读取[分镜和时间轴示例](references/timeline.md)（含拟音导入 `import-foley`、词时码与响度质检）。
 宿主核实内容与素材授权、逐句写稿。新片 audio_first 按实测语音定画面时长。
 原片 video_first 按上节核实画面后标注窗口，超窗先缩句重录，禁止截断。
 用 validate 生成任务，交给 wuyong-voice batch，再 plan、compose 和 verify。

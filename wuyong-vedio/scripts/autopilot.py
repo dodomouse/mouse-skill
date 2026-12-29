@@ -185,10 +185,58 @@ def _measure(board, jobs, jobs_path, takes_path):
     return counts, starts, round(frame * timeline.RATE / fps)
 
 
+def _foley_sources(spec, base_assets):
+    """Validate referenced WAVs before invoking TTS. Never launch a model here."""
+    requested = [scene["foley"] for scene in spec["scenes"] if "foley" in scene]
+    if not requested:
+        return {}
+    items = timeline._by_id(canvas_renderer._base_ledger(base_assets)["items"])
+    sources = {}
+    for cue in requested:
+        key = cue["asset_id"]
+        if type(cue.get("offset_us", 0)) is not int:
+            raise ValueError("Foley offset must be integer microseconds")
+        if key in sources:
+            continue
+        item = items.get(key)
+        if not item or item["kind"] != "audio" or not item["path"].lower().endswith(".wav"):
+            raise ValueError(f"Expected a registered Foley WAV: {key}")
+        length = timeline._sfx_length(timeline._local(item["path"]))
+        if length < 1:
+            raise ValueError("Empty Foley after resampling")
+        sources[key] = (item, length)
+    return sources
+
+
+def _foley_events(spec, board, counts, sources):
+    # The visible cut can precede or follow the narration by half a frame.
+    fps = Fraction(board["fps"]["num"], board["fps"]["den"])
+    events = []
+    frame = 0
+    for index, (scene, count) in enumerate(zip(spec["scenes"], counts)):
+        first = frame
+        frame += count
+        if "foley" not in scene:
+            continue
+        cue = scene["foley"]
+        key = cue["asset_id"]
+        at = round(first * timeline.US / fps) + cue.get("offset_us", 0)
+        start = round(Fraction(at * timeline.RATE, timeline.US))
+        if start + sources[key][1] > round(frame * timeline.RATE / fps):
+            raise ValueError(f"Foley exceeds shot {scene['id']}: shorten the sound or reduce offset_us")
+        events.append(dict(id=f"foley_{index+1}", asset_id=key, at_us=at,
+                           gain_db=cue.get("gain_db", -8),
+                           under_voiceover_db=cue.get("under_voiceover_db", -16),
+                           allow_speech_overlap=cue.get("allow_speech_overlap", True)))
+    return events
+
+
 def _effects(spec, starts, samples, stages, assets):
     events, warnings, generated = [], [], {}
     used = set(timeline._by_id(assets["items"]))
     for i, (scene, start) in enumerate(zip(spec["scenes"], starts)):
+        if "foley" in scene:
+            continue
         preset = scene.get("sfx_preset")
         if preset == "none" or (not preset and not spec.get("auto_sfx", True)):
             continue
@@ -280,6 +328,7 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         base_assets = timeline.safe_path(base_assets)
     if reuse_from is not None:
         reuse_from = timeline.safe_path(reuse_from)
+    sources = _foley_sources(spec, base_assets)
     target = timeline.safe_path(out_dir)
     target.mkdir(parents=True, exist_ok=False)
     stages = target / "stages"
@@ -295,14 +344,20 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         batch, jobs_path, speech, entry=entry, port=port,
         auto_serve=auto_serve, reuse_from=reuse_from)
     counts, starts, samples = _measure(board, batch["jobs"], jobs_path, takes_path)
+    foley = _foley_events(spec, board, counts, sources)
     render_kwargs = dict(base_assets=base_assets)
     if reuse_from is not None:
         render_kwargs["reuse_from"] = reuse_from
     animation = canvas_renderer.render_animated_scenes(
         spec, counts, stages / "animation", **render_kwargs)
     assets, _ = timeline._load(animation["assets"])
+    if sources:
+        rendered = timeline._by_id(assets["items"])
+        if any(rendered.get(key) != item for key, (item, _) in sources.items()):
+            raise ValueError("Foley ledger changed during rendering")
     _attach_bgm(spec, stages, assets, board)
     board["sfx"], warnings = _effects(spec, starts, samples, stages, assets)
+    board["sfx"].extend(foley)
     assets_path, board_path = stages / "merged_assets.json", stages / "storyboard.json"
     timeline._write(assets_path, assets)
     timeline._write(board_path, board)
@@ -345,6 +400,17 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         tts=tts_reuse,
         render=render_reuse,
     )
+    # Keep authored sounds traceable to the final picture and measured voice take.
+    sound_log = []
+    for scene, shot, clip in zip(spec["scenes"], animation["shots"], plan_doc["scenes"]):
+        if "foley" in scene:
+            cue = scene["foley"]
+            item = sources[cue["asset_id"]][0]
+            sound_log.append(dict(scene_id=scene["id"], asset_id=item["id"], sha256=item["sha256"],
+                                  license=item.get("license"), attribution=item.get("attribution"),
+                                  offset_us=cue.get("offset_us", 0), start_frame=clip["start_frame"],
+                                  clip_in_us=shot.get("clip_in_us", 0), picture_sha256=shot["sha256"],
+                                  voice_sha256=clip["sha256"]))
     return timeline._write(target / "autopilot_receipt.json", dict(
         schema_version=1, status="ok" if all(s == "ok" for s in statuses) and not warnings else "partial",
         spec=source, video=str(video), sha256=verified["sha256"],
@@ -353,4 +419,4 @@ def run_autopilot(spec_path: Path | str, out_dir: Path | str, *,
         timeline=str(plan_path), timeline_sha256=delivery["timeline_sha256"], srt=delivery["srt"],
         verification=str(review / "verification.json"), contact_sheet=verified["qc"]["contact_sheet"],
         preview_html=animation["preview"], overflow_warnings=animation.get("overflow_warnings", []),
-        facts_count=len(spec.get("facts", [])), sfx_warnings=warnings, reuse=reuse_summary))
+        foley=sound_log, facts_count=len(spec.get("facts", [])), sfx_warnings=warnings, reuse=reuse_summary))

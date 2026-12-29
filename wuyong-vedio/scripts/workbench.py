@@ -48,6 +48,12 @@ def _shot(scene, entities, ratio, items):
     row = dict(scene_id=scene["id"], kind=kind, aspect_ratio=ratio,
                entity_ids=scene.get("entity_ids", []), narration=scene["text"],
                caption_text=scene.get("caption_text", scene["text"]), prompt=prompt)
+    if "foley" in scene:
+        cue = scene["foley"]
+        sound = items.get(cue["asset_id"])
+        if sound and (sound["kind"] != "audio" or not sound["path"].lower().endswith(".wav")):
+            raise ValueError("Expected Foley WAV")
+        row["foley"] = dict(cue, pending=sound is None)
     if direction := scene.get("direction"):
         row["direction"] = direction
         for field in ("camera", "action"):
@@ -201,6 +207,10 @@ def _document(board, images):
         for field, label in (("goal", "镜头目的"), ("reference", "参考片观察")):
             if field in notes:
                 parts.append(f'<small>{label}</small><p>{escape(notes[field])}</p>')
+        if cue := shot.get("foley"):
+            state = "待补" if cue["pending"] else "已登记"
+            parts.append(f'<small>拟音 · {state}</small><p>{escape(cue["asset_id"])} · '
+                         f'镜头开始后 {cue.get("offset_us", 0) / 1e6:g} 秒</p>')
         if "image_asset_id" in shot:
             parts.append(thumbnail(shot["image_asset_id"]))
         parts.append(f'<small>口播</small><p>{escape(shot["narration"])}</p>'

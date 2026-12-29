@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import autopilot
+import foley
+import workbench
 import canvas_renderer
 import timeline
 
@@ -123,6 +125,55 @@ class Autopilot(unittest.TestCase):
         self.assertEqual([(e["scene_id"], e["sync_offset_us"]) for e in events], [("s2", 0)])
         self.assertEqual(warnings[0]["scene_id"], "s3")
         self.assertEqual(len(assets["items"]), 1)
+
+    def test_foley_planning_and_invalid_inputs_do_not_start_tts(self):
+        self.spec["scenes"][0]["foley"] = {"asset_id": "click"}
+        timeline._write("plan.json", self.spec)
+        report = workbench.export_workbench("plan.json", "board")
+        self.assertTrue(read(report["prompts"])["shots"][0]["foley"]["pending"])
+        with patch.object(autopilot, "_prepare_speech") as speak:
+            with self.assertRaisesRegex(ValueError, "Foley WAV"):
+                self.render()
+            with patch.dict(self.spec["scenes"][0], sfx_preset="ui_pop"), self.assertRaises(ValueError):
+                self.render()
+            speak.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg and FFprobe")
+    def test_foley_uses_exact_picture_cut_and_rechecks_wav(self):
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                        "anoisesrc=d=0.12:c=pink:r=48000:s=17", "room.flac"], check=True, timeout=20)
+        sound = foley.import_foley("room.flac", "fx", asset_id="room", source="local",
+                                   license_text="test fixture", attribution="synthetic noise",
+                                   rights_confirmed=True, no_music_or_voice_confirmed=True)
+        scene = self.spec["scenes"][1]
+        scene["foley"] = dict(asset_id="room", offset_us=100000, under_voiceover_db=-18)
+        timeline._write("input.json", self.spec)
+        with patch.object(canvas_renderer, "find_browser", return_value=Path("fixture-browser")), \
+                patch.object(canvas_renderer, "_browser") as browser, \
+                patch.object(canvas_renderer, "_encode_shot", side_effect=encode_shot):
+            browser.return_value.__enter__.return_value.evaluate.return_value = "[]"
+            result = autopilot.run_autopilot("input.json", "mix", base_assets=sound["assets"],
+                                             voice_script=self.voice)
+        plan = timeline.revalidate(result["timeline"])
+        events = [row for row in plan["sfx"] if row["asset_id"] == "room"]
+        self.assertEqual(len(plan["sfx"]), 3)
+        self.assertEqual(len(events), 1)
+        # At 24 fps frame 18 begins at 750 ms, 20 ms before the next voice take.
+        self.assertEqual(events[0]["start_sample"], 40800)
+        self.assertEqual(events[0]["under_voiceover_db"], -18)
+        self.assertEqual(result["foley"][0]["voice_sha256"], plan["scenes"][1]["sha256"])
+        self.assertEqual(result["foley"][0]["sha256"], sound["sha256"])
+        scene["foley"]["offset_us"] = 750000
+        timeline._write("long.json", self.spec)
+        with patch.object(canvas_renderer, "render_animated_scenes") as render:
+            with self.assertRaisesRegex(ValueError, "exceeds shot s2"):
+                autopilot.run_autopilot("long.json", "too-long", base_assets=sound["assets"],
+                                        voice_script=self.voice, reuse_from="mix")
+            render.assert_not_called()
+        Path(sound["wav"]).write_bytes(b"replaced")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            autopilot.run_autopilot("input.json", "stale", base_assets=sound["assets"],
+                                    voice_script=self.voice)
 
     def test_stale_takes_abort_before_render_without_auto_serve(self):
         self.voice.write_text(VOICE.replace("hashlib.sha256(raw).hexdigest()", "'0' * 64"), encoding="utf-8")

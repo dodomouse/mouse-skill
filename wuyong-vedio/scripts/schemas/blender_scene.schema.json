@@ -14,6 +14,15 @@
     "frames": {"type": "integer", "minimum": 1, "maximum": 600},
     "engine": {"enum": ["auto", "eevee", "cycles_metal", "cycles_cpu"], "default": "auto"},
     "allow_fallback": {"type": "boolean", "default": false},
+    "camera_shake": {
+      "type": "object", "required": ["preset"], "additionalProperties": false,
+      "properties": {
+        "preset": {"enum": ["INVESTIGATION", "THE_CLOSEUP", "THE_WEDDING", "WALK_TO_THE_STORE",
+                            "HANDYCAM_RUN", "OUT_CAR_WINDOW", "BIKE_ON_GRAVEL_2D",
+                            "SPACESHIP_SHAKE_2D", "THE_ZEEK_2D"]},
+        "strength": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.25, "default": 0.1}
+      }
+    },
     "accent": {"type": "string", "pattern": "^#[a-fA-F0-9]{6}$", "maxLength": 7, "default": "#45E5C5"},
     "title": {"$ref": "#/$defs/text", "maxLength": 36},
     "hdri": {"$ref": "#/$defs/asset", "pattern": "\\.[hH][dD][rR]$"}

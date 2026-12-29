@@ -284,6 +284,20 @@ def main():
     sfx_cmd.add_argument("--id", default=None)
     sfx_cmd.add_argument("--base-assets", type=Path)
 
+    foley_cmd = sub.add_parser("import-foley", allow_abbrev=False,
+                               help="Import a reviewed, authorized local WAV or FLAC effect")
+    foley_cmd.add_argument("input", type=Path)
+    foley_cmd.add_argument("out_dir", type=Path)
+    foley_cmd.add_argument("--id", required=True)
+    foley_cmd.add_argument("--source", choices=("local", "mmaudio"), required=True)
+    foley_cmd.add_argument("--license", required=True, help="Rights basis for this sound")
+    foley_cmd.add_argument("--attribution", required=True)
+    foley_cmd.add_argument("--rights-confirmed", action="store_true", required=True)
+    foley_cmd.add_argument("--no-music-or-voice-confirmed", action="store_true", required=True,
+                           help="Confirm listening to the full clip and finding no music or voice")
+    foley_cmd.add_argument("--noncommercial-confirmed", action="store_true", help="Required for MMAudio")
+    foley_cmd.add_argument("--base-assets", type=Path)
+
     ln_cmd = sub.add_parser("loudnorm")
     ln_cmd.add_argument("video", type=Path)
     ln_cmd.add_argument("output", type=Path)
@@ -420,6 +434,18 @@ def main():
     if args.action == "synthesize-sfx":
         import sfx_synth
         result = sfx_synth.synthesize_sfx(args.preset, args.out_dir, asset_id=args.id, base_assets=args.base_assets)
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        return
+
+    if args.action == "import-foley":
+        import foley
+        configure()
+        result = foley.import_foley(
+            args.input, args.out_dir, asset_id=args.id, source=args.source,
+            license_text=args.license, attribution=args.attribution, base_assets=args.base_assets,
+            rights_confirmed=args.rights_confirmed, no_music_or_voice_confirmed=args.no_music_or_voice_confirmed,
+            noncommercial_confirmed=args.noncommercial_confirmed,
+        )
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
         return
 

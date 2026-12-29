@@ -88,3 +88,36 @@ setup 按 [media.lock.json](media.lock.json) 检出分离的 HEAD，视频命令
 
 视频示例见 [wuyong-vedio](../wuyong-vedio/SKILL.md)。分析命令提取证据，主题、叙事和架构由宿主查阅关键帧并结合音轨核实。
 语音的 setup 只安装运行依赖，模型按需另取。启动服务、选模型和验证音频见 [wuyong-voice](../wuyong-voice/SKILL.md)。
+
+### 可选视频工具
+
+[原帖](https://x.com/nuannuan_share/status/2137364463527563705)列出 12 个项目。[作者补充](https://x.com/nuannuan_share/status/2137364465897353346)建议先用约 30 秒的小样检查选镜、连续性、节奏和切点。可以先用现有 HyperFrames 和本地旁白试剪，按具体镜头需求再选工具。下表链接指向固定提交，名称可直接传给 `--repo`。
+
+| 源码仓库 | 接入方式 | 用途与限制 |
+|---|---|---|
+| [`hyperframes`](https://github.com/heygen-com/hyperframes/tree/1d6a8392ec771cc74550b8f9c9b1359dc66b277e) | 已有渲染引擎 | 用 HTML 时间轴做动效和字幕。沿用 0.10.58 及配套 npm 锁。 |
+| [`camera_shakify`](https://github.com/EatTheFuture/camera_shakify/tree/a59d9f91dd899dd5e8539dec1e7d5d2c69516920) | 已接入三维模板 | 采样 9 组 CC0 手持轨迹。仅解析固定数据，不加载插件。 |
+| [`MMAudio`](https://github.com/hkchengrex/MMAudio/tree/974010a026c731054592d8f777218bd9d85a6c24) | 已接入产物导入 | 按画面生成拟音，不能合成旁白。权重为 CC BY-NC 4.0，仅考虑非商业用途。单独推理并核听后导入 WAV 或 FLAC。 |
+| [`mcp-for-blender`](https://github.com/ahujasid/mcp-for-blender/tree/b4b723bbe1f26c3c24ac14802c31eabddc50b0d9) | 外部搭景 | 用自然语言控制 Blender。能执行代码，只在受信环境手动使用，技能不连接常驻服务。 |
+| [`OpenUSD`](https://github.com/PixarAnimationStudios/OpenUSD/tree/c90657089762f2031ee24a0f253b545c18c53840) | 外部场景交换 | 用于跨工具组织场景、材质和动画。当前模板不直接读取 USD，先在外部渲染。 |
+| [`infinigen`](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80) | 外部造景 | 程序化生成场景，可制作环境空镜。按渲染预算先做低分辨率测试。 |
+| [`BlenderGIS`](https://github.com/domlysz/BlenderGIS/tree/2add45ffec547f419cc77563a7fe976fd6c8f0c4) | 外部地理场景 | 导入地形与地图。另查底图和高程数据的使用范围及署名要求。 |
+| [`MoGe`](https://github.com/microsoft/MoGe/tree/7ff472ddecc2f05fa2efc5396337b3e0de5f7247) | 外部几何估计 | 从单图估计深度和几何，适合试验视差。权重为 CC BY-NC-SA 4.0，固定版 v3 不支持 macOS。 |
+| [`Gaffer`](https://github.com/gregzaal/Gaffer/tree/f6633b80e9263607c358a11ae0531c02cc073c6f) | 外部布光 | 在 Blender 中管理灯光和 HDRI，适合手动对照产品光照。另核 HDRI 授权。 |
+| [`sam-3d-objects`](https://github.com/facebookresearch/sam-3d-objects/tree/f91db411c50efee93d8db7aeb323885650f6f722) | 外部物体重建 | 从图像生成物体模型。先核对 SAM 许可和权重访问条件，遮挡面需实物参考核对。 |
+| [`mpfb2`](https://github.com/makehumancommunity/mpfb2/tree/30c159e4632ce72a6c0c6ec9650987cf432608cc) | 外部角色制作 | 在 Blender 创建人物。另核角色、服饰和第三方素材授权。 |
+| [`freemocap`](https://github.com/freemocap/freemocap/tree/18901a2f4a1007aee25184de8ba37e7c535356b3) | 外部动作采集 | 从拍摄素材提取动作，先确认出镜者授权，重定向到角色骨架后复核运动。 |
+
+在仓库根按需检出。只做手持镜头时，省去下面的 `--repo MMAudio`。已有拟音可直接导入，无需检出 MMAudio。
+
+```bash
+python3 external-projects/media.py setup --repo camera_shakify --repo MMAudio
+python3 external-projects/media.py verify --repo camera_shakify --repo MMAudio
+python3 external-projects/media.py status --only optional
+python3 wuyong-vedio/scripts/media.py blender-doctor
+```
+
+- 默认 `setup` 和 `verify` 仍处理原有四个仓库及视频 Node 依赖。`status` 默认列出全部仓库。未选择安装的工具显示 `missing_or_modified` 不影响默认校验。
+- `--only video` 包含原视频工具与 Node 依赖，`--only voice` 仅处理 VoiceStudio 源码，`--only optional` 处理全部 11 个可选源码仓库。大多数项目无需一起下载。
+- `--repo` 区分大小写，可重复，不能和 `--only` 混用。仅处理指定源码，即使选择 hyperframes 也不会准备 Node 环境。源码检出不安装 Blender、插件、模型权重或各项目依赖。运行时保持同一 `MOUSE_MEDIA_HOME`。
+- 参见[手持镜头](../wuyong-vedio/references/blender.md)、[拟音授权、独立推理与导入](../wuyong-vedio/references/timeline.md)和[分镜拟音定位](../wuyong-vedio/references/autopilot.md)。其余九项按各自上游说明在外部制作。可将已渲染并核验授权的短片登记到[素材清单](../wuyong-vedio/references/timeline.md)，按 `external_clip` 静音混剪。技能不执行这些项目的脚本。
