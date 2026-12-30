@@ -97,6 +97,9 @@ Task Context 的 POSIX/Windows 安全快照、恢复选择与结果对账由实�
 
 ## 安装
 
+**本机覆盖安装或重装后不保留旧版安装备份。** 直接运行下方安装命令，无需事先复制旧版。
+如果安装期间需要临时移出旧版，按[安装备份清理规则](#安装备份清理规则)处理。
+
 仓库根安装器由统一 Provider Manager（外部能力提供方管理器）执行事务安装。它先检查宿主前置条件，再下载和准备全部必需 Provider，核对固定来源、版本、完整性和运行身份，把它们安装到 Skill 根下的隔离目录，逐个执行健康诊断、基础冒烟检查和适配器握手。六个 Provider 全部成功后，才从公开版本注册表安装 13 个 Skill；最后执行 Provider 与 Skill 的交叉核对并写入安装回执。
 
 任何必需 Provider 失败时，公开 Skill 均保持不变。如果 Provider 已提交到正式目录，而后续 Skill 安装或交叉核对失败，安装器会尽力恢复本次安装前的 Provider、运行清单和 Skill 组合，不留下新旧版本混用状态。
@@ -220,7 +223,7 @@ py -3 -B scripts\provider_side_effect_probe.py selftest
 
 ### 1. 预览卸载范围
 
-进入 `mouse-skill` 仓库根目录。退出正在使用相关技能的任务。备份自行修改的技能和配置。
+进入 `mouse-skill` 仓库根目录。退出正在使用相关技能的任务。先确认自行修改的技能和配置已保存到源码或相应配置文件中。
 **不要删除整个 `~/.agents/skills` 目录。** 其他工具也会使用这个目录。
 
 macOS 和 Linux 在终端执行以下命令。
@@ -268,15 +271,21 @@ bash install.sh --scope user --check-external-dependencies
 安装器不接受 `all`。只供 Codex 和 Gemini 共用时，安装一次 `user` 即可。
 若还需要 Claude 专用副本，再执行 `bash install.sh --scope claude-home --copy`。
 
+### 安装备份清理规则
+
+1. 安装器可能为回滚创建临时副本或上一版快照。安装或回滚仍在进行时，不要删除这些文件。
+2. 安装成功且同一范围的 `--check-external-dependencies` 检查通过后，核对路径和归属，删除本工程本次及历次的安装备份。检查 `~/.agents/wuyong-install-backup-*`、`~/.wuyong-install-backups/` 和安装根下的 `.wuyong-third-party/previous-install/`。清理后无法再用这些副本回退。
+3. 保留当前技能、运行清单和安装回执。独立第三方技能、音视频环境、模型和用户数据不在清理范围内。
+
 ### 卸载受阻时
 
 1. 给原预览命令加上 `--format json`。查看每个 `blocked` 项的 `path` 和 `reason`。
 2. 若存在安装锁，先等安装进程结束。不要手动删锁。
-3. 若报告未知文件或历史版本，先把相关目录完整备份到技能目录之外。
+3. 若报告未知文件或历史版本，先核对文件归属。
    对照 `provider-runtime.json` 和 `provider-install-receipt.json` 核对当前版本。
    对图形资源，按安装预览的 `diagram_design_resources.resource_root` 核对当前提交。
    只移出已确认废弃的旧记录或旧资源。保留归属不明的文件。
-4. 重新预览相同范围。若仍有阻塞，停止清理。保留报告和备份以便排查。
+4. 重新预览相同范围。若仍有阻塞，停止清理，保留报告以便排查。
 
 若要检查受管工具版本，运行 `python3 scripts/provider_manager.py doctor --scope user --format text`。
 若提示 `catalog_digest` 不匹配，当前工具清单与仓库版本不同。不要手改回执。
